@@ -1,0 +1,16 @@
+title = "Kiorly provider-services gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test fixtures only: unit/integration specs and test directories (synthetic values). Keep this list narrow - rewrite fixture strings to obviously-fake patterns so it can shrink."
+paths = [
+  '''(^|/)test/''',
+  '''(^|/)__tests__/''',
+  '''\.unit\.spec\.tsx?$''',
+  '''\.int\.spec\.tsx?$''',
+  '''\.spec\.tsx?$''',
+  '''\.test\.tsx?$''',
+  '''^Docs/recovery/(naming|feature|route)-inventory\.json$''',
+]

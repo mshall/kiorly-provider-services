@@ -1,0 +1,62 @@
+name: gitleaks
+
+# Secret scanning for kiorly-provider-services (public repository).
+# Runs the same gitleaks version as the founder machine (8.30.1) in two modes:
+#   - gitleaks dir : the working tree as it is checked out
+#   - gitleaks git : the full commit history
+# Reports are uploaded as SARIF artifacts (redacted). The job fails on any finding outside the
+# narrow path allowlist in .gitleaks.toml (test fixtures + generated inventories only).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 3 * * 1'
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gitleaks:
+    name: gitleaks (dir + git)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout (full history for gitleaks git)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install gitleaks 8.30.1 (checksum-verified)
+        run: |
+          set -euo pipefail
+          curl -sSfL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          curl -sSfL -o gitleaks_checksums.txt https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt
+          grep 'gitleaks_8.30.1_linux_x64.tar.gz' gitleaks_checksums.txt > expected.sha256
+          sha256sum -c expected.sha256 --ignore-missing 2>/dev/null || awk '{print $1"  gitleaks.tar.gz"}' expected.sha256 | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: gitleaks dir (working tree)
+        run: |
+          set -o pipefail
+          gitleaks dir . --config .gitleaks.toml --redact --no-banner --exit-code 1 \
+            --report-format sarif --report-path gitleaks-dir.sarif
+
+      - name: gitleaks git (full history)
+        if: always()
+        run: |
+          set -o pipefail
+          gitleaks git . --config .gitleaks.toml --redact --no-banner --exit-code 1 \
+            --report-format sarif --report-path gitleaks-git.sarif
+
+      - name: Upload gitleaks reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-reports
+          path: gitleaks-*.sarif
+          if-no-files-found: ignore
