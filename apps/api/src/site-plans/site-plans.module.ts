@@ -14,8 +14,8 @@ import { SitePlansZoneReads } from './site-plans-zone-reads';
 @Module({
   imports: [ProductPlansModule, SitePlansLibModule],
   controllers: [SitePlansPublicController, SitePlansAdminController, OffersAdminController],
-  providers: [SitePlansZoneReads, { provide: SVC.sitePlans, useExisting: SitePlansService }, { provide: SVC.planPriceProposals, useExisting: PlanPriceProposalService }, { provide: SVC.productPlans, useExisting: ProductPlansClient }, { provide: SVC.offers, useExisting: OffersService }, SitePlansService, PlanPriceProposalService, OffersService, SubscriptionCreditService],
-  exports: [SVC.sitePlans, SVC.planPriceProposals, SVC.productPlans, SVC.offers, SitePlansService, PlanPriceProposalService, OffersService, SubscriptionCreditService],
+  providers: [SitePlansZoneReads, { provide: SVC.sitePlans, useExisting: SitePlansService }, { provide: SVC.planPriceProposals, useExisting: PlanPriceProposalService }, { provide: SVC.offers, useExisting: OffersService }, SitePlansService, PlanPriceProposalService, OffersService, SubscriptionCreditService],
+  exports: [SVC.sitePlans, SVC.planPriceProposals, SVC.offers, SitePlansService, PlanPriceProposalService, OffersService, SubscriptionCreditService],
 })
 export class SitePlansModule {}
 

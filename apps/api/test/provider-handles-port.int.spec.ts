@@ -170,6 +170,32 @@ describe('provider service handles over signed ports (callee side)', () => {
     expect((await call('command', { key: 'planPriceProposals', method: 'invalidate', args: [] }, { key: randomUUID() })).status).toBe(403);
   });
 
+  it('stage 4: professionalCalendar.entries is a read (Dates cross wire-encoded), other calendar methods are not exposed', async () => {
+    const from = new Date(), to = new Date(from.getTime() + 7 * 86400_000);
+    const r = await call('read', { key: 'professionalCalendar', method: 'entries', args: encodeWire(['pr_none', from, to]) });
+    expect(r.status).toBe(200);
+    expect((await call('read', { key: 'professionalCalendar', method: 'hours', args: [] })).status).toBe(403);
+    expect((await call('command', { key: 'professionalCalendar', method: 'entries', args: [] }, { key: randomUUID() })).status).toBe(403); // a read is not a command
+  });
+
+  it('stage 4: partnerOnboarding.pause and resume are strict commands that answer the owner\'s own definitive error', async () => {
+    for (const [method, args] of [['pause', ['ops_port', 'conn_none', 'reason']], ['resume', ['ops_port', 'conn_none']]] as const) {
+      expect((await call('command', { key: 'partnerOnboarding', method, args })).status).toBe(400); // no key
+      const r = await call('command', { key: 'partnerOnboarding', method, args }, { key: randomUUID() });
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(r.status).toBeLessThan(500);
+      expect(r.body.code).not.toBe('OP_NOT_ALLOWED');
+    }
+    expect((await call('command', { key: 'partnerOnboarding', method: 'approve', args: [] }, { key: randomUUID() })).status).toBe(403);
+  });
+
+  it('stage 4: labClient.relayResultDeliveryEvent is exposed as a keyed command; the connection lookup is not', async () => {
+    const r = await call('command', { key: 'labClient', method: 'relayResultDeliveryEvent', args: [{ eventId: 'ev_port' }, null] }, { key: `lab-result:ev_port:${randomUUID()}` });
+    expect(r.body.code).not.toBe('OP_NOT_ALLOWED');
+    expect([401, 403]).not.toContain(r.status);
+    expect((await call('command', { key: 'labClient', method: 'conn', args: [] }, { key: randomUUID() })).status).toBe(403);
+  });
+
   it('refuses a wrong secret (401), a stale timestamp (401) and a replayed nonce (409)', async () => {
     expect((await call('read', { key: 'catalog', method: 'search', args: [{}] }, { secret: randomBytes(24).toString('hex') })).status).toBe(401);
     expect((await call('read', { key: 'catalog', method: 'search', args: [{}] }, { now: Date.now() - 10 * 60_000 })).status).toBe(401);
