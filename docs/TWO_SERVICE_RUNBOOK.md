@@ -66,3 +66,25 @@ Never use a real credential, never point the provider at the shared or live data
 4. Webhooks (from the route registry, UNVERIFIED at runtime): the shared receiver `POST /api/v1/webhooks/kiorly` is hosted by BOTH services; each registers only the event types it owns (provider 54, marketplace 23, see `apps/api/test/webhook-routing.int.spec.ts`). The gateway must route by event type; an event posted to the wrong service is refused as unrouted.
 5. Attribution correction: `booking.applyAttributionCorrection(bookingId, origin, decisionId)` on the signed handle, business key `attr-correct:<decisionId>`.
 
+
+## Admin tokens in the two-service harness
+
+Admin routes (`/api/v1/admin/**`) enforce a market scope and a step-up. A token with only `roles` (or `cognito:groups`) is refused with `403 FORBIDDEN_COUNTRY` (`allowed: []`), and an assignment claim that fails strict parsing is refused with `403 FORBIDDEN_ASSIGNMENT_CLAIM` (`claimState: INVALID`). Evidence: FIXTURE_TESTED against a locally booted provider.
+
+Claim shape that works (governance role, all markets, MFA fresh within 300 s):
+
+```json
+{
+  "sub": "<test subject>",
+  "roles": ["super_admin"],
+  "cognito:groups": ["super_admin"],
+  "acr": "urn:kiorly:acr:mfa",
+  "amr": ["mfa"],
+  "auth_time": "<now, epoch seconds>",
+  "kx_role_assignments": [
+    { "role": "super_admin", "productScope": "*", "countries": ["*"], "verticals": ["*"] }
+  ]
+}
+```
+
+Rules from the parser (`scoped-role-assignments.ts`): a `*` country is accepted only for `platform_owner` and `super_admin`; any other role needs explicit ISO codes (for example `["EG"]`). A product-bound role cannot be widened by the claim. Mint a new token per test run, because `auth_time` older than 300 s gives `401 STEP_UP_REQUIRED`. Patient routes need no assignment claim.
