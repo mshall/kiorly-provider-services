@@ -14,7 +14,7 @@ describe('marketplace handles: completeness of the bridge', () => {
 
 describe('DEFECT-08: port-token stand-ins of the bridge', () => {
   it('every port token the bridge stands in for is exposed over the signed port, or proven local-only', () => {
-    for (const key of ['versionedConfig', 'availabilityDecisions', 'recordsRelay', 'bookingGrowth', 'growthRevenue', 'sponsoredDiscount', 'sponsoredPay']) expect([key, SERVICE_HANDLE_EXPOSURE[key]?.zone]).toEqual([key, 'MARKETPLACE']);
+    for (const key of ['versionedConfig', 'availabilityDecisions', 'recordsRelay', 'bookingGrowth', 'growthRevenue', 'sponsoredDiscount', 'sponsoredPay', 'rewards', 'corporateBenefit', 'paymentSignals', 'productGrowth', 'growthFacts', 'crossProductEvents']) expect([key, SERVICE_HANDLE_EXPOSURE[key]?.zone]).toEqual([key, 'MARKETPLACE']);
     expect(MARKETPLACE_LOCAL_ONLY_HANDLES).toContain('opsTrust');
   });
 
