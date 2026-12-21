@@ -130,6 +130,9 @@ export class SitePlansService {
     }
   }
 
+  /** Named read of the Clinic plan list for the control centre. The generic `call` proxy is NOT exposed over HTTP; callers in another service use this. */
+  clinicPlans() { return this.call<{ plans: unknown[]; markets: unknown[] }>('GET', '/plans'); }
+
   private id(raw: string): string { if (!ID.test(raw)) throw badRequest('INVALID_ID', 'Invalid identifier'); return raw; }
   private pick(body: unknown, keys: readonly string[]): Record<string, unknown> {
     const b = (body && typeof body === 'object' && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
