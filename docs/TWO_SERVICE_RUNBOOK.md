@@ -23,6 +23,8 @@ Health: `GET /api/v1/health/live`, `/health/ready` (database reachable), `/healt
 | `PSP_MODE` | `sandbox-fake` | providers stay mock |
 | `OIDC_ISSUER` / `OIDC_AUDIENCE` | the issuer of the job's identity stub (it serves `${issuer}/jwks`) / `kiorly-api` | bearer-token verification; tokens need `aud=kiorly-api` |
 | `SEPARATION_PORT_SECRET` | a 32+ character random string, the SAME value the marketplace uses | pair secret for signed port requests (`SEPARATION_PORT_SECRET_PREVIOUS` is also accepted when verifying) |
+| `SEPARATION_PORT_ALLOWED_CALLERS` | `marketplace` (optional) | callee allow-list: a signed request from any other caller name is refused 403 `CALLER_NOT_ALLOWED` |
+| `ONBOARDING_METRICS_TOKEN` | a 32+ character random string (optional) | bearer token for `GET /api/v1/onboarding/metrics.prom` (OB-19 scrape): unset or shorter than 32 gives 404, a wrong token 401 |
 | `SEPARATION_PORT_CALLER` | `provider` | this service's name in the signature key id |
 | `KIORLY_SERVICE_ROLE` | `provider` | own zone, so the service never treats its own ports as remote |
 | `SEPARATION_PORT_<NAME>_SERVE` | `true` for each port this service answers | callee side, default OFF |

@@ -2,7 +2,6 @@ import { createCtx, futureSlot, seedProvider, TestCtx } from './harness';
 import { CARDGW_ENV, PAYMOB_ENV, cardgwEvent, cardgwSigned, fakeVendor, fixture, fixtureText, paymobCallback, paymobTxn } from './pay-fixtures';
 import { stepUp } from './pay-orchestration-fixtures';
 import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
-import { ApiError } from '@kiorly/platform/common/errors';
 import { PayService, PspConfigService } from '@kiorly/platform/pay/pay-public';
 import { __setPspAdapterOverride } from '@kiorly/platform/pay/psp';
 import { CardGatewayPspAdapter, PaymobPspAdapter } from '@kiorly/platform/pay/psp.vendors';
@@ -22,14 +21,9 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
   let c: TestCtx; let patient: Auth; let pid: string; let vendor: ReturnType<typeof fakeVendor>;
   const flush = async () => { for (let i = 0; i < 5; i++) await c.get(OutboxService).processBatch(200); };
   const pay = () => c.get(PayService);
-  /** The marketplace ops route POST /admin/payments/refund is a thin call (audit row, then PayService.refund with this idempotency key): here the same engine is called in-process, answering { status, body } like the route. */
-  const opsRefund = (b: { paymentId: string; reason: string; amountMinor?: number }) => {
-    const run = (async () => {
-      try { return { status: 200, body: await pay().refund(b.paymentId, { reason: `OPS:${b.reason}`, amountMinor: b.amountMinor, idempotencyKey: `ops-refund:${b.paymentId}:${b.amountMinor ?? 'full'}:${b.reason}` }) as any }; }
-      catch (e) { if (e instanceof ApiError) return { status: e.getStatus(), body: e.getResponse() as any }; throw e; }
-    })();
-    return { expect: (n: number) => run.then((r) => { if (r.status !== n) throw new Error(`expected ${n}, got ${r.status} ${JSON.stringify(r.body)}`); return r; }), then: run.then.bind(run) };
-  };
+  /** The real ops route (served by this service, same guards as the marketplace had): POST /admin/payments/refund. */
+  const opsRefund = (hdr: object, b: { paymentId: string; reason: string; amountMinor?: number }) => c.http().post(`${BASE}/admin/payments/refund`).set(hdr).send(b);
+  const opsReconcile = (hdr: object, date?: string) => c.http().post(`${BASE}/admin/reconciliation/psp/run${date ? `?date=${date}` : ''}`).set(hdr);
   const book = async (i = 0) => { const h = await c.http().post(`${BASE}/bookings`).set(patient).send({ providerId: pid, typeId: 'typ_1', ...c.kiorly.slots[i] }).expect(201); await c.http().post(`${BASE}/bookings/${h.body.id}/confirm`).set(patient).send(H).expect(200); return h.body.id as string; };
   const checkout = (id: string) => c.http().post(`${BASE}/bookings/${id}/deposit-checkout`).set(patient).send({});
   const intent = (id: string) => c.prisma.paymentIntent.findFirstOrThrow({ where: { bookingId: id } });
@@ -90,14 +84,14 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
       // @StepUp on admin/payments/refund — use a fresh MFA session (KA-10)
       const ops = await stepUp(c, 'sub_ops', ['ops_admin']);
       vendor.calls.length = 0;
-      const r1 = await opsRefund({ paymentId: p.id, reason: 'goodwill', amountMinor: 20000 }).expect(200); await flush();
+      const r1 = await opsRefund(ops, { paymentId: p.id, reason: 'goodwill', amountMinor: 20000 }).expect(200); await flush();
       expect((await c.prisma.refund.findUniqueOrThrow({ where: { id: r1.body.id } })).status).toBe('SETTLED');
       expect(vendor.count('POST', 'void_refund/refund')).toBe(1); expect(vendor.calls.find((x) => x.url.includes('void_refund/refund'))!.body).toEqual({ transaction_id: 101010, amount_cents: 20000 });
-      await opsRefund({ paymentId: p.id, reason: 'too much', amountMinor: 40000 }).expect(400);
-      expect((await opsRefund({ paymentId: p.id, reason: 'goodwill', amountMinor: 20000 }).expect(200)).body.id).toBe(r1.body.id); // same idempotency key -> same refund
-      const r2 = await opsRefund({ paymentId: p.id, reason: 'rest', amountMinor: 30000 }).expect(200); await flush();
+      await opsRefund(ops, { paymentId: p.id, reason: 'too much', amountMinor: 40000 }).expect(400);
+      expect((await opsRefund(ops, { paymentId: p.id, reason: 'goodwill', amountMinor: 20000 }).expect(200)).body.id).toBe(r1.body.id); // same idempotency key -> same refund
+      const r2 = await opsRefund(ops, { paymentId: p.id, reason: 'rest', amountMinor: 30000 }).expect(200); await flush();
       expect(await intent(id)).toMatchObject({ status: 'REFUNDED', refundedMinor: 50000 });
-      await opsRefund({ paymentId: p.id, reason: 'again' }).expect(409);
+      await opsRefund(ops, { paymentId: p.id, reason: 'again' }).expect(409);
       const late = paymobTxn(p.id, { is_refunded: true, id: 880001, amount_cents: 20000, order: { id: Number(p.pspRef) } });
       expect((await paymobHook(late).expect(200)).body.status).toBe('ALREADY_SETTLED');
       expect(r2.body.id).not.toBe(r1.body.id); expect(await unbalanced()).toHaveLength(0); expect(await acct('PSP_CLEARING')).toBe(0); expect(await acct('HELD:cl_1')).toBe(0);
@@ -108,6 +102,34 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
       const rf = await pay().refund(p.id, { reason: 'x', amountMinor: 10000, idempotencyKey: 'k1' });
       expect((await paymobHook(paymobTxn(p.id, { is_refunded: true, id: 990001, amount_cents: 9999, order: { id: Number(p.pspRef) } })).expect(200)).body.status).toBe('REFUND_NOT_FOUND');
       expect((await c.prisma.refund.findUniqueOrThrow({ where: { id: rf.id } })).status).toBe('REQUESTED');
+    });
+  });
+
+  describe('ops money routes served by this service (POST /admin/payments/refund, POST /admin/reconciliation/psp/run)', () => {
+    const settled = async () => { const id = await book(); await checkout(id).expect(200); const p = await intent(id); await paymobHook(paymobTxn(p.id, { amount_cents: 50000, order: { id: Number(p.pspRef) } })).expect(200); await flush(); return p; };
+    it('refuses a caller with no token, a non-ops role, and an ops token without a fresh MFA step-up, and leaves the payment untouched', async () => {
+      const p = await settled(); const body = { paymentId: p.id, reason: 'goodwill', amountMinor: 1000 };
+      await c.http().post(`${BASE}/admin/payments/refund`).send(body).expect(401);
+      await c.http().post(`${BASE}/admin/payments/refund`).set(patient).send(body).expect(403);
+      const noMfa = await c.as('sub_ops', { roles: ['ops_admin'] });
+      const r = await c.http().post(`${BASE}/admin/payments/refund`).set(noMfa).send(body); expect([401, 403]).toContain(r.status); expect(r.body.code).toBe('STEP_UP_REQUIRED');
+      await c.http().post(`${BASE}/admin/reconciliation/psp/run`).expect(401);
+      await c.http().post(`${BASE}/admin/reconciliation/psp/run`).set(patient).expect(403);
+      expect(await c.prisma.refund.count({ where: { paymentId: p.id } })).toBe(0);
+      expect(await c.prisma.auditLog.count({ where: { action: 'pay.ops_refund', resourceId: p.id } })).toBe(0);
+    });
+    it('replays the first answer for the same request, writes the audit row, and answers 404 (not 500) for an unknown payment', async () => {
+      const p = await settled(); const ops = await stepUp(c, 'sub_ops', ['ops_admin']); const body = { paymentId: p.id, reason: 'goodwill', amountMinor: 20000 };
+      const a = await opsRefund(ops, body).expect(200); const b = await opsRefund(ops, body).expect(200);
+      expect(b.body).toEqual(a.body); expect(await c.prisma.refund.count({ where: { paymentId: p.id } })).toBe(1);
+      expect(await c.prisma.auditLog.count({ where: { action: 'pay.ops_refund', resourceId: p.id, actor: 'sub_ops' } })).toBeGreaterThanOrEqual(1);
+      const miss = await opsRefund(ops, { paymentId: 'pay_does_not_exist', reason: 'goodwill' }); expect(miss.status).toBe(404);
+      await opsRefund(ops, { paymentId: p.id, reason: 'x' }).expect(400); // body validation: reason is at least 3 characters
+    });
+    it('reconciliation runs against the scripted sandbox PSP only (no call leaves the fake vendor)', async () => {
+      const ops = await stepUp(c, 'sub_ops', ['ops_admin']); vendor.calls.length = 0;
+      const run = await opsReconcile(ops).expect(200); expect(run.body.id).toBeTruthy();
+      expect(vendor.calls.every((x) => /fake|sandbox|example|localhost|127\.0\.0\.1/.test(x.url))).toBe(true);
     });
   });
 
@@ -127,7 +149,7 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
       expect((await cardHook(open).expect(200)).body.status).toBe('DUPLICATE');
       expect(await c.prisma.paymentIntent.findUniqueOrThrow({ where: { id: p.id } })).toMatchObject({ disputeState: 'OPEN' });
       const ops = await stepUp(c, 'sub_ops', ['ops_admin']);
-      expect((await opsRefund({ paymentId: p.id, reason: 'xxx' }).expect(409)).body.code).toBe('DISPUTE_OPEN');
+      expect((await opsRefund(ops, { paymentId: p.id, reason: 'xxx' }).expect(409)).body.code).toBe('DISPUTE_OPEN');
       await c.prisma.paymentIntent.update({ where: { id: p.id }, data: { releasedAt: new Date(), releaseKind: 'COMPLETED' } });
       expect((await pay().runPayouts()).payouts).toHaveLength(0); // never paid out while disputed
       await c.prisma.paymentIntent.update({ where: { id: p.id }, data: { releasedAt: null, releaseKind: null } });
@@ -138,7 +160,7 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
       expect(await acct('HELD:cl_1')).toBe(0); expect(await acct('PSP_CLEARING')).toBe(-435); /* only the PSP fee stays booked */ expect(await unbalanced()).toHaveLength(0);
       expect(await c.prisma.ledgerTx.count({ where: { kind: 'CHARGEBACK_FROM_HELD' } })).toBe(1);
       expect((await cardHook({ ...open, id: 'evt_dsp_lost2', type: 'dispute.lost' }).expect(200)).body.status).toBe('DUPLICATE_DISPUTE'); // a repeated verdict never posts twice
-      const run = await pay().reconcileDaily(); expect((run.discrepancies as any[]).map((d) => d.type)).not.toContain('LEDGER_UNBALANCED');
+      const run = (await opsReconcile(ops).expect(200)).body; expect((run.discrepancies as any[]).map((d) => d.type)).not.toContain('LEDGER_UNBALANCED');
     });
     it('dispute WON: the freeze and the holds are released and the deposit can be paid out', async () => {
       const { p } = await mkCard(); await cardHook(cardgwEvent('cardgw-webhook-captured.json', p.id, p.pspRef!, { amountMinor: 50000 })).expect(200);
@@ -224,7 +246,7 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
       const csv = `Order ID,Type,Status,Amount,Fees,Settlement Date,Payout ID\n${p.pspRef},Sale,Success,400.00,12.00,${day},PO-1\n=HYPERLINK("x"),Sale,Success,10.00,0,${day},PO-1\n`; // the file says 400, we captured 500
       const r1 = await c.http().post(`${BASE}/admin/payments/settlement/import`).set(ops).send({ psp: 'paymob', filename: 's.csv', content: csv }).expect(200);
       expect(r1.body).toMatchObject({ imported: 2, duplicate: false }); expect((await c.http().post(`${BASE}/admin/payments/settlement/import`).set(ops).send({ psp: 'paymob', filename: 's.csv', content: csv }).expect(200)).body.duplicate).toBe(true);
-      const run = { body: (await pay().reconcileDaily(new Date(day))) as any }; // the marketplace ops route is a thin call to this method
+      const run = await opsReconcile(ops, day).expect(200);
       const types = (run.body.discrepancies as any[]).map((d) => d.type); expect(types).toEqual(expect.arrayContaining(['AMOUNT_MISMATCH', 'UNKNOWN_AT_PSP']));
       const out = await c.http().get(`${BASE}/admin/payments/reconciliation/${run.body.id}/mismatches.csv`).set(ops).expect(200);
       expect(out.text.split('\n')[0]).toBe('type,psp,reference,detail'); expect(out.text).not.toMatch(/^=HYPERLINK|,=HYPERLINK/m);
