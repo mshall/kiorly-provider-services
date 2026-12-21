@@ -3,7 +3,8 @@ title = "Kiorly provider-services gitleaks configuration"
 [extend]
 useDefault = true
 
-[[allowlists]]
+# Legacy [allowlist] table on purpose: the pinned CI scanner (gitleaks v8.21.2) predates [[allowlists]] and silently ignores it.
+[allowlist]
 description = "Test fixtures only: unit/integration specs and test directories (synthetic values). Keep this list narrow - rewrite fixture strings to obviously-fake patterns so it can shrink."
 paths = [
   '''(^|/)test/''',

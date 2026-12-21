@@ -1,0 +1,12 @@
+node_modules/
+dist/
+dist-seed/
+.cache/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+vendor/
+apps/api/src/prisma/generated/
+.data/

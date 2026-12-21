@@ -1,0 +1,78 @@
+import type { SiteRecord } from '../../provider-domains/provider-domains-public';
+import type { AccessPort, ContextPort } from '../provider-sites.service';
+import { SITE_ROLES, type SiteRole } from '../revision-core';
+import { mediaOf, type I18nText, type ProductKey, type PublishContext, type SiteModel } from '../site-model';
+import { checkAppearance } from './appearance-catalog';
+import type { MyWebsiteStore } from './store.port';
+
+export const MyWebsiteStoreToken = Symbol('MY_WEBSITE_STORE');
+export const MediaConsentToken = Symbol('MY_WEBSITE_MEDIA_CONSENT');
+export const ProfileToken = Symbol('MY_WEBSITE_PROFILE');
+export const OwnerToken = Symbol('MY_WEBSITE_OWNER');
+
+/** Product lanes call `register` once at module init (`onModuleInit`) with their binding. Until they do, their modules are simply not entitled. */
+export class ProductBindingRegistry {
+  private readonly all: ProductBinding[] = [];
+  register(b: ProductBinding): void { const i = this.all.findIndex((x) => x.product === b.product); if (i >= 0) this.all[i] = b; else this.all.push(b); }
+  list(): readonly ProductBinding[] { return this.all; }
+}
+export interface Offering { ref: string; product: ProductKey; label: I18nText }
+/**
+ * What a product lane (V6-E..L) binds to make its modules publishable: which modules this organisation is entitled to RIGHT NOW (server-side truth, never the stored model)
+ * and which offerings are eligible for public display. Without a binding a product has no entitled module, so nothing of it can publish: the safe default.
+ */
+export interface ProductBinding { product: ProductKey; entitledModules(site: SiteRecord): Promise<readonly string[]>; offerings(site: SiteRecord): Promise<Offering[]> }
+/** Rights and consent for media. The owner of the media store implements this; the default consents to nothing. */
+export interface MediaConsentPort { consentedMedia(site: SiteRecord, mediaIds: readonly string[]): Promise<ReadonlySet<string>> }
+export interface VerifiedProfile { verified: boolean; displayNameI18n: I18nText; phone: string | null }
+export interface ProfilePort { verifiedProfile(organizationId: string): Promise<VerifiedProfile | null> }
+/** Organisation-level management right (the platform's MANAGE_STAFF). Holders are OWNER of the site: the small-practice default, and nobody can be locked out of their own site. */
+export interface OwnerPort { isOwner(sub: string, organizationId: string): Promise<boolean>; /** Can this account see the organisation at all? Role grants go only to such accounts. */ isMember(sub: string, organizationId: string): Promise<boolean> }
+
+export const denyMedia: MediaConsentPort = { consentedMedia: async () => new Set() };
+/**
+ * Each product lane owns the publication rights of its own media and registers ONE port here (`add`) at module init. An id is consented when any registered port consents to it
+ * (each port only knows its own store, so another lane's id is simply not returned). With no port registered nothing is consented: the safe default of `denyMedia`.
+ */
+export class MediaConsentRegistry implements MediaConsentPort {
+  private readonly ports: MediaConsentPort[] = [];
+  add(p: MediaConsentPort): void { if (!this.ports.includes(p)) this.ports.push(p); }
+  async consentedMedia(site: SiteRecord, mediaIds: readonly string[]): Promise<ReadonlySet<string>> {
+    const out = new Set<string>();
+    for (const p of this.ports) for (const id of await p.consentedMedia(site, mediaIds)) out.add(id);
+    return out;
+  }
+}
+export const denyProfile: ProfilePort = { verifiedProfile: async () => null };
+
+/** Roles of a member, read fresh from the owner right and the grant table. null = not a member at all (revoked). */
+export class MyWebsiteAccess implements AccessPort {
+  constructor(private readonly store: MyWebsiteStore, private readonly owners: OwnerPort) {}
+  async currentRoles(sub: string, site: SiteRecord): Promise<readonly SiteRole[] | null> {
+    if (await this.owners.isOwner(sub, site.organizationId)) return [...SITE_ROLES];
+    const g = await this.store.getGrant(site.siteId, sub);
+    if (!g || g.roles.length === 0) return null;
+    // A branch manager only counts for the branch(es) on the grant; on an organisation-wide site the role is simply not applicable.
+    return g.roles.filter((r) => r !== 'BRANCH_MANAGER' || (!!site.branchId && g.branchIds.includes(site.branchId)));
+  }
+}
+
+/** Server-side truth for the engine's publish checks, assembled from the platform and the bound product lanes. */
+export class CompositeContext implements ContextPort {
+  constructor(private readonly bindings: Pick<ProductBindingRegistry, 'list'>, private readonly media: MediaConsentPort, private readonly profile: ProfilePort) {}
+  async publishContext(site: SiteRecord, model: SiteModel): Promise<PublishContext> {
+    const lapsed = site.entitlement.state === 'LAPSED';
+    const entitled = new Set<string>();
+    if (!lapsed) {
+      entitled.add('platform.portal_handoff');
+      for (const b of this.bindings.list()) for (const m of await b.entitledModules(site)) entitled.add(m);
+    }
+    const ids = [...new Set(mediaOf(model).map((x) => x.media.mediaId))];
+    const prerequisites: PublishContext['prerequisites'][number][] = [];
+    if (lapsed) prerequisites.push({ code: 'SITE_ENTITLEMENT_LAPSED', fixLink: 'billing' });
+    const prof = await this.profile.verifiedProfile(site.organizationId);
+    if (!prof?.verified) prerequisites.push({ code: 'PROFILE_NOT_VERIFIED', fixLink: 'profile' });
+    for (const i of checkAppearance(model)) prerequisites.push({ code: i.code, fixLink: 'my-website/appearance' });
+    return { entitledModules: entitled, consentedMedia: ids.length ? await this.media.consentedMedia(site, ids) : new Set(), prerequisites };
+  }
+}

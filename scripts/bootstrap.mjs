@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+// Provider setup entry. Shared build tooling lives ONCE, in the @kiorly/platform repository (mshall/kiorly-backend-components); this script only fetches that
+// repository at the commit pinned in libs.lock.json ("platform") and runs its tools/libs.mjs against this repository. Nothing of that tool is copied here.
+//   node scripts/bootstrap.mjs                 pinned libraries + the platform package into vendor/ (gitignored)
+//   node scripts/bootstrap.mjs --prisma-client the provider's own Prisma client from apps/api/prisma/schema.prisma (after `npm install`)
+//   node scripts/bootstrap.mjs --check         fail when vendor/ does not match libs.lock.json
+// `npm run setup` runs all three steps in order.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { platform } = JSON.parse(fs.readFileSync(path.join(ROOT, 'libs.lock.json'), 'utf8'));
+if (!platform?.repo || !/^[0-9a-f]{40}$/.test(platform.ref ?? '')) { console.error('bootstrap: libs.lock.json needs "platform": { "repo", "ref" (a full commit sha) }'); process.exit(2); }
+const src = path.join(ROOT, 'vendor/.platform-src');
+const git = (...a) => execFileSync('git', ['-C', src, ...a], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' }).trim();
+const head = () => { try { return git('rev-parse', 'HEAD'); } catch { return ''; } };
+if (head() !== platform.ref) {
+  fs.rmSync(src, { recursive: true, force: true }); fs.mkdirSync(src, { recursive: true });
+  git('init', '-q'); git('fetch', '-q', '--depth', '1', platform.repo, platform.ref); git('checkout', '-q', '--detach', 'FETCH_HEAD');
+  if (head() !== platform.ref) { console.error(`bootstrap: fetched ${head()} but the lock pins ${platform.ref}`); process.exit(1); }
+}
+execFileSync('node', [path.join(src, 'tools/libs.mjs'), '--root', ROOT, ...process.argv.slice(2)], { stdio: 'inherit', cwd: ROOT });

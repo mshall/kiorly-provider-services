@@ -1,0 +1,103 @@
+{
+  "generatedFrom": "apps/api/src/onboarding-kpis/onboarding-kpis-core.ts",
+  "metrics": [
+    {
+      "name": "kiorly_onboarding_open_applications",
+      "unit": "Count"
+    },
+    {
+      "name": "kiorly_onboarding_stalled_applications",
+      "unit": "Count"
+    },
+    {
+      "name": "kiorly_onboarding_manual_review_queue",
+      "unit": "Count"
+    },
+    {
+      "name": "kiorly_onboarding_manual_review_oldest_age_seconds",
+      "unit": "Seconds"
+    },
+    {
+      "name": "kiorly_onboarding_verification_failures_24h",
+      "unit": "Count"
+    },
+    {
+      "name": "kiorly_onboarding_provisioning_failures_24h",
+      "unit": "Count"
+    },
+    {
+      "name": "kiorly_onboarding_activations_24h",
+      "unit": "Count"
+    },
+    {
+      "name": "kiorly_onboarding_fixture_applications_open",
+      "unit": "Count"
+    },
+    {
+      "name": "kiorly_onboarding_metrics_scrape_ok",
+      "unit": "Count"
+    }
+  ],
+  "alarms": [
+    {
+      "name": "onboarding-manual-review-stale",
+      "metric": "kiorly_onboarding_manual_review_oldest_age_seconds",
+      "comparison": "GreaterThanThreshold",
+      "threshold": 172800,
+      "period": 300,
+      "evaluationPeriods": 3,
+      "statistic": "Maximum",
+      "missing": "notBreaching",
+      "description": "An application has waited more than 48 hours for manual review (onboarding SLA).",
+      "alert": "onboarding-manual-review-stale"
+    },
+    {
+      "name": "onboarding-verification-failure-spike",
+      "metric": "kiorly_onboarding_verification_failures_24h",
+      "comparison": "GreaterThanThreshold",
+      "threshold": 20,
+      "period": 300,
+      "evaluationPeriods": 1,
+      "statistic": "Maximum",
+      "missing": "notBreaching",
+      "description": "More than 20 requirement checks failed in 24 hours: a document type, registry or policy may be broken.",
+      "alert": "onboarding-verification-failure-spike"
+    },
+    {
+      "name": "onboarding-provisioning-failures",
+      "metric": "kiorly_onboarding_provisioning_failures_24h",
+      "comparison": "GreaterThanThreshold",
+      "threshold": 0,
+      "period": 300,
+      "evaluationPeriods": 1,
+      "statistic": "Maximum",
+      "missing": "notBreaching",
+      "description": "A provisioning run fell back to manual review: a workspace, subscription or payment step failed.",
+      "alert": "onboarding-provisioning-failures"
+    },
+    {
+      "name": "onboarding-stalled-applications",
+      "metric": "kiorly_onboarding_stalled_applications",
+      "comparison": "GreaterThanThreshold",
+      "threshold": 25,
+      "period": 3600,
+      "evaluationPeriods": 1,
+      "statistic": "Maximum",
+      "missing": "notBreaching",
+      "description": "More than 25 applications are stalled on the provider side: check the reminders and the drop-off step.",
+      "alert": "onboarding-stalled-applications"
+    },
+    {
+      "name": "onboarding-metrics-scrape",
+      "metric": "kiorly_onboarding_metrics_scrape_ok",
+      "comparison": "LessThanThreshold",
+      "threshold": 1,
+      "period": 300,
+      "evaluationPeriods": 3,
+      "statistic": "Minimum",
+      "missing": "breaching",
+      "description": "The onboarding metrics scrape failed for 15 minutes: the alarms above are blind.",
+      "alert": "onboarding-metrics-scrape"
+    }
+  ]
+}

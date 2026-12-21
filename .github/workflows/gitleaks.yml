@@ -1,15 +1,14 @@
 name: gitleaks
 
 # Secret scanning for kiorly-provider-services (public repository).
+# Called by ci.yml (so it gates `ci-required`), weekly, and on demand.
 # Runs the same gitleaks version as the founder machine (8.30.1) in two modes:
 #   - gitleaks dir : the working tree as it is checked out
 #   - gitleaks git : the full commit history
 # Reports are uploaded as SARIF artifacts (redacted). The job fails on any finding outside the
 # narrow path allowlist in .gitleaks.toml (test fixtures + generated inventories only).
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: '15 3 * * 1'

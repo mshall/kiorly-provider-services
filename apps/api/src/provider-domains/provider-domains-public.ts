@@ -1,0 +1,11 @@
+export { ProviderDomainsModule } from './provider-domains.module';
+export { ProviderDomainsService, DomainError, approveTransfer, noopPurger, noopNotifier } from './provider-domains.service';
+export type { Actor, DnsProbe, CachePurger, OwnerNotifier, ProviderDomainsConfig, ConnectInstructions } from './provider-domains.service';
+export { ProviderDomainsRepoToken } from './provider-domains.tokens';
+export * from './host-core';
+export * from './registry-core';
+export * from './resolver-core';
+export type { RegistryRepo } from './registry.port';
+export { ProviderSubdomainsModule } from './subdomains/provider-subdomains.module';
+export { SubdomainLifecycleService, SubdomainError } from './subdomains/subdomain-lifecycle.service';
+export { MemoryRegistry } from './memory-registry';

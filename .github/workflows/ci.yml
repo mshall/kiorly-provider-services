@@ -1,0 +1,131 @@
+# Free-only CI (public repository, standard ubuntu-latest runners, no paid actions, no secrets).
+# Pieces come from the Kiorly CI library (mshall/kiorly-workspace .github/CI_LIBRARY.md), pinned by commit.
+# Required check: `ci-required` (always runs; passes when every gate passed, or when the change is documentation only).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI_LIB: mshall/kiorly-workspace/.github/actions
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.c.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 1 }
+      - id: c
+        uses: mshall/kiorly-workspace/.github/actions/changes@88d1e5c71857eff6a2c2fd537da72728a1a9774f
+        with:
+          # Only prose is skipped: the shared-code lock, scripts, docs read by tests and workflows all count as code.
+          docs-regex: '^(README|CONTRIBUTING|CHANGELOG)\.md$'
+
+  # Tree hygiene: retired brand word (plain and \u / \x escaped forms), forbidden file kinds (vendor tarballs, env files, keys). No allowlist.
+  tree-gate:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "26" }
+      - run: node scripts/tree-gate.mjs
+
+  # No duplicated code across repositories (founder rule): no tracked file here is byte-identical to a marketplace file, and the schema is exactly the one derived
+  # from the marketplace schema at the commit @kiorly/platform was extracted from.
+  no-copies:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: node scripts/duplicate-guard.mjs
+      - run: node scripts/derive-schema.mjs --check
+
+  typecheck:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: node scripts/bootstrap.mjs --check
+      - run: npm run typecheck
+
+  unit:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: npx prisma generate
+        working-directory: apps/api
+      - run: npm run test:unit
+
+  # Own process, own database (Postgres 16 service container), own config: build, apply the baseline migrations, boot, health, onboarding read/write, signed port call.
+  build-and-boot-smoke:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: provider_smoke
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/provider_smoke?schema=public
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: npm run build
+      - name: Apply migrations (fresh baseline)
+        run: npx prisma migrate deploy
+        working-directory: apps/api
+      - name: Boot smoke
+        run: node scripts/smoke.mjs
+        env:
+          SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
+
+  gitleaks:
+    uses: ./.github/workflows/gitleaks.yml
+
+  # Always runs; this is the required check name.
+  ci-required:
+    name: ci-required
+    if: always()
+    needs: [changes, tree-gate, no-copies, typecheck, unit, build-and-boot-smoke, gitleaks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: mshall/kiorly-workspace/.github/actions/aggregate@88d1e5c71857eff6a2c2fd537da72728a1a9774f
+        with:
+          needs: ${{ toJSON(needs) }}
+          docs-only: ${{ needs.changes.outputs.code != 'true' }}

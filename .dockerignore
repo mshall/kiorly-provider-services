@@ -1,0 +1,8 @@
+.git
+**/node_modules
+**/dist
+apps/api/src/prisma/generated
+.cache
+.env
+**/.env
+vendor
