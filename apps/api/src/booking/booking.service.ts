@@ -882,6 +882,20 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Nightly: non-terminal intents idle > 24 h (and unresolved uncertain calls) are re-read via GET /bookings/:ref (KX-09 §05). */
+  /**
+   * Marketplace manual attribution correction, provider half (platform handle command booking.applyAttributionCorrection, business key attr-correct:<decisionId>).
+   * The row lock and the update run in THIS service's own transaction; the marketplace serialises corrections of one booking on its side and writes the decision,
+   * audit and outbox rows. Replaying the same command writes the same values.
+   */
+  async applyAttributionCorrection(bookingId: string, origin: string, decisionId: string): Promise<{ updated: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "BookingIntent" WHERE "id" = ${bookingId} FOR UPDATE`;
+      if (!rows.length) return { updated: false };
+      await tx.bookingIntent.update({ where: { id: bookingId }, data: { acquisitionOrigin: origin, attributionDecisionId: decisionId } });
+      return { updated: true };
+    });
+  }
+
   async reconcileNightly(now = new Date()) {
     const cutoff = new Date(now.getTime() - 24 * 3600_000);
     const rows = await this.prisma.bookingIntent.findMany({
