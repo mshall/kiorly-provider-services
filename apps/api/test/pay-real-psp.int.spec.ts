@@ -22,8 +22,8 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
   const flush = async () => { for (let i = 0; i < 5; i++) await c.get(OutboxService).processBatch(200); };
   const pay = () => c.get(PayService);
   /** The real ops route (served by this service, same guards as the marketplace had): POST /admin/payments/refund. */
-  const opsRefund = (hdr: object, b: { paymentId: string; reason: string; amountMinor?: number }) => c.http().post(`${BASE}/admin/payments/refund`).set(hdr).send(b);
-  const opsReconcile = (hdr: object, date?: string) => c.http().post(`${BASE}/admin/reconciliation/psp/run${date ? `?date=${date}` : ''}`).set(hdr);
+  const opsRefund = (hdr: Auth, b: { paymentId: string; reason: string; amountMinor?: number }) => c.http().post(`${BASE}/admin/payments/refund`).set(hdr).send(b);
+  const opsReconcile = (hdr: Auth, date?: string) => c.http().post(`${BASE}/admin/reconciliation/psp/run${date ? `?date=${date}` : ''}`).set(hdr);
   const book = async (i = 0) => { const h = await c.http().post(`${BASE}/bookings`).set(patient).send({ providerId: pid, typeId: 'typ_1', ...c.kiorly.slots[i] }).expect(201); await c.http().post(`${BASE}/bookings/${h.body.id}/confirm`).set(patient).send(H).expect(200); return h.body.id as string; };
   const checkout = (id: string) => c.http().post(`${BASE}/bookings/${id}/deposit-checkout`).set(patient).send({});
   const intent = (id: string) => c.prisma.paymentIntent.findFirstOrThrow({ where: { bookingId: id } });
