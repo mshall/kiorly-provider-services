@@ -16,7 +16,7 @@ describe('provider go-live wiring (SMS / WHATSAPP / EMAIL / PAYMENT)', () => {
   let script: Array<(r: ServerResponse) => void> = [];
   const reply = (status: number, body: unknown) => (r: ServerResponse) => { r.writeHead(status, { 'content-type': 'application/json' }); r.end(JSON.stringify(body)); };
   const SECRET = 'whsec_integration_0123456789';
-  const realVars = (kind: string) => ({ [`${kind}_MODE`]: 'real', [`${kind}_API_URL`]: base, [`${kind}_API_KEY`]: 'key_integration', [`${kind}_SENDER_ID`]: 'KIOREX', [`${kind}_WEBHOOK_SECRET`]: SECRET, [`${kind}_MAX_RETRIES`]: '2' });
+  const realVars = (kind: string) => ({ [`${kind}_MODE`]: 'real', [`${kind}_API_URL`]: base, [`${kind}_API_KEY`]: 'key_integration', [`${kind}_SENDER_ID`]: 'KIORLY', [`${kind}_WEBHOOK_SECRET`]: SECRET, [`${kind}_MAX_RETRIES`]: '2' });
   const setEnv = (v: Record<string, string>) => Object.assign(process.env, v);
   const clearEnv = (v: Record<string, string>) => Object.keys(v).forEach((k) => delete process.env[k]);
   const slot = futureSlot(72);
