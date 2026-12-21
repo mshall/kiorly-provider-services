@@ -1,0 +1,77 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { createCtx, seedProvider, TestCtx } from './harness';
+import { PORT_PATH_PREFIX } from '@kiorly/platform/service-ports/service-ports-public';
+import { signPortRequest } from '@kiorly/platform/service-ports/port-signing';
+
+/**
+ * Callee side of the provider service handles over the signed HTTP boundary: the marketplace (stand-in below) calls
+ * service-handle-provider.read/command with a signed request and the provider's OWN SVC bindings answer. The contract is
+ * kiorly-backend-components docs/PROVIDER_PORTS_WIRE_CONTRACT.md. Needs the SERVE flag and the pair secret before the app boots.
+ */
+const SECRET = randomBytes(24).toString('hex');
+const PORT = 'service-handle-provider';
+
+describe('provider service handles over signed ports (callee side)', () => {
+  let c: TestCtx; let listingId: string;
+  beforeAll(async () => {
+    process.env.SEPARATION_PORT_SERVICE_HANDLE_PROVIDER_SERVE = 'true';
+    process.env.SEPARATION_PORT_SECRET = SECRET;
+    c = await createCtx();
+    listingId = await seedProvider(c, { id: 'lst_port', clinicianId: 'dr_port', nameEn: 'Dr Port Test', specialty: 'dermatology', fee: 300, area: 'Maadi' });
+  });
+  afterAll(async () => { await c.close(); delete process.env.SEPARATION_PORT_SERVICE_HANDLE_PROVIDER_SERVE; delete process.env.SEPARATION_PORT_SECRET; });
+
+  const call = (op: 'read' | 'command', body: Record<string, unknown>, o: { secret?: string; key?: string; now?: number } = {}) => {
+    const raw = JSON.stringify(body);
+    const path = `${PORT_PATH_PREFIX}/${PORT}/${op}`;
+    const s = signPortRequest({ caller: 'marketplace', secret: o.secret ?? SECRET, method: 'POST', path, body: raw, idempotencyKey: o.key, now: o.now });
+    return request(c.app.getHttpServer()).post(path).set({ ...s.headers, 'content-type': 'application/json' }).send(raw);
+  };
+
+  it('a signed read answers from the provider\'s own catalog binding', async () => {
+    const r = await call('read', { key: 'catalog', method: 'getRow', args: [listingId] });
+    expect(r.status).toBe(200);
+    expect(r.body.result.id).toBe(listingId);
+  });
+
+  it('the owner\'s own 404 crosses unchanged (definitive answer, not a transport failure)', async () => {
+    const r = await call('read', { key: 'catalog', method: 'getRow', args: ['lst_does_not_exist'] });
+    expect(r.status).toBe(404);
+  });
+
+  it('a method that is not exposed is 403 OP_NOT_ALLOWED, a command on the read op too', async () => {
+    expect((await call('read', { key: 'catalog', method: 'syncOnce', args: [] })).body.code).toBe('OP_NOT_ALLOWED');
+    expect((await call('read', { key: 'booking', method: 'createIntent', args: [] })).status).toBe(403);
+    expect((await call('read', { key: 'notAHandle', method: 'x', args: [] })).status).toBe(403);
+  });
+
+  it('refuses a wrong secret (401), a stale timestamp (401) and a replayed nonce (409)', async () => {
+    expect((await call('read', { key: 'catalog', method: 'search', args: [{}] }, { secret: randomBytes(24).toString('hex') })).status).toBe(401);
+    expect((await call('read', { key: 'catalog', method: 'search', args: [{}] }, { now: Date.now() - 10 * 60_000 })).status).toBe(401);
+    const raw = JSON.stringify({ key: 'catalog', method: 'search', args: [{}] });
+    const path = `${PORT_PATH_PREFIX}/${PORT}/read`;
+    const s = signPortRequest({ caller: 'marketplace', secret: SECRET, method: 'POST', path, body: raw, nonce: randomUUID() });
+    const send = () => request(c.app.getHttpServer()).post(path).set({ ...s.headers, 'content-type': 'application/json' }).send(raw);
+    expect((await send()).status).toBe(200);
+    expect((await send()).status).toBe(409);
+  });
+
+  it('never exposes money or booking commands (no pay or booking command is in the handle table)', async () => {
+    for (const [key, method] of [['booking', 'createIntent'], ['booking', 'confirm'], ['pay', 'createDeposit']] as const) {
+      const r = await call('command', { key, method, args: [] }, { key: randomUUID() });
+      expect(r.status).toBe(403);
+    }
+  });
+
+  it('is invisible (404 PORT_NOT_SERVED) while its SERVE flag is off', async () => {
+    // a second app with the flag off would need a second boot; the flag is read when handlers register, so assert the documented default instead
+    expect(process.env.SEPARATION_PORT_OWNER_WRITE_PROVIDER_SERVE).toBeUndefined();
+    const raw = JSON.stringify({ delegate: 'x', op: 'create', args: {} });
+    const path = `${PORT_PATH_PREFIX}/owner-write-provider/accessWrite`;
+    const s = signPortRequest({ caller: 'marketplace', secret: SECRET, method: 'POST', path, body: raw, idempotencyKey: randomUUID() });
+    const r = await request(c.app.getHttpServer()).post(path).set({ ...s.headers, 'content-type': 'application/json' }).send(raw);
+    expect(r.status).toBe(404);
+    expect(r.body.code).toBe('PORT_NOT_SERVED');
+  });
+});
