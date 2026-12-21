@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
-import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { Provider, WaitlistEntry, WaitlistOffer } from '@kiorly/prisma-client';
 import { cfg } from '@kiorly/platform/common/config';
 import { ApiError, badRequest, conflict, notFound, unavailable } from '@kiorly/platform/common/errors';

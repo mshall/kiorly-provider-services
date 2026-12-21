@@ -12,7 +12,7 @@ import { MARKETPLACE_OWNED_ACCESS, MARKETPLACE_OWNED_READS } from '@kiorly/platf
 import { signControlPlaneRequest, signWebhook } from '@kiorly/contracts';
 import { AppModule } from '../src/app.module';
 import { setupApp } from '../src/app.setup';
-import { KiorlyClient } from '../src/kiorly/kiorly-public';
+import { KiorlyClient } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { CatalogService } from '../src/catalog/catalog-public';
 import { FakeKiorly } from './fake-kiorly';
 import { FakePassportMaprReader } from './fake-passport-mapr-reader';

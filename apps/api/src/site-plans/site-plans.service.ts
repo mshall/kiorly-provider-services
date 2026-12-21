@@ -3,7 +3,7 @@ import { cfg } from '@kiorly/platform/common/config';
 import { ApiError, badRequest, conflict, unavailable } from '@kiorly/platform/common/errors';
 import { outboundFetch } from '@kiorly/platform/common/outbound-http';
 import type { AuthUser } from '@kiorly/platform/common/auth';
-import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { catalogExpiry, catalogRevision } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 import { OffersService } from './offers.service';

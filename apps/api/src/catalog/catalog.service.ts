@@ -6,7 +6,7 @@ import { cfg } from '@kiorly/platform/common/config';
 import { ApiError, badRequest, conflict, notFound, unavailable } from '@kiorly/platform/common/errors';
 import { ProviderSignalsService } from '../provider-signals/provider-signals-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
-import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { MarketService } from '@kiorly/platform/market/market-public';
 import { depositFromPolicy, PolicyService, majorToMinor } from '@kiorly/platform/policy/policy-public';
 import { isListingRestricted } from './listing-restrictions';

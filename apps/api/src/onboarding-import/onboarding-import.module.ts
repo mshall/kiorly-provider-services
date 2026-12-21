@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { KiorlyClient } from '../kiorly/kiorly-public';
+import { KiorlyClient } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { IMPORT_TARGET, KiorlyImportTarget, LocalStagingStore, MockImportTarget, STAGING_STORE } from './adapters';
 import { MALWARE_SCANNER, MockMalwareScanner } from './lib/file-scan';
 import { OnboardingImportController } from './onboarding-import.controller';

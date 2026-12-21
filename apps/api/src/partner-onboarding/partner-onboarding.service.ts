@@ -12,7 +12,7 @@ import { PartnerHttpError, PartnerTransientError, partnerRequest, type PartnerCo
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { CatalogService } from '../catalog/catalog-public';
-import { KiorlyClient, KiorlyHttpError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { MessagingHub } from '@kiorly/platform/messaging/messaging-public';
 import { MarketService } from '@kiorly/platform/market/market-public';
 import { ProvidersService } from '@kiorly/platform/providers/providers-public';

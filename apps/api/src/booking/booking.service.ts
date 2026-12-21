@@ -12,7 +12,7 @@ import { FlagsService } from '@kiorly/platform/control-plane/control-plane-publi
 import { providerSitesOn, PROVIDER_SITES_VAR } from '../provider-sites/provider-sites-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
 import { MarketService } from '@kiorly/platform/market/market-public';
-import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
 import { PatientService } from '@kiorly/platform/patient/patient-public';
 import { PayService } from '@kiorly/platform/pay/pay-public';

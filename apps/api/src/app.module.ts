@@ -19,7 +19,7 @@ import { MessagingModule } from '@kiorly/platform/messaging/messaging-public';
 import { ProviderSignalsModule } from './provider-signals/provider-signals-public';
 import { ChannelConfigModule } from '@kiorly/platform/channel-config/channel-config-public';
 import { ProvidersModule } from '@kiorly/platform/providers/providers-public';
-import { KiorlyModule } from './kiorly/kiorly-public';
+import { KiorlyModule } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { CommsModule } from '@kiorly/platform/comms/comms-public';
 import { OnboardingImportModule } from './onboarding-import/onboarding-import-public';
 import { PartnersModule } from '@kiorly/platform/partners/partners-public';
