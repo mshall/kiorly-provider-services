@@ -8,6 +8,7 @@ import { OPS_TRUST } from '@kiorly/platform/common/ports/ops-zone.port';
 import { SVC } from '@kiorly/platform/common/ports/service-handles';
 import { isPortRemote } from '@kiorly/platform/service-ports/service-ports-public';
 import { BRIDGED_HANDLES } from './marketplace-handles';
+import { SERVICE_HANDLE_EXPOSURE } from '@kiorly/platform/service-ports/owner-port-catalogue';
 import { degradedHandle, MARKETPLACE_HANDLE_UNAVAILABLE } from './degraded-handle';
 import { BOOKING_GROWTH } from '@kiorly/platform/common/ports/growth.port';
 import { GROWTH_REVENUE } from '@kiorly/platform/common/ports/growth-revenue.port';
@@ -26,10 +27,15 @@ const deniedTables = (what: string) => new Proxy({}, { get: (_t, table) => (type
 
 const env = process.env;
 const providers: Provider[] = [];
-for (const [key, h] of Object.entries(BRIDGED_HANDLES)) providers.push({ provide: h.token, useFactory: () => degradedHandle(key, h.methods) });
+// When the marketplace serves its handles over the signed port (SEPARATION_PORT_SERVICE_HANDLE_MARKETPLACE_REMOTE=true) OwnerClientsModule binds the remote client for every EXPOSED key and
+// this module binds no stand-in for it (a second binding would shadow or be shadowed depending on import order). Keys the marketplace does not expose over a wire (callbacks, plain functions:
+// MARKETPLACE_LOCAL_ONLY_HANDLES) keep their local stand-in in every mode.
+const handlesRemote = isPortRemote('service-handle-marketplace' as never, env);
+const exposedRemotely = (key: string) => handlesRemote && SERVICE_HANDLE_EXPOSURE[key]?.zone === 'MARKETPLACE';
+for (const [key, h] of Object.entries(BRIDGED_HANDLES)) if (!exposedRemotely(key)) providers.push({ provide: h.token, useFactory: () => degradedHandle(key, h.methods) });
 providers.push(
   { provide: SVC.policyNow, useValue: () => undefined },                  // live policy reader of the marketplace: callers fall back to their documented defaults when it answers nothing
-  { provide: VERSIONED_CONFIG, useFactory: () => degradedHandle('versionedConfig', { resolve: 'deny', createDraft: 'deny', submit: 'deny', approve: 'deny', reject: 'deny', activateDue: 'ignore', get: 'deny' }) },
+  ...(exposedRemotely('versionedConfig') ? [] : [{ provide: VERSIONED_CONFIG, useFactory: () => degradedHandle('versionedConfig', { resolve: 'deny', createDraft: 'deny', submit: 'deny', approve: 'deny', reject: 'deny', activateDue: 'ignore', get: 'deny' }) }]),
   // growth attribution hooks of the marketplace: the booking proceeds without them (optional enrichment, never a gate)
   { provide: BOOKING_GROWTH, useFactory: () => degradedHandle('bookingGrowth', { onIntent: 'ignore', decide: 'empty', forConfirm: 'empty', fact: 'ignore', onCompleted: 'ignore' }) },
   { provide: GROWTH_REVENUE, useFactory: () => degradedHandle('growthRevenue', { recordFromEvent: 'ignore' }) },
