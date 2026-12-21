@@ -74,7 +74,7 @@
   },
   "platform": {
     "repo": "https://github.com/mshall/kiorly-backend-components.git",
-    "ref": "1bd2b33fc96f10c6e121bd372ce4742196f2f573",
+    "ref": "ea4e3eff867c8ffd4973bfaf56c85bc9da20c229",
     "version": "0.1.0"
   },
   "prismaClient": {
