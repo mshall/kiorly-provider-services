@@ -196,6 +196,18 @@ describe('provider service handles over signed ports (callee side)', () => {
     expect((await call('command', { key: 'labClient', method: 'conn', args: [] }, { key: randomUUID() })).status).toBe(403);
   });
 
+  it('stage 4: lab relay commands are strict (key required), reach the owner, and the lab read-only lookups stay reads', async () => {
+    const fwd = { key: 'lab', method: 'forwardToClinic', args: encodeWire(['order.updated', { sourceRef: 'none' }, 'ev_relay_port']) };
+    expect((await call('command', fwd)).status).toBe(400); // no key
+    const r = await call('command', fwd, { key: 'lab-relay:order.updated:ev_relay_port' });
+    expect(r.body.code).not.toBe('OP_NOT_ALLOWED');
+    expect([401, 403]).not.toContain(r.status);
+    const note = await call('command', { key: 'lab', method: 'notePerformingLab', args: ['no_such_order', 'no_such_lab'] }, { key: 'lab-note:no_such_order:no_such_lab' });
+    expect(note.body.code).not.toBe('OP_NOT_ALLOWED');
+    expect([401, 403]).not.toContain(note.status);
+    expect((await call('read', { key: 'lab', method: 'forwardToClinic', args: [] })).status).toBe(403); // a command is not a read
+  });
+
   describe('single-token owner ports for BookingIntent (own SERVE flags, default OFF)', () => {
     const tokenCall = (port: string, op: string, body: Record<string, unknown>, o: { key?: string } = {}) => {
       const raw = JSON.stringify(body);
