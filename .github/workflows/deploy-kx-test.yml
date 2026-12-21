@@ -1,0 +1,65 @@
+# kx-test (AWS TEST only): build the independent provider service image and, only when asked, release it as the compose service `platform-provider`.
+# MANUAL ONLY (workflow_dispatch). Nothing runs on push. The monolith and the marketplace stay untouched; routing is changed separately (additive Caddy block).
+# No new AWS resource: the image goes to the existing ECR repository kx-test/platform with the tag <sha>-provider-svc. Release is the shared workflow the sibling
+# products use (launch guard, S3 deploy lock, SSM apply, smoke); this file never bypasses it.
+name: Deploy to kx-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Also release the image to the kx-test host through the shared release workflow (default: build and push only)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+# one deploy at a time across products (same group name as the sibling workflows); never cancel a running one
+concurrency:
+  group: deploy-kx-test-platform
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  KX_ECR_REGISTRY: 990597228737.dkr.ecr.eu-central-1.amazonaws.com/kx-test
+
+jobs:
+  build-push:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: echo "tag=$(git rev-parse --short=8 HEAD)-provider-svc" >> "$GITHUB_OUTPUT"
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push the provider service image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          target: run
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          tags: ${{ env.KX_ECR_REGISTRY }}/platform:${{ steps.meta.outputs.tag }}
+
+  release:
+    needs: build-push
+    if: inputs.release
+    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@main
+    with:
+      tags: platform-provider=${{ needs.build-push.outputs.tag }}
+      smoke_urls: https://api.test.kiorly.com/api/v1/health/ready
+    secrets:
+      AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
