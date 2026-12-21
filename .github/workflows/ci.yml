@@ -114,6 +114,31 @@ jobs:
         env:
           SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
 
+  # The whole integration suite (every spec under apps/api/test) against a private Postgres 16 service container: the test kit creates and migrates its own throwaway database
+  # per run on port 5433 (KX_TEST_ADMIN_URL), so nothing here touches any other database. Public repository: standard runners, no cost.
+  integration:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      KX_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5433/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: npx prisma generate
+        working-directory: apps/api
+      - run: npm run test:integration -w apps/api
+
   gitleaks:
     permissions: { contents: read, pull-requests: read } # the called workflow asks for pull-requests: read; a caller that grants less fails at startup
     uses: ./.github/workflows/gitleaks.yml
@@ -122,7 +147,7 @@ jobs:
   ci-required:
     name: ci-required
     if: always()
-    needs: [changes, tree-gate, no-copies, typecheck, unit, build-and-boot-smoke, gitleaks]
+    needs: [changes, tree-gate, no-copies, typecheck, unit, integration, build-and-boot-smoke, gitleaks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
