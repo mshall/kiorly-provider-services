@@ -44,6 +44,8 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: "26" }
       - run: node scripts/tree-gate.mjs
+      - run: node scripts/bridge-register.mjs   # V20.1 section 06: every bridge to the marketplace is registered with owner, reason, removal, expiry
+      - run: node scripts/data-ownership-check.mjs   # V20.1 section 07: no undeclared write to a model another service owns
 
   # No duplicated code across repositories (founder rule): no tracked file here is byte-identical to a marketplace file, and the schema is exactly the one derived
   # from the marketplace schema at the commit @kiorly/platform was extracted from.
