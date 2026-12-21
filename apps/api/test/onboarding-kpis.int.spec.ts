@@ -11,7 +11,7 @@ function record(path: string[], o: { country?: string; verticals?: string[]; mod
   const id = `pap_kpi_${++n}`; const at = (h: number) => new Date(START + h * H).toISOString();
   const history = [{ at: at(0), by: 'ops', kind: 'APPLICATION', to: 'DRAFT', idempotencyKey: `c:${id}` }];
   let prev = 'DRAFT'; path.forEach((s, i) => { history.push({ at: at((i + 1) * (o.stepH ?? 6)), by: 'ops', kind: 'APPLICATION', from: prev, to: s, idempotencyKey: `${id}:${i}` } as never); prev = s; });
-  return { applicationId: id, orgRef: `org_kpi_${n}`, countryCode: o.country ?? 'EG', verticals: o.verticals ?? ['CLINIC'], organizationType: 'SINGLE_BRANCH', operatingMode: o.mode ?? 'KIOREX_MARKETPLACE', workflowVersion: 1, policyVersion: 'eg-2026.12',
+  return { applicationId: id, orgRef: `org_kpi_${n}`, countryCode: o.country ?? 'EG', verticals: o.verticals ?? ['CLINIC'], organizationType: 'SINGLE_BRANCH', operatingMode: o.mode ?? 'KIORLY_MARKETPLACE', workflowVersion: 1, policyVersion: 'eg-2026.12',
     verificationMode: o.verificationMode ?? 'PRODUCTION', status: prev, tasks: { licence: { key: 'licence', kind: 'DOCUMENT', mandatory: true, dependsOn: [], status: prev === 'ACTIVATED' ? 'VERIFIED' : 'REQUIRED', evidenceRefs: [], capabilities: [], ...(prev === 'ACTIVATED' ? { verifiedBy: { kind: 'PERSON', ref: 'ops', at: at(12) } } : {}) } },
     facts: { agreementsSigned: false, subscriptionReady: false, payReady: false, workspaceProvisioned: false, marketplaceEligible: false }, riskSignals: [], restrictedCapabilities: [], pendingCompensations: [],
     createdAt: at(0), lastActivityAt: history[history.length - 1]!.at, expiresAt: at(60 * 24), revision: path.length, appliedKeys: [], history };
