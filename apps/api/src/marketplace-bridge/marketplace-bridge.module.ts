@@ -9,6 +9,8 @@ import { SVC } from '@kiorly/platform/common/ports/service-handles';
 import { isPortRemote } from '@kiorly/platform/service-ports/service-ports-public';
 import { BRIDGED_HANDLES } from './marketplace-handles';
 import { SERVICE_HANDLE_EXPOSURE } from '@kiorly/platform/service-ports/owner-port-catalogue';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { OpsStaffRegistrationInterceptor } from '../ops-staff/ops-staff-registration.interceptor';
 import { degradedHandle, MARKETPLACE_HANDLE_UNAVAILABLE } from './degraded-handle';
 import { BOOKING_GROWTH } from '@kiorly/platform/common/ports/growth.port';
 import { GROWTH_REVENUE } from '@kiorly/platform/common/ports/growth-revenue.port';
@@ -57,7 +59,7 @@ const exportsList = providers.map((p) => (p as { provide: unknown }).provide as 
 const NO_ROWS = { findUnique: async () => null, findFirst: async () => null, findMany: async () => [], count: async () => 0 };
 
 @Global()
-@Module({ providers, exports: exportsList })
+@Module({ providers: [...providers, { provide: APP_INTERCEPTOR, useClass: OpsStaffRegistrationInterceptor }], exports: exportsList })
 export class MarketplaceBridgeModule implements OnModuleInit {
   constructor(private readonly zoneReads: ZoneReads) {}
   onModuleInit(): void {
