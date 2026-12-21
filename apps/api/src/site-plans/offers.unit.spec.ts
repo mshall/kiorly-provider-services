@@ -1,7 +1,7 @@
-import { allowed, amountAfter, bestOffer, isLive, liveOffers, overlaps, parseOfferInput, previewOffer, scopeMatches, toPublic, type Offer, type OfferContext } from './offers';
+import { allowed, amountAfter, bestOffer, isLive, liveOffers, overlaps, parseOfferInput, previewOffer, scopeMatches, toPublic, type Offer, type OfferContext } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 import { OffersService } from './offers.service';
-import { catalogRevision, CATALOG_TTL_MS, resolveCommercial } from './commercial-selection';
-import type { PublicPlansResponse } from './site-plans.catalog';
+import { catalogRevision, CATALOG_TTL_MS, resolveCommercial } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
+import type { PublicPlansResponse } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 import type { AuthUser } from '@kiorly/platform/common/auth';
 
 const NOW = new Date('2026-12-12T10:00:00Z');

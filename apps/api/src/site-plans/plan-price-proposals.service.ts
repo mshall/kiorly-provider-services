@@ -4,8 +4,8 @@ import { newId } from '@kiorly/platform/common/ids';
 import type { AuthUser } from '@kiorly/platform/common/auth';
 import { assertControlCenterCapability } from '@kiorly/platform/ops/ops-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
-import { catalogueWarnings, priceWarnings, type PriceInterval, type PriceProduct, type PriceRow, type PriceWarning } from './price-checks';
-import { parsePriceInput, type PriceInput } from './price-input';
+import { catalogueWarnings, priceWarnings, type PriceInterval, type PriceProduct, type PriceRow, type PriceWarning } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
+import { canProposePlanPrice, parsePriceInput, type PriceInput } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 import { DENTAL_PLAN_EDITIONS, ProductPlansClient, type ProductKind, type ProductPlansOverview } from '@kiorly/platform/product-plans/product-plans-public';
 import { SitePlansService } from './site-plans.service';
 
@@ -14,7 +14,6 @@ const EDITION_ORDER: Record<string, number> = { LITE: 10, PRO: 20, CHAIN: 30, DE
  * Who may read, preview and propose a price: Kiorly ops, marketing (draft), a super admin (platform owner, legacy super_admin, the Business super admin),
  * and the Kiorly-only roles (ADR-062). The guard's workspace check still decides which of these reach the route.
  */
-const ROLES_PROPOSE = ['ops_admin', 'super_admin', 'platform_owner', 'business_super_admin', 'kiorly_ops', 'kiorly_admin', 'marketing', 'kiorly_marketing'];
 /**
  * Who may approve/publish: super_admin always, plus ops/marketing when they hold the explicit
  * `pricing_publisher` role (delegated publish permission — separate from draft edit).
@@ -36,7 +35,7 @@ export interface Catalogue {
 export interface PreviewResult { priceVersion: number; supersedes: boolean; validFrom: string; affected: number; mrrDelta: string | null; from: { amount: string; currency: string; priceVersion: number } | null }
 
 const actorOf = (u: AuthUser) => ({ id: u.sub, ...(u.email ? { email: u.email.slice(0, 200) } : {}) });
-export const isOps = (u: Pick<AuthUser, 'roles'>) => u.roles.some((r) => ROLES_PROPOSE.includes(r));
+export const isOps = canProposePlanPrice;
 export const canPublish = (u: Pick<AuthUser, 'roles'>) => u.roles.some((r) => ROLES_PUBLISH.includes(r));
 
 /**

@@ -1,4 +1,4 @@
-import { contentToPublic, DEFAULT_CONTENT, mapClinicPlans, validateContent } from './site-plans.catalog';
+import { contentToPublic, DEFAULT_CONTENT, mapClinicPlans, validateContent } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 import { plansPublicCors, plansPublicOrigins, siteFlagsCors } from './site-plans-cors';
 
 const ent = (o: Record<string, unknown>) => Object.entries(o).map(([key, value]) => ({ key, value }));

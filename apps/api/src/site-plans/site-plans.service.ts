@@ -5,10 +5,10 @@ import { outboundFetch } from '@kiorly/platform/common/outbound-http';
 import type { AuthUser } from '@kiorly/platform/common/auth';
 import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '../kiorly/kiorly-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
-import { catalogExpiry, catalogRevision } from './commercial-selection';
+import { catalogExpiry, catalogRevision } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 import { OffersService } from './offers.service';
 import { ProductPlansClient } from '@kiorly/platform/product-plans/product-plans-public';
-import { contentToPublic, dentalEditionsToPublic, DEFAULT_CONTENT, productPublicPrices, mapClinicPlans, validateContent, type ContentConfig, type PublicModule, type PublicPlan, type PublicPlansResponse } from './site-plans.catalog';
+import { contentToPublic, dentalEditionsToPublic, DEFAULT_CONTENT, productPublicPrices, mapClinicPlans, validateContent, type ContentConfig, type PublicModule, type PublicPlan, type PublicPlansResponse } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 import { DENTAL_PLAN_EDITIONS } from '@kiorly/platform/product-plans/product-plans-public';
 
 const KEY = 'content';
