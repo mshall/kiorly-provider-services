@@ -57,3 +57,12 @@ There is NO seed script in this repository today. Existing entry points:
 4. A wrong secret must be refused with 401 and a replayed nonce with 409 (asserted by `scripts/smoke.mjs`).
 
 Never use a real credential, never point the provider at the shared or live database, and keep flags default OFF except the ones the job exercises.
+
+## Answers for the marketplace two-service job (UNVERIFIED until the job runs)
+
+1. Flags: the provider owns its flag state in ITS OWN database (`FlagDefinition`, `FlagValue`, `ControlState`; the control-plane module is shared code, one copy per service). It never asks the marketplace. Definitions are synced from the code catalogue at boot; a key without a row evaluates from the code catalogue (fail closed), and `FlagValue` rows hold only OFF overrides. To change a provider-owned flag in a test, use the provider's own control-plane admin route (the provider's own listener) or write `FlagValue` on the provider DB; the evaluator cache is 1 second, so wait 1 s or call the admin route (it invalidates). Flags the marketplace owns are changed only on the marketplace.
+2. Reset: `node scripts/two-service-reset.mjs` truncates every table except `_prisma_migrations` and re-seeds `ControlState` id 1. Nothing else needs a re-seed (flag definitions come from the code catalogue; policy defaults are code defaults).
+3. Partner connections (from code reading, UNVERIFIED at runtime): the provider reads `KIORLY_<PARTNER>_CLIENT_KEY`, `_CLIENT_SECRET`, `_WEBHOOK_SECRET` at boot (and the base URL from the partner connection row when one is registered, otherwise from env). Partner connection rows are read live, so a suite that starts a FakePartner on a random port and registers a row works without restarting the provider.
+4. Webhooks (from the route registry, UNVERIFIED at runtime): the shared receiver `POST /api/v1/webhooks/kiorly` is hosted by BOTH services; each registers only the event types it owns (provider 54, marketplace 23, see `apps/api/test/webhook-routing.int.spec.ts`). The gateway must route by event type; an event posted to the wrong service is refused as unrouted.
+5. Attribution correction: `booking.applyAttributionCorrection(bookingId, origin, decisionId)` on the signed handle, business key `attr-correct:<decisionId>`.
+
