@@ -18,10 +18,11 @@ describe('provider service handles over signed ports (callee side)', () => {
   beforeAll(async () => {
     process.env.SEPARATION_PORT_SERVICE_HANDLE_PROVIDER_SERVE = 'true';
     process.env.SEPARATION_PORT_SECRET = SECRET;
+    process.env.SEPARATION_PORT_ALLOWED_CALLERS = 'marketplace'; // the provider answers only the marketplace on its handle ports
     c = await createCtx();
     listingId = await seedProvider(c, { id: 'lst_port', clinicianId: 'dr_port', nameEn: 'Dr Port Test', specialty: 'dermatology', fee: 300, area: 'Maadi' });
   });
-  afterAll(async () => { await c.close(); delete process.env.SEPARATION_PORT_SERVICE_HANDLE_PROVIDER_SERVE; delete process.env.SEPARATION_PORT_SECRET; });
+  afterAll(async () => { await c.close(); delete process.env.SEPARATION_PORT_SERVICE_HANDLE_PROVIDER_SERVE; delete process.env.SEPARATION_PORT_SECRET; delete process.env.SEPARATION_PORT_ALLOWED_CALLERS; });
 
   const call = (op: 'read' | 'command', body: Record<string, unknown>, o: { secret?: string; key?: string; now?: number } = {}) => {
     const raw = JSON.stringify(body);
@@ -242,6 +243,52 @@ describe('provider service handles over signed ports (callee side)', () => {
       const r = await call('command', { key: 'booking', method, args: [] }, { key: randomUUID() });
       expect(r.status).not.toBe(403); // exposed: with empty args the owner refuses the input, not the table
     }
+  });
+
+  describe('booking-path commands (stage 4: the marketplace channels call them as keyed commands over the signed port)', () => {
+    const SIX = ['createIntent', 'release', 'confirm', 'cancel', 'reschedule', 'depositCheckout'];
+    const post = (method: string, args: unknown[], o: { key?: string; secret?: string; now?: number; caller?: string; unsigned?: boolean } = {}) => {
+      const raw = JSON.stringify({ key: 'booking', method, args: encodeWire(args) });
+      const path = `${PORT_PATH_PREFIX}/${PORT}/command`;
+      if (o.unsigned) return request(c.app.getHttpServer()).post(path).set({ 'content-type': 'application/json' }).send(raw);
+      const s = signPortRequest({ caller: o.caller ?? 'marketplace', secret: o.secret ?? SECRET, method: 'POST', path, body: raw, idempotencyKey: o.key, now: o.now });
+      return request(c.app.getHttpServer()).post(path).set({ ...s.headers, 'content-type': 'application/json' }).send(raw);
+    };
+
+    it('only the six booking commands (plus the completedForReview read) are exposed; every other booking method and every pay command is 403', async () => {
+      for (const m of ['purgeAll', 'deleteBooking', 'reconcileNightlyAll', 'applyEverything', 'completedForReview']) expect([m, (await post(m, [], { key: randomUUID() })).status]).toEqual([m, 403]);
+      for (const [key, method] of [['pay', 'createDeposit'], ['pay', 'refund'], ['pay', 'capture'], ['pay', 'payout']] as const) {
+        const r = await call('command', { key, method, args: [] }, { key: randomUUID() });
+        expect([key + '.' + method, r.status]).toEqual([key + '.' + method, 403]);
+      }
+      const read = await call('read', { key: 'booking', method: 'completedForReview', args: encodeWire(['sub_none', 'bk_none']) });
+      expect([401, 403]).not.toContain(read.status);
+      for (const m of SIX) expect([m, (await call('read', { key: 'booking', method: m, args: [] })).status]).toEqual([m, 403]); // a command is not a read
+    });
+
+    it('an unsigned call, a bad signature, an expired timestamp and a caller other than the marketplace are refused (401/403), never 200/400', async () => {
+      const cases = [
+        ['unsigned', await post('confirm', ['s', 'b', {}], { unsigned: true, key: randomUUID() })],
+        ['bad signature', await post('confirm', ['s', 'b', {}], { secret: randomBytes(24).toString('hex'), key: randomUUID() })],
+        ['expired timestamp', await post('confirm', ['s', 'b', {}], { now: Date.now() - 10 * 60_000, key: randomUUID() })],
+        ['other caller', await post('confirm', ['s', 'b', {}], { caller: 'provider', key: randomUUID() })],
+      ] as const;
+      for (const [name, r] of cases) expect([name, [401, 403].includes(r.status)]).toEqual([name, true]);
+    });
+
+    it('every exposed command requires its business key: missing key is 400; the same key replays the first answer; a different key reaches the owner', async () => {
+      for (const m of SIX) expect([m, (await post(m, ['sub_port_none', 'bk_none', {}])).status]).toEqual([m, 400]);
+      const k = randomUUID();
+      const first = await post('release', ['sub_port_none', 'bk_port_none'], { key: k });
+      expect([401, 403]).not.toContain(first.status);
+      const again = await post('release', ['sub_port_none', 'bk_port_none'], { key: k });
+      expect(again.status).toBe(first.status);
+      expect(again.body).toEqual(first.body);
+      if (first.status === 200) expect(again.headers['x-idempotent-replay']).toBe('true');
+      const other = await post('release', ['sub_port_none', 'bk_port_none'], { key: randomUUID() });
+      expect(other.headers['x-idempotent-replay']).toBeUndefined(); // a new logical call reaches the owner again
+      expect(other.status).toBe(first.status);
+    });
   });
 
   it('is invisible (404 PORT_NOT_SERVED) while its SERVE flag is off', async () => {
