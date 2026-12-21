@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createCtx, seedProvider, TestCtx } from './harness';
 import { PORT_PATH_PREFIX } from '@kiorly/platform/service-ports/service-ports-public';
 import { signPortRequest } from '@kiorly/platform/service-ports/port-signing';
+import { encodeWire } from '@kiorly/platform/service-ports/port-wire-codec';
 
 /**
  * Callee side of the provider service handles over the signed HTTP boundary: the marketplace (stand-in below) calls
@@ -44,6 +45,40 @@ describe('provider service handles over signed ports (callee side)', () => {
     expect((await call('read', { key: 'catalog', method: 'syncOnce', args: [] })).body.code).toBe('OP_NOT_ALLOWED');
     expect((await call('read', { key: 'booking', method: 'createIntent', args: [] })).status).toBe(403);
     expect((await call('read', { key: 'notAHandle', method: 'x', args: [] })).status).toBe(403);
+  });
+
+  it('stage 1 reads: catalog.careTypeEnabled and catalog.slots answer from the provider binding (Dates cross wire-encoded)', async () => {
+    const care = await call('read', { key: 'catalog', method: 'careTypeEnabled', args: ['PRIMARY_CARE', 'EG'] });
+    expect(care.status).toBe(200);
+    expect(typeof care.body.result.enabled).toBe('boolean');
+    const row = (await call('read', { key: 'catalog', method: 'getRow', args: [listingId] })).body.result;
+    const from = new Date(Date.now() + 24 * 3600_000), to = new Date(from.getTime() + 7 * 86400_000);
+    const slots = await call('read', { key: 'catalog', method: 'slots', args: encodeWire([row, 'type_1', from, to, {}]) });
+    expect(slots.status).not.toBe(403); // exposed: the owner may still answer with its own definitive error, never OP_NOT_ALLOWED
+    expect(slots.status).not.toBe(401);
+  });
+
+  it('stage 1 reads: surveys.verify and surveys.displayName are exposed; an invalid link is the owner\'s own 404', async () => {
+    const bad = await call('read', { key: 'surveys', method: 'verify', args: ['not-a-survey-token'] });
+    expect(bad.status).toBe(404);
+    expect(bad.body.code).toBe('SURVEY_INVALID');
+    const name = await call('read', { key: 'surveys', method: 'displayName', args: [{ orgName: 'Port Test Clinic', providerRef: null, clientKey: 'ck', orgRef: 'org_port' }] });
+    expect(name.status).toBe(200);
+  });
+
+  it('stage 1 reads: lab.searchTests, lab.quoteFor and pharmacy.pharmacies, pharmacy.erxHandoffState are exposed and reach the provider binding', async () => {
+    for (const [key, method, args] of [['lab', 'searchTests', [{}]], ['lab', 'quoteFor', ['lab_x', ['T1'], 'WALK_IN']], ['pharmacy', 'pharmacies', []], ['pharmacy', 'erxHandoffState', ['reg_x', ['rx_1']]]] as const) {
+      const r = await call('read', { key, method, args: encodeWire(args) });
+      expect([401, 403]).not.toContain(r.status); // exposed and authenticated; no partner is connected in this test, so the owner answers with its own result or definitive error
+      expect(r.body.code).not.toBe('OP_NOT_ALLOWED');
+      expect(r.body.code).not.toBe('PORT_NOT_SERVED');
+    }
+  });
+
+  it('stays closed: stage 2 commands (waitlist.join, partnerEnrolment.create, surveys.recordFromReview) are not exposed yet', async () => {
+    for (const [key, method] of [['waitlist', 'join'], ['partnerEnrolment', 'create'], ['surveys', 'recordFromReview']] as const) {
+      expect((await call('command', { key, method, args: [] }, { key: randomUUID() })).status).toBe(403);
+    }
   });
 
   it('refuses a wrong secret (401), a stale timestamp (401) and a replayed nonce (409)', async () => {
