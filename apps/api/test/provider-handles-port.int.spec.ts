@@ -108,10 +108,66 @@ describe('provider service handles over signed ports (callee side)', () => {
     expect(r.body.code).not.toBe('OP_NOT_ALLOWED');
   });
 
-  it('stays closed: partnerEnrolment.create (takes the caller\'s transaction) and any pay or booking command are not exposed', async () => {
-    for (const [key, method] of [['partnerEnrolment', 'create'], ['booking', 'createIntent'], ['pay', 'createDeposit']] as const) {
+  it('stays closed: any pay or booking command is not exposed', async () => {
+    for (const [key, method] of [['booking', 'createIntent'], ['pay', 'createDeposit']] as const) {
       expect((await call('command', { key, method, args: [] }, { key: randomUUID() })).status).toBe(403);
     }
+  });
+
+  it('intent 1: partnerEnrolment.create writes in the provider\'s own transaction, the one-time code is answered once and a replay of the same key answers without it', async () => {
+    const body = { key: 'partnerEnrolment', method: 'create', args: encodeWire(['actor_port', { kind: 'CLINIC', label: 'Port test clinic' }]) };
+    expect((await call('command', body)).status).toBe(400); // no idempotency key
+    const k = `enrol:${randomUUID()}`;
+    const first = await call('command', body, { key: k });
+    expect(first.status).toBe(200);
+    expect(typeof first.body.result.code).toBe('string');
+    const again = await call('command', body, { key: k });
+    expect(again.status).toBe(200);
+    expect(again.body.result.code).toBeNull();
+    expect(again.body.result.replayed).toBe(true);
+    expect(again.body.result.id).toBe(first.body.result.id);
+  });
+
+  it('intent 1: an invalid enrolment is the owner\'s definitive 400 and never a transport failure', async () => {
+    const r = await call('command', { key: 'partnerEnrolment', method: 'create', args: encodeWire(['actor_port', { kind: 'NOPE', label: 'x' }]) }, { key: `enrol:${randomUUID()}` });
+    expect(r.status).toBe(400);
+  });
+
+  it('intent 2: providerRegistry reads and the two db-free methods run in the provider\'s own client', async () => {
+    const at = new Date();
+    const chk = await call('read', { key: 'providerRegistry', method: 'check', args: encodeWire([{ practitionerId: 'none', facilityId: 'none', procedureId: null, market: 'EG' }, at]) });
+    expect(chk.status).toBe(200);
+    expect(chk.body.result.eligible).toBe(false);
+    const aff = await call('read', { key: 'providerRegistry', method: 'affiliationsFor', args: ['none'] });
+    expect(aff.status).toBe(200);
+    const not = await call('read', { key: 'providerRegistry', method: 'assertEligible', args: encodeWire([{ accountSub: 'none', facilityId: 'none', procedureId: null, market: 'EG' }, at]) });
+    expect(not.status).toBe(409);
+    expect(not.body.code).toBe('SURGICAL_NOT_ELIGIBLE');
+    const link = await call('command', { key: 'providerRegistry', method: 'linkAccount', args: ['no_such_practitioner', 'sub_port'] }, { key: randomUUID() });
+    expect(link.status).toBe(200);
+    expect(link.body.result).toBe(false);
+  });
+
+  it('intent 2: registry commands are strict, need a key, and an unexposed registry method is 403', async () => {
+    const reg = { key: 'providerRegistry', method: 'registerFacility', args: encodeWire([{ sub: 'ops_port', roles: ['ops_admin'] }, {}]) };
+    expect((await call('command', reg)).status).toBe(400);
+    const bad = await call('command', reg, { key: randomUUID() });
+    expect(bad.status).toBeGreaterThanOrEqual(400);
+    expect(bad.status).toBeLessThan(500);
+    expect(bad.body.code).not.toBe('OP_NOT_ALLOWED');
+    expect((await call('read', { key: 'providerRegistry', method: 'publicProfile', args: ['x'] })).status).toBe(403);
+    expect((await call('command', { key: 'providerRegistry', method: 'eligibility', args: [] }, { key: randomUUID() })).status).toBe(403);
+  });
+
+  it('stage 4 site plans: named reads are exposed, the generic clinic proxy and unexposed commands are not', async () => {
+    expect((await call('read', { key: 'sitePlans', method: 'call', args: ['GET', '/plans'] })).status).toBe(403);
+    expect((await call('command', { key: 'sitePlans', method: 'call', args: ['POST', '/plans'] }, { key: randomUUID() })).status).toBe(403);
+    expect((await call('read', { key: 'sitePlans', method: 'publicPlans', args: ['EG'] })).body.code).not.toBe('OP_NOT_ALLOWED');
+    expect((await call('read', { key: 'sitePlans', method: 'clinicPlans', args: [] })).body.code).not.toBe('OP_NOT_ALLOWED');
+    expect((await call('read', { key: 'offers', method: 'live', args: [] })).body.code).not.toBe('OP_NOT_ALLOWED');
+    expect((await call('command', { key: 'offers', method: 'approve', args: [] })).status).toBe(400); // strict: key required
+    expect((await call('command', { key: 'offers', method: 'live', args: [] }, { key: randomUUID() })).status).toBe(403); // a read is not a command
+    expect((await call('command', { key: 'planPriceProposals', method: 'invalidate', args: [] }, { key: randomUUID() })).status).toBe(403);
   });
 
   it('refuses a wrong secret (401), a stale timestamp (401) and a replayed nonce (409)', async () => {
