@@ -75,8 +75,41 @@ describe('provider service handles over signed ports (callee side)', () => {
     }
   });
 
-  it('stays closed: stage 2 commands (waitlist.join, partnerEnrolment.create, surveys.recordFromReview) are not exposed yet', async () => {
-    for (const [key, method] of [['waitlist', 'join'], ['partnerEnrolment', 'create'], ['surveys', 'recordFromReview']] as const) {
+  it('stage 2 commands: exposed, an idempotency key is required, the same key replays, the same key with another body is refused', async () => {
+    const body = { key: 'catalog', method: 'track', args: encodeWire(['port_test_event', { specialtyCode: 'dermatology', market: 'EG' }]) };
+    expect((await call('command', body)).status).toBe(400); // IDEMPOTENCY_KEY_REQUIRED
+    const k = randomUUID();
+    const first = await call('command', body, { key: k });
+    expect([401, 403]).not.toContain(first.status);
+    expect(first.body.code).not.toBe('OP_NOT_ALLOWED');
+    if (first.status === 200) {
+      const again = await call('command', body, { key: k });
+      expect(again.status).toBe(200);
+      expect(again.headers['x-idempotent-replay']).toBe('true');
+    }
+    const other = await call('command', { ...body, args: encodeWire(['port_test_other', {}]) }, { key: k });
+    expect(other.status).toBe(409);
+    expect(other.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+
+  it('stage 2 commands: surveys.recordFromReview with an invalid link is the owner\'s definitive 404 and replays the same answer for the same key', async () => {
+    const body = { key: 'surveys', method: 'recordFromReview', args: ['not-a-survey-token', 9] };
+    const k = randomUUID();
+    const first = await call('command', body, { key: k });
+    expect(first.status).toBe(404);
+    const again = await call('command', body, { key: k });
+    expect(again.status).toBe(404);
+    expect(again.body.code).toBe(first.body.code);
+  });
+
+  it('stage 2 commands: waitlist.join is exposed and reaches the provider binding', async () => {
+    const r = await call('command', { key: 'waitlist', method: 'join', args: encodeWire(['sub_port', {}]) }, { key: randomUUID() });
+    expect([401, 403]).not.toContain(r.status);
+    expect(r.body.code).not.toBe('OP_NOT_ALLOWED');
+  });
+
+  it('stays closed: partnerEnrolment.create (takes the caller\'s transaction) and any pay or booking command are not exposed', async () => {
+    for (const [key, method] of [['partnerEnrolment', 'create'], ['booking', 'createIntent'], ['pay', 'createDeposit']] as const) {
       expect((await call('command', { key, method, args: [] }, { key: randomUUID() })).status).toBe(403);
     }
   });
