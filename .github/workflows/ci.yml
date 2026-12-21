@@ -115,6 +115,7 @@ jobs:
           SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
 
   gitleaks:
+    permissions: { contents: read, pull-requests: read } # the called workflow asks for pull-requests: read; a caller that grants less fails at startup
     uses: ./.github/workflows/gitleaks.yml
 
   # Always runs; this is the required check name.
