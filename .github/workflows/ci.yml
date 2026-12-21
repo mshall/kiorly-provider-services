@@ -139,6 +139,37 @@ jobs:
         working-directory: apps/api
       - run: npm run test:integration -w apps/api
 
+  # The widget browser suite (embed host, SDK, popup sign-in with a Passport stand-in, origin allow-list, axe): server.cts boots the real provider API on :4393 with its own
+  # throw-away database in the Postgres service, a Passport stand-in on :4394 and the provider test sites on :4392. Public repository: standard runners, no cost.
+  widget-e2e:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04 # ubuntu-latest can 403 on the Playwright --with-deps apt feeds
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: npx prisma generate
+        working-directory: apps/api
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/widget
+      - run: npm run build -w apps/widget
+      - name: booking widget (embed, SDK, popup sign-in with the stand-in Passport, origin allow-list, a11y)
+        run: npx playwright test -c playwright.config.ts
+        working-directory: apps/widget
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with: { name: playwright-traces, path: apps/widget/test-results, retention-days: 7 }
+
   gitleaks:
     permissions: { contents: read, pull-requests: read } # the called workflow asks for pull-requests: read; a caller that grants less fails at startup
     uses: ./.github/workflows/gitleaks.yml
@@ -147,7 +178,7 @@ jobs:
   ci-required:
     name: ci-required
     if: always()
-    needs: [changes, tree-gate, no-copies, typecheck, unit, integration, build-and-boot-smoke, gitleaks]
+    needs: [changes, tree-gate, no-copies, typecheck, unit, integration, widget-e2e, build-and-boot-smoke, gitleaks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
