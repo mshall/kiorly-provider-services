@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "recorded": "2026-12-21",
+  "evidenceLabel": "BUILT (static scan and drift guard); runtime negative tests are OPEN",
+  "basis": "apps/api/boundaries/generated/model-databases.json (590 models: PROVIDER 115, MARKETPLACE 300, PLATFORM 170, ALL 5) against apps/api/prisma/schema.prisma (287 models in this repo's schema: 120 PROVIDER or ALL, 167 PLATFORM or MARKETPLACE kernel tables carried in the shared schema).",
+  "rule": "Application code in this repo writes only models owned by PROVIDER (or replicated ALL). A write to any other model is an exception that needs an owner, a reason, a removal condition and an entry here; the check fails on an undeclared one.",
+  "exceptions": [
+    { "model": "AuditLog", "owner": "PLATFORM", "files": ["applicant-portal", "booking", "catalog", "imaging", "..."], "reason": "append-only audit rows written into this service's own database through the platform audit helper; the table is a replicated kernel table per service database, not shared data", "removal": "none planned while the platform audit contract stays per-service append-only; revisit if the audit chain moves behind a port", "status": "ACCEPTED_PER_SERVICE_COPY (UNVERIFIED: the model-databases map lists it PLATFORM, not ALL)" },
+    { "model": "CareFamilyGrant", "owner": "PLATFORM", "files": ["verticals/verticals.service.ts"], "reason": "family-grant rows written by the verticals service", "removal": "expose a grant command on the owning service and call it through a keyed port", "status": "OPEN" },
+    { "model": "PartnerIntakeNonce", "owner": "MARKETPLACE", "files": ["partner-onboarding/partner-onboarding.service.ts"], "reason": "replay protection of the public partner intake, written by this repo's own intake endpoint (nonces live one hour, no data to move)", "removal": "marketplace re-assigns the table to the PROVIDER database in its table map", "status": "OPEN (marketplace follow-up)" },
+    { "model": "PatientProfile", "owner": "PLATFORM", "files": ["provider-site-clinic/marketplace-clinic-backend.ts", "provider-site-lab/marketplace-lab-backend.ts", "provider-site-nursing/marketplace-nursing-backend.ts"], "reason": "provider-site backends upsert the patient profile row of the booking patient", "removal": "write through the identity owner's port instead of the table", "status": "OPEN" }
+  ],
+  "openItems": [
+    "Negative tests per service (a service refused when it writes a model it does not own): not written. A static guard exists (scripts/data-ownership-check.mjs); a runtime negative test needs the marketplace side to refuse cross-database writes first.",
+    "Tenant and regional isolation on synthetic data: apps/api/test/onboarding-import-tenants.int.spec.ts passes in CI (FIXTURE_TESTED for the import tenants only); no market-level (regional) isolation spec exists in this repo.",
+    "The model-databases map is generated from the marketplace; a model listed there but absent from this schema (or the reverse) is not yet compared automatically."
+  ]
+}

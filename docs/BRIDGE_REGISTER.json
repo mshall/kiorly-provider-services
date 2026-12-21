@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "recorded": "2026-12-21",
+  "evidenceLabel": "BUILT (register and drift check); every row's runtime behaviour is FIXTURE_TESTED only where the Tests column says so",
+  "note": "Dates are the date this register was recorded, not the date the bridge was created. The expiry 2027-01-31 was CONFIRMED by the coordinator on 2026-12-21 (relayed in the session; record the confirmation in the V20.1 evidence ledger).",
+  "defaults": {
+    "owner": "provider-services agent (this repo) with the marketplace separation agent",
+    "monitoring": "degradedCalls() counter and the provider health route (apps/api/src/provider-runtime/provider-health.ts); a non-zero count with the owner port remote is a defect",
+    "tests": "apps/api/src/marketplace-bridge/port-error.filter.unit.spec.ts; integration suites use apps/api/test/fake-marketplace.ts as the marketplace stand-in"
+  },
+  "bridges": [
+    {
+      "id": "handle.availability",
+      "token": "SVC.availability",
+      "methods": "publicDecision, assertBookingOpen (deny)",
+      "reason": "market availability decisions are marketplace-owned",
+      "removal": "marketplace serves the availability handle over service-handle-marketplace and this repo's OwnerClientsModule binds the remote client in every environment",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the availability entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "handle.passportLaunch",
+      "token": "SVC.passportLaunch",
+      "methods": "assertAllowed (deny)",
+      "reason": "Passport launch gate is marketplace-owned",
+      "removal": "marketplace exposes it over a signed port",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the passportLaunch entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "handle.trust",
+      "token": "SVC.trust",
+      "methods": "complain (deny)",
+      "reason": "complaints and moderation are marketplace-owned",
+      "removal": "marketplace exposes it over a signed port",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the trust entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "handle.feedback",
+      "token": "SVC.feedback",
+      "methods": "registerGuard (ignore); receivedFor, replyFor (deny)",
+      "reason": "feedback and reviews are marketplace-owned",
+      "removal": "marketplace exposes it over a signed port",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the feedback entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "handle.surgicalCare",
+      "token": "SVC.surgicalCare",
+      "methods": "registerSchedule (ignore)",
+      "reason": "surgical care is out of the active programme track and marketplace-owned",
+      "removal": "marketplace exposes it, or the registration hook is removed from the provider caller",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the surgicalCare entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "handle.records",
+      "token": "SVC.records",
+      "methods": "upload (deny)",
+      "reason": "the patient record vault is marketplace-owned",
+      "removal": "marketplace exposes it over a signed port",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the records entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "handle.configReaders",
+      "token": "SVC.configReaders",
+      "methods": "record (ignore)",
+      "reason": "telemetry of config reads is marketplace-owned and optional",
+      "removal": "marketplace exposes it or the telemetry call is dropped",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the configReaders entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "token.VERSIONED_CONFIG",
+      "token": "VERSIONED_CONFIG",
+      "methods": "resolve, createDraft, submit, approve, reject, get (deny); activateDue (ignore)",
+      "reason": "versioned policy config with maker-checker is marketplace-owned",
+      "removal": "marketplace exposes a versioned-config port",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove the VERSIONED_CONFIG provider from marketplace-bridge.module.ts"
+    },
+    {
+      "id": "token.SVC.policyNow",
+      "token": "SVC.policyNow",
+      "methods": "a reader that answers nothing",
+      "reason": "live policy reader of the marketplace; callers fall back to their documented defaults",
+      "removal": "marketplace exposes a policy-now port",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove the SVC.policyNow provider"
+    },
+    {
+      "id": "token.BOOKING_GROWTH",
+      "token": "BOOKING_GROWTH",
+      "methods": "onIntent, fact, onCompleted (ignore); decide, forConfirm (empty)",
+      "reason": "growth attribution is marketplace code; the booking proceeds without it (enrichment, never a gate)",
+      "removal": "marketplace exposes growth attribution over a signed port or the booking stops calling the hook",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove the BOOKING_GROWTH provider"
+    },
+    {
+      "id": "token.GROWTH_REVENUE",
+      "token": "GROWTH_REVENUE",
+      "methods": "recordFromEvent (ignore)",
+      "reason": "growth revenue recording is marketplace-owned",
+      "removal": "marketplace exposes it over a signed port",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove the GROWTH_REVENUE provider"
+    },
+    {
+      "id": "token.AVAILABILITY_DECISIONS",
+      "token": "AVAILABILITY_DECISIONS",
+      "methods": "publicDecision (deny)",
+      "reason": "availability decision engine is marketplace-owned",
+      "removal": "same condition as handle.availability",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove the AVAILABILITY_DECISIONS provider"
+    },
+    {
+      "id": "token.RECORDS_RELAY",
+      "token": "RECORDS_RELAY",
+      "methods": "prescriptionForOrder, storeLabResult (deny)",
+      "reason": "prescriptions and lab result storage are marketplace-owned",
+      "removal": "marketplace exposes a records relay port",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove the RECORDS_RELAY provider"
+    },
+    {
+      "id": "token.OPS_TRUST",
+      "token": "OPS_TRUST",
+      "methods": "queue, resolve, complaints, resolveComplaint (deny)",
+      "reason": "trust moderation queue is marketplace-owned",
+      "removal": "ops control centre moves to the marketplace with the trust module",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove the OPS_TRUST provider"
+    },
+    {
+      "id": "read.MARKETPLACE_OWNED_READS_ACCESS",
+      "token": "MARKETPLACE_OWNED_READS and MARKETPLACE_OWNED_ACCESS",
+      "methods": "every table operation refused (503) while the owner-read-marketplace port is not remote",
+      "reason": "marketplace-owned tables are not in this database",
+      "removal": "owner-read-marketplace port is remote in every environment",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove deniedTables and the two providers"
+    },
+    {
+      "id": "read.MarketOnboardingPlan",
+      "token": "ZoneReads MarketOnboardingPlan",
+      "methods": "answers 'no plan' while the port is not remote",
+      "reason": "the reader's own documented default is the market's default specialties",
+      "removal": "owner-read-marketplace port is remote in every environment",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "remove NO_ROWS and the onModuleInit registration"
+    },
+    {
+      "id": "ownership.PartnerIntakeNonce",
+      "token": "table PartnerIntakeNonce",
+      "methods": "written by the provider intake endpoint",
+      "reason": "the monolith's table map still lists it as marketplace-owned",
+      "removal": "marketplace re-assigns the table to the PROVIDER database in its table map (additive, nonces live one hour)",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the follow-up note in docs/SEPARATION_BRIDGE.md"
+    }
+  ],
+  "expiryConfirmedBy": "coordinator",
+  "expiryConfirmedOn": "2026-12-21"
+}
