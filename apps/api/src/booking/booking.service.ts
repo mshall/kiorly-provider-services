@@ -8,6 +8,7 @@ import { ApiError, badRequest, conflict, forbidden, notFound, unavailable, unpro
 import { newId } from '@kiorly/platform/common/ids';
 import { CatalogService } from '../catalog/catalog-public';
 import { passportScaleOn } from '@kiorly/platform/common/passport-scale-flags';
+import { isPortRemote } from '@kiorly/platform/service-ports/service-ports-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { providerSitesOn, PROVIDER_SITES_VAR } from '../provider-sites/provider-sites-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
@@ -229,7 +230,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     const p = await this.prisma.provider.findUnique({ where: { id: i.providerId } });
     if (!p) throw notFound('PROVIDER_NOT_FOUND', 'Provider not found');
     await this.markets.assertLive(p.market);
-    if (passportScaleOn('LAUNCH') && (i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') {
+    // SAFETY: the launch gate state (PAUSED, KILL ...) belongs to the marketplace. When the marketplace handles are remote this service never decides on its OWN env switch (a provider process that missed
+    // PASSPORT_LAUNCH_READINESS_ENABLED would otherwise skip the gate and book into a paused market): the handle is always asked, and an unreachable marketplace refuses (typed 503), never opens.
+    if ((passportScaleOn('LAUNCH') || isPortRemote('service-handle-marketplace' as never, process.env)) && (i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') {
       const city = p.governorate?.toLowerCase() || undefined;
       await this.launchGate?.assertAllowed({ country: p.market, governorate: city, city, area: normalizeDistrict(p.area) ?? undefined, specialty: p.specialty?.toLowerCase() || undefined, providerType: (p.profession ?? 'PHYSICIAN').toLowerCase() }, 'NEW_MARKETPLACE_BOOKING');
     }
