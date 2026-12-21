@@ -98,8 +98,8 @@ describe('booking widget host (GRW-P1-G)', () => {
 
     it('with WIDGET_HOST set, the widget routes exist only on that host', async () => {
       process.env.WIDGET_HOST = 'book.kiorly.com';
-      await c.http().get(`/v1/embed/${SLUG}`).set('Host', 'kiorex.com').set('Referer', SITE).expect(404);
-      await c.http().get('/v1/sdk.js').set('Host', 'www.kiorex.com').expect(404);
+      await c.http().get(`/v1/embed/${SLUG}`).set('Host', 'other-host.example').set('Referer', SITE).expect(404);
+      await c.http().get('/v1/sdk.js').set('Host', 'www.other-host.example').expect(404);
       const ok = await c.http().get(`/v1/embed/${SLUG}`).set('Host', 'book.kiorly.com').set('Referer', SITE).expect(200);
       expect(ancestors(ok)).toBe(`${SITE} ${SITE2}`);
       expect(ok.headers['strict-transport-security']).toContain('max-age=');
