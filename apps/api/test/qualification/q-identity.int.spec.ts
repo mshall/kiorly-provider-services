@@ -174,11 +174,11 @@ describe('qualification: universal identity gaps', () => {
     await hold('a1', 'CLINIC', 'APPOINTMENT', 8, 9, 'clinic_a');
     await hold('b1', 'CLINIC', 'APPOINTMENT', 11, 12, 'clinic_b');
     await hold('s1', 'SURGICAL', 'SURGERY', 14, 16, 'hosp_a');
-    for (const [ref, source, cat, from, to, org] of [['x1', 'CLINIC', 'APPOINTMENT', 8, 9, 'clinic_b'], ['x2', 'HOSPITAL', 'APPOINTMENT', 11, 12, 'hosp_a'], ['x3', 'KIOREX', 'TELEMEDICINE', 15, 16, 'tele']] as const) {
+    for (const [ref, source, cat, from, to, org] of [['x1', 'CLINIC', 'APPOINTMENT', 8, 9, 'clinic_b'], ['x2', 'HOSPITAL', 'APPOINTMENT', 11, 12, 'hosp_a'], ['x3', 'KIORLY', 'TELEMEDICINE', 15, 16, 'tele']] as const) {
       await expect(hold(ref, source, cat, from, to, org)).rejects.toMatchObject({ code: 'PRACTITIONER_NOT_AVAILABLE' });
     }
     await cal.cancel('SURGICAL' as never, 's1');
-    await hold('x3b', 'KIOREX', 'TELEMEDICINE', 15, 16, 'tele');
+    await hold('x3b', 'KIORLY', 'TELEMEDICINE', 15, 16, 'tele');
     await hold('a1', 'CLINIC', 'APPOINTMENT', 9, 10, 'clinic_a'); // reschedule
     await hold('x4', 'CLINIC', 'APPOINTMENT', 7, 8, 'clinic_a'); // the old time is free again
   });
