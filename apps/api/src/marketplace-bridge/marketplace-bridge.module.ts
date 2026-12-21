@@ -37,10 +37,10 @@ providers.push(
   { provide: SVC.policyNow, useValue: () => undefined },                  // live policy reader of the marketplace: callers fall back to their documented defaults when it answers nothing
   ...(exposedRemotely('versionedConfig') ? [] : [{ provide: VERSIONED_CONFIG, useFactory: () => degradedHandle('versionedConfig', { resolve: 'deny', createDraft: 'deny', submit: 'deny', approve: 'deny', reject: 'deny', activateDue: 'ignore', get: 'deny' }) }]),
   // growth attribution hooks of the marketplace: the booking proceeds without them (optional enrichment, never a gate)
-  { provide: BOOKING_GROWTH, useFactory: () => degradedHandle('bookingGrowth', { onIntent: 'ignore', decide: 'empty', forConfirm: 'empty', fact: 'ignore', onCompleted: 'ignore' }) },
-  { provide: GROWTH_REVENUE, useFactory: () => degradedHandle('growthRevenue', { recordFromEvent: 'ignore' }) },
-  { provide: AVAILABILITY_DECISIONS, useFactory: () => degradedHandle('availabilityDecisions', { publicDecision: 'deny' }) },
-  { provide: RECORDS_RELAY, useFactory: () => degradedHandle('recordsRelay', { prescriptionForOrder: 'deny', storeLabResult: 'deny' }) },
+  ...(exposedRemotely('bookingGrowth') ? [] : [{ provide: BOOKING_GROWTH, useFactory: () => degradedHandle('bookingGrowth', { onIntent: 'ignore', decide: 'empty', forConfirm: 'empty', fact: 'ignore', onCompleted: 'ignore' }) }]),
+  ...(exposedRemotely('growthRevenue') ? [] : [{ provide: GROWTH_REVENUE, useFactory: () => degradedHandle('growthRevenue', { recordFromEvent: 'ignore' }) }]),
+  ...(exposedRemotely('availabilityDecisions') ? [] : [{ provide: AVAILABILITY_DECISIONS, useFactory: () => degradedHandle('availabilityDecisions', { publicDecision: 'deny' }) }]),
+  ...(exposedRemotely('recordsRelay') ? [] : [{ provide: RECORDS_RELAY, useFactory: () => degradedHandle('recordsRelay', { prescriptionForOrder: 'deny', storeLabResult: 'deny' }) }]),
   { provide: OPS_TRUST, useFactory: () => degradedHandle('opsTrust', { queue: 'deny', resolve: 'deny', complaints: 'deny', resolveComplaint: 'deny' }) },
 );
 if (!isPortRemote('owner-read-marketplace' as never, env)) {
