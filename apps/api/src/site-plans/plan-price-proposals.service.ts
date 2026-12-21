@@ -6,7 +6,7 @@ import { assertControlCenterCapability } from '@kiorly/platform/ops/ops-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { catalogueWarnings, priceWarnings, type PriceInterval, type PriceProduct, type PriceRow, type PriceWarning } from './price-checks';
 import { parsePriceInput, type PriceInput } from './price-input';
-import { DENTAL_PLAN_EDITIONS, ProductPlansClient, type ProductKind, type ProductPlansOverview } from './product-plans.client';
+import { DENTAL_PLAN_EDITIONS, ProductPlansClient, type ProductKind, type ProductPlansOverview } from '@kiorly/platform/product-plans/product-plans-public';
 import { SitePlansService } from './site-plans.service';
 
 const EDITION_ORDER: Record<string, number> = { LITE: 10, PRO: 20, CHAIN: 30, DENTAL_PRO: 20 };

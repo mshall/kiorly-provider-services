@@ -7,9 +7,9 @@ import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '../kiorly/k
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { catalogExpiry, catalogRevision } from './commercial-selection';
 import { OffersService } from './offers.service';
-import { ProductPlansClient } from './product-plans.client';
+import { ProductPlansClient } from '@kiorly/platform/product-plans/product-plans-public';
 import { contentToPublic, dentalEditionsToPublic, DEFAULT_CONTENT, productPublicPrices, mapClinicPlans, validateContent, type ContentConfig, type PublicModule, type PublicPlan, type PublicPlansResponse } from './site-plans.catalog';
-import { DENTAL_PLAN_EDITIONS } from './product-plans.client';
+import { DENTAL_PLAN_EDITIONS } from '@kiorly/platform/product-plans/product-plans-public';
 
 const KEY = 'content';
 const FRESH_MS = 60_000;

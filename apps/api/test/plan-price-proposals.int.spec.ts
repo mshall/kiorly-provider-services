@@ -1,6 +1,6 @@
 import { createCtx, TestCtx } from './harness';
 import { SitePlansService } from '../src/site-plans/site-plans.service';
-import { ProductPlansClient } from '../src/site-plans/product-plans.client';
+import { ProductPlansClient } from '@kiorly/platform/product-plans/product-plans-public';
 import { ApiError } from '@kiorly/platform/common/errors';
 
 const ADMIN = '/api/v1/admin/kiorly-plans';
