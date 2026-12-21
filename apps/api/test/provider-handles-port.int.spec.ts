@@ -108,8 +108,8 @@ describe('provider service handles over signed ports (callee side)', () => {
     expect(r.body.code).not.toBe('OP_NOT_ALLOWED');
   });
 
-  it('stays closed: any pay or booking command is not exposed', async () => {
-    for (const [key, method] of [['booking', 'createIntent'], ['pay', 'createDeposit']] as const) {
+  it('stays closed: pay commands and any booking method outside the exposed booking-path set are not exposed', async () => {
+    for (const [key, method] of [['booking', 'purgeAll'], ['booking', 'completedForReview'], ['pay', 'createDeposit']] as const) { // completedForReview is a READ: refused on the command op
       expect((await call('command', { key, method, args: [] }, { key: randomUUID() })).status).toBe(403);
     }
   });
@@ -233,10 +233,14 @@ describe('provider service handles over signed ports (callee side)', () => {
     expect((await send()).status).toBe(409);
   });
 
-  it('never exposes money or booking commands (no pay or booking command is in the handle table)', async () => {
-    for (const [key, method] of [['booking', 'createIntent'], ['booking', 'confirm'], ['pay', 'createDeposit']] as const) {
+  it('never exposes money commands; the booking-path commands (createIntent, confirm, ...) are in the handle table since the marketplace booking channels call them (package 2f443717)', async () => {
+    for (const [key, method] of [['pay', 'createDeposit'], ['pay', 'refund'], ['booking', 'deleteBooking']] as const) {
       const r = await call('command', { key, method, args: [] }, { key: randomUUID() });
       expect(r.status).toBe(403);
+    }
+    for (const method of ['createIntent', 'release', 'confirm', 'cancel', 'reschedule', 'depositCheckout']) {
+      const r = await call('command', { key: 'booking', method, args: [] }, { key: randomUUID() });
+      expect(r.status).not.toBe(403); // exposed: with empty args the owner refuses the input, not the table
     }
   });
 
