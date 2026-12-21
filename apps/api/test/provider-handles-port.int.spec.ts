@@ -196,6 +196,20 @@ describe('provider service handles over signed ports (callee side)', () => {
     expect((await call('command', { key: 'labClient', method: 'conn', args: [] }, { key: randomUUID() })).status).toBe(403);
   });
 
+  describe('single-token owner ports for BookingIntent (own SERVE flags, default OFF)', () => {
+    const tokenCall = (port: string, op: string, body: Record<string, unknown>, o: { key?: string } = {}) => {
+      const raw = JSON.stringify(body);
+      const path = `${PORT_PATH_PREFIX}/${port}/${op}`;
+      const s = signPortRequest({ caller: 'marketplace', secret: SECRET, method: 'POST', path, body: raw, idempotencyKey: o.key });
+      return request(c.app.getHttpServer()).post(path).set({ ...s.headers, 'content-type': 'application/json' }).send(raw);
+    };
+
+    it('an unserved token port is 404 PORT_NOT_SERVED', async () => {
+      expect((await tokenCall('owner-booking-intent-reads', 'count', { args: encodeWire({}) })).status).toBe(404);
+      expect((await tokenCall('owner-booking-intent-tx', 'count', { args: encodeWire({}) })).status).toBe(404);
+    });
+  });
+
   it('refuses a wrong secret (401), a stale timestamp (401) and a replayed nonce (409)', async () => {
     expect((await call('read', { key: 'catalog', method: 'search', args: [{}] }, { secret: randomBytes(24).toString('hex') })).status).toBe(401);
     expect((await call('read', { key: 'catalog', method: 'search', args: [{}] }, { now: Date.now() - 10 * 60_000 })).status).toBe(401);
