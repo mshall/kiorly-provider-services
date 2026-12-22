@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { createCtx, productHeaders, TestCtx } from './harness';
 import { ProfessionalCalendarService } from '../src/professional/professional-public';
+import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 
 /** Round 2: facility limits, external calendar (mock), organisation home, roles and notifications, product notices and earnings, self-review. Synthetic data only. */
 /** Provider half of professional-round2. Three review cases (self-review guard, surgery review, hospital reply) use the marketplace feedback service and routes and live in the two-service project. */
@@ -122,6 +123,21 @@ describe('professional operating system, round 2', () => {
     expect(home.tasks.filter((t: { kind: string }) => t.kind === 'NOTICE')).toEqual([]);
   });
 
-
-
+  it('surgicalSchedule handle (marketplace facility hold): reserve takes the surgeon time, replay converges, a clash is refused, release frees it, release of an unknown hold is a no-op', async () => {
+    await flag('kiorly.professional_calendar');
+    const sched = c.get<ServiceHandles['surgicalSchedule']>(SVC.surgicalSchedule as never);
+    const h = (holdId: string, a: number, b: number, extra: object = {}) => ({ caseId: 'case1', holdId, market: 'EG', clinicianRef: 'sub_doc', facilityRef: 'fac_a', resourceKey: 'or1', startsAt: new Date(day(10, a)), endsAt: new Date(day(10, b)), expiresAt: new Date(Date.now() + 3_600_000), confirmed: false, ...extra });
+    const active = () => c.prisma.professionalCalendarEntry.count({ where: { source: 'SURGICAL', state: { in: ['HELD', 'CONFIRMED'] } } });
+    await sched.reserve(h('h1', 9, 11)); await sched.reserve(h('h1', 9, 11));
+    expect(await active()).toBe(1);
+    await sched.reserve(h('h1', 9, 11, { confirmed: true }));
+    expect(await c.prisma.professionalCalendarEntry.count({ where: { source: 'SURGICAL', state: 'CONFIRMED' } })).toBe(1);
+    await expect(calendar.hold({ practitionerId: pid, source: 'HOSPITAL', sourceRef: 'clash', category: 'APPOINTMENT', startsAt: new Date(day(10, 10)), endsAt: new Date(day(10, 12)), actor: 'seed' })).rejects.toMatchObject({ code: 'PRACTITIONER_NOT_AVAILABLE' });
+    await expect(sched.reserve({ ...h('h2', 10, 12, { resourceKey: 'or2' }), caseId: 'case2' })).rejects.toMatchObject({ code: 'PRACTITIONER_NOT_AVAILABLE' });
+    expect(await active()).toBe(1);
+    await sched.release('unknown-case'); expect(await active()).toBe(1);
+    await sched.release('case1'); await sched.release('case1');
+    expect(await active()).toBe(0);
+    await sched.reserve({ ...h('h3', 10, 12), caseId: 'case2' }); expect(await active()).toBe(1);
+  });
 });
