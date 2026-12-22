@@ -14,6 +14,9 @@ import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { detectEmergency, EMERGENCY_GUIDANCE, isSpecialtyCode, mapSymptomToSpecialties, normalizeText, SPECIALTY_CODES, SPECIALTY_LABELS } from '@kiorly/platform/safety/safety-public';
 import { DENTAL_CATEGORY, DENTAL_LABELS, DENTAL_MARKETPLACE_FLAG, DENTAL_SPECIALTY, isDentalCategory } from './dental-category';
 import { CARE_TYPES, CareType, careTypeOf, mapProviderDto, normalizeDistrict, ServiceLocation } from './provider-mapper';
+import type { LocaleSupport } from '@kiorly/contracts/i18n';
+import { careTypeDraft, professionBadgeDraft, PROVIDER_COPY, providerDraft, specialtyDraft } from '../i18n/provider-copy';
+import { readProviderLocaleSupport } from '../i18n/provider-locale';
 
 /** Sub-specialty filter value: a closed lowercase token shape, so no free text reaches the query (the projection stores the tokens as sent by the clinic app). */
 const canonicalSubSpecialty = (v: string) => v.trim().toLowerCase().replace(/[^a-z0-9_ -]/g, '').slice(0, 60);
@@ -38,6 +41,25 @@ export const PROFESSION_BADGES: Record<string, { en: string; ar: string }> = {
   PHYSIOTHERAPIST: { en: 'Verified physiotherapist', ar: 'أخصائي علاج طبيعي موثّق' }, NURSE: { en: 'Verified nurse', ar: 'ممرض موثّق' },
 };
 const SYNC_CURSOR = 'catalog.sync.cursor';
+/**
+ * P3 row 2: fr/es MACHINE_DRAFT labels for the public catalogue. They are added to a payload ONLY when the launch-locked
+ * platform.i18n_fr / platform.i18n_es flags evaluate ON for the market; with the gate OFF the response is byte-for-byte the old one.
+ */
+function copyFields(pick: (locale: 'fr' | 'es') => string | undefined, support: LocaleSupport | null): { fr?: string; es?: string } {
+  if (!support) return {};
+  const out: { fr?: string; es?: string } = {};
+  if (support['fr']?.selectable) { const v = pick('fr'); if (v) out.fr = v; }
+  if (support['es']?.selectable) { const v = pick('es'); if (v) out.es = v; }
+  return out;
+}
+const pickDraft = (section: Readonly<Record<string, { readonly fr: string; readonly es: string }>>, key: string, locale: 'fr' | 'es') => providerDraft(section, key, locale);
+function careTypeCopyFields(code: string, support: LocaleSupport | null): { labelFr?: string; labelEs?: string } {
+  const out: { labelFr?: string; labelEs?: string } = {};
+  if (support?.['fr']?.selectable) { const v = careTypeDraft(code, 'fr'); if (v) out.labelFr = v; }
+  if (support?.['es']?.selectable) { const v = careTypeDraft(code, 'es'); if (v) out.labelEs = v; }
+  return out;
+}
+
 
 /** Bounded fan-out: a page of search results asks Kiorly for slots per provider; unbounded parallelism queued behind the clinic's auth and timed out under load. */
 async function mapLimit<T, R>(xs: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
@@ -59,6 +81,11 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
     for (const fn of this.supplyStopped) await fn(providerId, newStatus).catch((e) => this.log.warn(`supply-stopped hook failed for ${providerId}: ${(e as Error).message}`));
   }
   constructor(private readonly prisma: PrismaService, private readonly kiorly: KiorlyClient, private readonly flags: FlagsService, private readonly markets: MarketService, private readonly policy: PolicyService, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess, @Optional() @Inject(SVC.availability) private readonly availability?: ServiceHandles['availability'], @Optional() private readonly signals?: ProviderSignalsService) {}
+  /** Read-only flag evaluation through the provider's own FlagsService; null when the fr/es language gate is OFF (the default). */
+  private async copySupport(market = 'EG'): Promise<LocaleSupport | null> {
+    const s = await readProviderLocaleSupport(this.flags, { market });
+    return s['fr']?.selectable || s['es']?.selectable ? s : null;
+  }
 
   onModuleInit() {
     if (!cfg().jobsEnabled) return;
@@ -183,6 +210,8 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
     const raw: any = p.raw ?? {};
     const prov = raw.provider ?? {};
     const marketplaceOn = await this.flags.isEnabled('kiorly.marketplace', { market: p.market });
+    const copy = await this.copySupport(p.market);
+    const badge = p.profession ? PROFESSION_BADGES[p.profession] ?? null : null;
     return {
       id: p.id, status: p.status, bookable: p.status === 'LIVE' && marketplaceOn, nameEn: p.nameEn, nameAr: p.nameAr, specialty: p.specialty, subSpecialties: p.subSpecialties, languages: p.languages, gender: p.gender,
       titleEn: prov.titleEn ?? null, titleAr: prov.titleAr ?? null, photoUrl: prov.photoUrl ?? prov.photoRelativePath ?? null, verified: p.status === 'LIVE', // only verified (LIVE) listings are bookable (ON-03)
@@ -191,7 +220,7 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
       rating: { average: p.ratingAvg, count: p.ratingCount },
       cancellationPolicy: prov.cancellationPolicy ?? raw.cancellationPolicy ?? null,
       acceptsDeposit: p.acceptsDeposit,
-      profession: p.profession, careType: p.careType, edition: p.edition, professionBadge: p.profession ? PROFESSION_BADGES[p.profession] ?? null : null, verificationRegister: p.verificationRegister,
+      profession: p.profession, careType: p.careType, edition: p.edition, professionBadge: badge ? { ...badge, ...copyFields((l) => professionBadgeDraft(p.profession!, l), copy) } : null, verificationRegister: p.verificationRegister,
       categoryEnabled: (await this.careTypeEnabled(p.careType as CareType, p.market)).enabled,
       serviceLocations: p.serviceLocations, assignsClinician: p.assignsClinician,
       // coverage DISTRICTS only (KXMDS05): the provider's home address is never part of the projection
@@ -256,7 +285,7 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
     const suggested = d ? await this.prisma.provider.findMany({ where: { status: 'LIVE', market: p.market, careType: p.careType, id: { not: p.id }, serviceLocations: { has: 'HOME' }, coverageDistricts: { has: d } }, take: 3, select: { id: true, nameEn: true, nameAr: true, careType: true } }) : [];
     return new ApiError(422, 'OUT_OF_COVERAGE', 'This provider does not visit your district', {
       district: d, coverageDistricts: p.coverageDistricts, alternatives: Array.isArray(alternatives) ? alternatives : [], suggestedProviders: suggested,
-      explanation: { en: 'This provider does not visit your district yet. Pick another address or another provider.', ar: 'هذا المقدم لا يغطي منطقتك حاليًا. اختر عنوانًا آخر أو مقدمًا آخر.' },
+      explanation: { en: 'This provider does not visit your district yet. Pick another address or another provider.', ar: 'هذا المقدم لا يغطي منطقتك حاليًا. اختر عنوانًا آخر أو مقدمًا آخر.', ...copyFields((l) => pickDraft(PROVIDER_COPY.catalogExplanations, 'outOfCoverage', l), await this.copySupport(p.market)) },
     });
   }
 
@@ -285,12 +314,14 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
   }
   async careTypes(market = 'EG') {
     const counts = await this.prisma.provider.groupBy({ by: ['careType'], where: { status: 'LIVE' }, _count: true });
-    const base = await Promise.all(CARE_TYPES.map(async (code) => { const e = await this.careTypeEnabled(code, market); return { code: code as string, labelEn: CARE_TYPE_LABELS[code].en, labelAr: CARE_TYPE_LABELS[code].ar, enabled: e.enabled, flag: e.key, reason: e.reason, providerCount: e.enabled ? counts.find((c) => c.careType === code)?._count ?? 0 : 0 }; }));
+    const copy = await this.copySupport(market);
+    // fr/es are additive labelFr/labelEs (MACHINE_DRAFT) and exist only while the launch-locked language gate is ON.
+    const base = await Promise.all(CARE_TYPES.map(async (code) => { const e = await this.careTypeEnabled(code, market); return { code: code as string, labelEn: CARE_TYPE_LABELS[code].en, labelAr: CARE_TYPE_LABELS[code].ar, enabled: e.enabled, flag: e.key, reason: e.reason, providerCount: e.enabled ? counts.find((c) => c.careType === code)?._count ?? 0 : 0, ...careTypeCopyFields(code, copy) }; }));
     // Dental (KDE): listed ONLY while dental.marketplace is ON. OFF = the entry does not exist at all (no tile, no locked chip). Counts the same listings the general search shows.
     const d = await this.dentalCategoryEnabled(market);
     if (!d.enabled) return base;
     const dentists = await this.prisma.provider.count({ where: { status: 'LIVE', market, specialty: DENTAL_SPECIALTY, careType: { in: await this.enabledCareTypes(market) } } });
-    return [...base, { code: DENTAL_CATEGORY, labelEn: DENTAL_LABELS.en, labelAr: DENTAL_LABELS.ar, enabled: true, flag: DENTAL_MARKETPLACE_FLAG, reason: d.reason, providerCount: dentists }];
+    return [...base, { code: DENTAL_CATEGORY, labelEn: DENTAL_LABELS.en, labelAr: DENTAL_LABELS.ar, enabled: true, flag: DENTAL_MARKETPLACE_FLAG, reason: d.reason, providerCount: dentists, ...careTypeCopyFields(DENTAL_CATEGORY, copy) }];
   }
   async dentalCategoryEnabled(market = 'EG') {
     const r = await this.flags.evaluate(DENTAL_MARKETPLACE_FLAG, { market });
@@ -338,6 +369,7 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
     // Depth Master 04: ONE decision (market flag, policy mode and pause, marketplace readiness) answers whether this market is open. A closed market returns no providers and no count; the client shows one notice and one action.
     const availability = await this.availability?.publicDecision(wanted, { district: normalizeDistrict(q.district ?? q.area) ?? undefined }); // a district opened on its own (policy scope EG:MAADI) opens search for that district only
     const marketplaceFlag = await this.flags.isEnabled('kiorly.marketplace', { market: 'EG' });
+    const copy = await this.copySupport(wanted);
     // kiorly.marketplace OFF alone keeps providers browsable (clinic phone, no slots, not bookable): only a closed market or a prelaunch/paused policy hides them.
     if (!live.length || !live.includes(wanted) || (availability?.state === 'PRELAUNCH' && marketplaceFlag)) return { items: [], total: 0, page, pageSize, sort: q.sort ?? 'earliest', specialties: [], marketsLive: live, ...(availability ? { availability } : {}) };
     const where: Prisma.Sql[] = [Prisma.sql`p.status = 'LIVE'`, Prisma.sql`p.market = ${wanted}`]; // never another country's providers
@@ -446,7 +478,7 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
       const sur = fee?.homeSurcharge ? Math.round(Number(fee.homeSurcharge) * 100) : r.homeSurchargeMinor ?? 0;
       return {
         profession: r.profession, careType: r.careType, edition: r.edition, serviceLocations: r.serviceLocations, coverageDistricts: r.coverageDistricts, assignsClinician: r.assignsClinician,
-        professionBadge: r.profession ? PROFESSION_BADGES[r.profession] ?? null : null,
+        professionBadge: r.profession && PROFESSION_BADGES[r.profession] ? { ...PROFESSION_BADGES[r.profession]!, ...copyFields((l) => professionBadgeDraft(r.profession!, l), copy) } : null,
         homeVisit: { enabled: this.isHomeEnabled(r) && homeOn, homeSurchargeMinor: this.isHomeEnabled(r) ? sur : null, visitFeeIncludingSurchargeMinor: loc === 'HOME' && base !== null ? base + sur : null },
         id: r.id, nameEn: r.nameEn, nameAr: r.nameAr, clinicNameEn: r.clinicNameEn, clinicNameAr: r.clinicNameAr, specialty: r.specialty, governorate: r.governorate, area: r.area,
         minFeeMinor: r.minFeeMinor, maxFeeMinor: r.maxFeeMinor, currency: r.currency, rating: { average: r.ratingAvg, count: r.ratingCount }, acceptsDeposit: r.acceptsDeposit, languages: r.languages, gender: r.gender,
@@ -472,16 +504,18 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
     // Comparison data on the card itself, so nobody has to open each profile: where the rating comes from, and the operational signals under the publication rules (sparse or disputed = suppressed).
     const sig = this.signals ? await this.signals.forProviders(out.map((i) => i.id)).catch(() => new Map()) : new Map();
     out = out.map((i) => ({ ...i, reviews: { verifiedCount: i.rating.count, provenance: 'COMPLETED_ENCOUNTER' as const, moderated: true as const }, ...(sig.get(i.id) ? { signals: sig.get(i.id) } : {}) }));
-    return { items: out, total, page, pageSize, sort, specialties: mapped.map((c) => ({ code: c, ...SPECIALTY_LABELS[c] })), ...(availability ? { availability } : {}) };
+    return { items: out, total, page, pageSize, sort, specialties: mapped.map((c) => ({ code: c, ...SPECIALTY_LABELS[c], ...copyFields((l) => specialtyDraft(c, l), copy) })), ...(availability ? { availability } : {}) };
   }
 
   async specialties(market?: string) {
-    // Complete catalogue, alphabetical by English name (clients re-sort by the active language).
-    const all = SPECIALTY_CODES.map((code) => ({ code, ...SPECIALTY_LABELS[code] })).sort((a, b) => a.en.localeCompare(b.en, 'en'));
+    // Complete catalogue, alphabetical by English name (clients re-sort by the active language). fr/es MACHINE_DRAFT labels are added
+    // only while the launch-locked language gate is ON; the gate OFF response is the same { code, en, ar } payload as before.
+    const copy = await this.copySupport(market?.trim().toUpperCase() || cfg().defaultMarket || 'EG');
+    const all = SPECIALTY_CODES.map((code) => ({ code, ...SPECIALTY_LABELS[code], ...copyFields((l) => specialtyDraft(code, l), copy) })).sort((a, b) => a.en.localeCompare(b.en, 'en'));
     const cc = market?.trim().toUpperCase();
     if (!cc || !/^[A-Z]{2}$/.test(cc)) return all;
     const sub = await this.markets.enabledSpecialties(cc); // the subset chosen in the market wizard, with the market's own names; null = the whole catalogue
-    return sub ? sub.map((x) => ({ code: x.code, ar: x.nameAr, en: x.nameEn })).sort((a, b) => a.en.localeCompare(b.en, 'en')) : all;
+    return sub ? sub.map((x) => ({ code: x.code, ar: x.nameAr, en: x.nameEn, ...copyFields((l) => specialtyDraft(x.code, l), copy) })).sort((a, b) => a.en.localeCompare(b.en, 'en')) : all;
   }
 
   // ───────────── analytics (KXM-DS-08) — never records free text ─────────────

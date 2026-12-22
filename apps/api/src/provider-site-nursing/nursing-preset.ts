@@ -1,5 +1,6 @@
 import { presetModel, validateSiteModel, type Page, type PresetSeed, type SiteModel } from '../provider-sites/provider-sites-public';
 import { NURSING_ROUTES } from './nursing-site-core';
+import { nursingPresetDraft } from '../i18n/provider-copy';
 
 /** The modules a Nursing site may embed, in order of the home-care journey. Registered in MODULE_REGISTRY (site-model.ts). */
 export const NURSING_MODULES = ['nursing.visit_request', 'nursing.coverage', 'nursing.packages', 'nursing.family_request'] as const;
@@ -12,7 +13,13 @@ export const NURSING_MODULES = ['nursing.visit_request', 'nursing.coverage', 'nu
  */
 export function nursingPresetModel(seed: PresetSeed): SiteModel {
   const base = presetModel('NURSING', seed);
-  const t = (en: string, ar: string) => ({ en, ar });
+  // fr/es copy is MACHINE_DRAFT (provider-copy.ts) and is emitted only when the site model already enables that locale; the
+  // default preset locales are ['ar', 'en'], so the seeded model is unchanged unless the owner opts the site into fr/es.
+  const t = (en: string, ar: string) => ({
+    en, ar,
+    ...(base.locales.includes('fr') ? { fr: nursingPresetDraft(en, 'fr') ?? en } : {}),
+    ...(base.locales.includes('es') ? { es: nursingPresetDraft(en, 'es') ?? en } : {}),
+  });
   const pages: Page[] = [
     { pageId: 'pg-home', slug: '', titleI18n: seed.displayNameI18n, visible: true, sections: [
       { sectionId: 'sc-hero', type: 'HERO', titleI18n: seed.displayNameI18n, bodyI18n: t('Qualified nurses at your door', 'تمريض مؤهل في بيتك') },

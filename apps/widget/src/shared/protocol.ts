@@ -32,12 +32,23 @@ export function parseToParent(d: unknown): ToParent | null {
   }
 }
 
-export function parseToWidget(d: unknown): ToWidget | null {
+type WidgetLocale = 'ar' | 'en' | 'fr' | 'es';
+const DEFAULT_LOCALES: readonly WidgetLocale[] = ['ar', 'en'];
+
+/**
+ * `allowedLocales` is the selectable set the embed server resolved from platform.i18n_fr / platform.i18n_es. It defaults to ['ar', 'en'],
+ * so an ar/en-only caller (and the launch-locked gate OFF) keeps the old behaviour: fr and es fall back to the approved English source.
+ */
+export function parseToWidget(d: unknown, allowedLocales: readonly WidgetLocale[] = DEFAULT_LOCALES): ToWidget | null {
   if (!obj(d) || d.kx !== 1 || d.type !== 'kx:init') return null;
   const out: ToWidget = { kx: 1, type: 'kx:init' };
   if (d.lt !== undefined) { if (!str(d.lt, 512) || !TOKEN.test(d.lt)) return null; out.lt = d.lt; }
   if (d.ref !== undefined) { if (!str(d.ref, 80) || !REF.test(d.ref)) return null; out.ref = d.ref; }
-  if (d.locale !== undefined) { if (d.locale !== 'ar' && d.locale !== 'en' && d.locale !== 'fr' && d.locale !== 'es') return null; out.locale = d.locale === 'fr' || d.locale === 'es' ? 'en' : d.locale; } // the widget ships ar and en only: fr and es fall to the approved source
+  if (d.locale !== undefined) {
+    if (d.locale !== 'ar' && d.locale !== 'en' && d.locale !== 'fr' && d.locale !== 'es') return null;
+    const allowed: readonly string[] = allowedLocales;
+    out.locale = (d.locale === 'fr' || d.locale === 'es') && !allowed.includes(d.locale) ? 'en' : d.locale; // fr/es only when the gate made them selectable; otherwise the approved source
+  }
   return out;
 }
 

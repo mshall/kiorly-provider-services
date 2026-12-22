@@ -6,6 +6,7 @@ import {
   type FollowUpDecision, type Ref, type SlotRow,
 } from './clinic-site-core';
 import { StoreConflict, type BookingSnapshot, type ClinicSiteDeps, type ClinicTarget, type FeeEntry, type ProviderRow, type ReleasedDocument, type SiteBookingRecord, type SiteScope, type StoredQuote } from './clinic-site.ports';
+import { providerSiteDraft } from '../i18n/provider-copy';
 
 /** A refusal the patient can act on. The adapter turns it into a typed AdapterError; `code` is stable and never carries another tenant's data. */
 export class ClinicSiteError extends Error {
@@ -74,7 +75,11 @@ export class ClinicSiteService {
       items = [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([cid, ps]) => ({ kind: 'BRANCH', ref: refOf({ kind: 'BRANCH', clinicId: cid }), name: text(ps[0]!.clinicNameEn, ps[0]!.clinicNameAr), address: text(ps[0]!.addressEn, ps[0]!.addressAr), practitionerCount: ps.length }));
     } else {
       const m = new Map<string, number>(); for (const p of rows) for (const f of p.fees) for (const i of f.insurers) m.set(i, (m.get(i) ?? 0) + 1);
-      items = [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => ({ kind: 'INSURER', name, practitionerCount: n, note: 'Acceptance is confirmed by the clinic at the visit; this is the clinic\'s published list.' }));
+      // The note follows the site locale already resolved by the site engine (SITE_SERVED_LOCALES gate). fr/es text is MACHINE_DRAFT.
+      const note = ctx.locale === 'fr' || ctx.locale === 'es'
+        ? providerSiteDraft('insurerNote', ctx.locale) ?? 'Acceptance is confirmed by the clinic at the visit; this is the clinic\'s published list.'
+        : 'Acceptance is confirmed by the clinic at the visit; this is the clinic\'s published list.';
+      items = [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([name, n]) => ({ kind: 'INSURER', name, practitionerCount: n, note }));
     }
     const page = items.slice(off, off + PAGE_SIZE);
     return { items: page, nextCursor: off + PAGE_SIZE < items.length ? String(off + PAGE_SIZE) : null };
