@@ -31,7 +31,7 @@ import {
   type StoredFlagSnapshot,
 } from './flag-snapshot-store';
 import { SNAPSHOT_PATH, type FlagSnapshot } from './flag-snapshot';
-import { ProviderFlagSnapshotController } from './provider-flag-snapshot.module';
+import { ProviderHealthController } from '../provider-runtime/provider-health';
 
 const SECRET = 'synthetic-flags-secret-for-unit-tests-only';
 const PRODUCT = 'kiorly';
@@ -511,14 +511,24 @@ describe('provider flag snapshot consumer (LKG cache)', () => {
     expect((h.requests[0].init.headers as Record<string, string>)['If-None-Match']).toBeUndefined();
   });
 
-  it('GET /health/flags surface returns the PHI-free meta() record', async () => {
+  it('GET /health/service surface carries meta() as flagSnapshot (same PHI-free record)', async () => {
     const h = harness();
     await h.consumer.loadPersisted();
-    const controller = new ProviderFlagSnapshotController(h.consumer);
-    const body = controller.flags();
-    expect(body).toEqual(h.consumer.meta());
-    expect(body).toMatchObject({ managed: true, cacheState: 'COLD', launchLockedHeldOff: true, refreshOk: 0, refreshFailed: 0, breakerOpen: false });
-    expect(Object.keys(body).sort()).toEqual([...META_KEYS].sort());
+    const saved = { role: process.env.KIORLY_SERVICE_ROLE, mode: process.env.KIORLY_PORT_TRANSPORT };
+    process.env.KIORLY_SERVICE_ROLE = 'provider';
+    process.env.KIORLY_PORT_TRANSPORT = 'inprocess';
+    try {
+      const body = new ProviderHealthController(h.consumer).service();
+      expect(body.flagSnapshot).toEqual(h.consumer.meta());
+      expect(body.flagSnapshot).toMatchObject({ managed: true, cacheState: 'COLD', launchLockedHeldOff: true, refreshOk: 0, refreshFailed: 0, breakerOpen: false });
+      expect(Object.keys(body.flagSnapshot as object).sort()).toEqual([...META_KEYS].sort());
+      expect(new ProviderHealthController().service().flagSnapshot).toBeNull();
+    } finally {
+      for (const [key, value] of [['KIORLY_SERVICE_ROLE', saved.role], ['KIORLY_PORT_TRANSPORT', saved.mode]] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 });
 

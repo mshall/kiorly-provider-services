@@ -12,7 +12,7 @@ Location: `apps/api/src/provider-flag-snapshot/` (provider API).
 | `flag-snapshot.ts` | Snapshot contract types + structural validation (static error codes only). Signing, canonical JSON and flag evaluation are reused from `@kiorly/contracts` (shared code, one copy). |
 | `flag-snapshot-store.ts` | `FlagSnapshotStore` interface, atomic mode-0600 JSON `FileFlagSnapshotStore` (`KIORLY_FLAGS_CACHE_FILE`, default `<cwd>/.cache/provider-flag-snapshot.json`) and `MemoryFlagSnapshotStore`. |
 | `flag-snapshot-consumer.ts` | `FlagSnapshotConsumer`: poll, ETag/304, circuit breaker, `cacheState`, staleness bounds, tamper rejection, launch-locked hold-off, `evaluate()`, `meta()`, `metrics()`, state-transition logs. No Nest/Prisma imports. |
-| `provider-flag-snapshot.module.ts` | Nest leaf module: boots `loadPersisted()` + polling (not under `NODE_ENV=test`, no-op without a control plane URL), exposes `GET /api/v1/health/flags` (public, read-only `meta()`), exports `FLAG_SNAPSHOT_CONSUMER`. |
+| `provider-flag-snapshot.module.ts` | Nest leaf module: boots `loadPersisted()` + polling (not under `NODE_ENV=test`, no-op without a control plane URL), exports `FLAG_SNAPSHOT_CONSUMER` for `ProviderHealthModule`. |
 | `provider-flag-snapshot.unit.spec.ts` | Offline tests: cold start, stale, expired, tampered cache/response, recovery, poll breaker, signing, PHI-free meta/logs, file store. |
 
 `AppModule` imports the module directly from its leaf path; nothing re-exports it through a ports/config barrel and it
@@ -63,7 +63,8 @@ imports no provider module, so it cannot form the DEFECT-05 port-config barrel c
 - `meta()` and `metrics()` carry state, versions, timestamps (`fetchedAt`, `ageSeconds`) and counts: `refreshOk`,
   `refreshFailed`, `consecutiveFailures`, `servedStaleReads`, `launchLockedHeldOffReads`, `launchLockedHeldOff`,
   `breakerOpen`, `maxStaleSeconds`. No payloads, flag values, request headers, secrets or identifiers.
-- `GET /api/v1/health/flags` returns `meta()` (same surface as `/health/service`, informational read-only).
+- The existing public read-only `GET /api/v1/health/service` response now carries `flagSnapshot: meta()` (informational,
+  same trust level as `degradedHandles`; `null` only if the consumer is not wired). No new route/OpenAPI operation was added.
 - Logs: one line per cache-state transition (`flag cache state <prev> -> <state> version=<n> failures=<n>`) and one
   warn per failed refresh (`Flag snapshot refresh (<source>) failed, keeping last-known: <static reason>`). Reasons are
   static text or an HTTP status; untrusted response bodies and error messages are never echoed.
