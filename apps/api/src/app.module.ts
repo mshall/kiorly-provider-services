@@ -5,6 +5,7 @@ import { ProviderPortsModule } from './provider-ports/provider-ports-public';
 import { MarketplaceBridgeModule } from './marketplace-bridge/marketplace-bridge.module';
 import { OpsStaffModule } from './ops-staff/ops-staff.module';
 import { ProviderHealthModule } from './provider-runtime/provider-health';
+import { ProviderFlagSnapshotModule } from './provider-flag-snapshot/provider-flag-snapshot.module';
 import { AddressModule } from '@kiorly/platform/address/address-public';
 import { HomeCareModule } from './homecare/homecare-public';
 import { AuthModule } from '@kiorly/platform/auth/auth-public';
@@ -71,7 +72,7 @@ import { WebhookRoutingModule } from '@kiorly/platform/common/ports/webhook-rout
 @Module({
   imports: [
     // service plumbing: provider health first (public route), the signed ports (this service serves booking and provider-directory; it calls the marketplace and the platform), the bridge to marketplace-owned handles
-    ProviderHealthModule, ServicePortsModule, ProviderPortsModule, MarketplaceBridgeModule, OpsStaffModule,
+    ProviderHealthModule, ProviderFlagSnapshotModule, ServicePortsModule, ProviderPortsModule, MarketplaceBridgeModule, OpsStaffModule,
     ...(assertPortTransportConfig().length ? [OwnerClientsModule.register(process.env)] : []), // signed HTTP clients, only when a port is remote
     PrismaModule, ContentI18nModule, WebhookRoutingModule, ProviderRegistryModule, ProviderOwnedHandlesModule, OutboxModule, MessagingModule, ChannelConfigModule, ProvidersModule, MarketModule, PolicyModule, AuthModule, ControlCenterEmergencyModule, ControlPlaneModule, KiorlyModule, PatientModule, PatientDsarModule, AddressModule, CatalogModule, EngagementModule, PayModule, CommissionsModule, BookingModule, ApplicantPortalModule, ReliabilityModule, WebhooksModule, CommsModule, OnboardingImportModule, PartnerOnboardingModule, ProviderApplicationsModule, ProviderOpsModule, ProviderProvisioningModule, SitePlansModule, PassportModule, WaitlistModule, ProviderSignalsModule, PharmacyModule, LabModule, ImagingModule, DentalCareModule, VerticalsModule, PartnersModule, TelemedicineModule, HomeCareModule, WidgetModule, OnboardingKpisModule, ProviderSuccessModule, HealthModule, ProfessionalModule, RelationshipsModule, OrganizationRegistryModule, ProviderDomainsModule, ProviderSubdomainsModule, ProviderSitesModule, ProviderEntitlementsModule, ProviderSiteSeoModule, ProviderSiteBookingModule, ProviderSiteDentalModule, ProviderSiteNursingModule, ProviderSiteRadiologyModule, ProviderSiteClinicModule, ProviderSiteLabModule, ProviderSitePharmacyModule],
 })
