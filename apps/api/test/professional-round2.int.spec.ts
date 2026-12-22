@@ -123,6 +123,14 @@ describe('professional operating system, round 2', () => {
     expect(home.tasks.filter((t: { kind: string }) => t.kind === 'NOTICE')).toEqual([]);
   });
 
+  it('reviewGuard handle (served for the marketplace feedback service): a surgeon affiliated with the facility cannot review it (403 SELF_REVIEW), an unrelated account can, and an own practitioner link blocks a practitioner review', async () => {
+    const guard = c.get<ServiceHandles['reviewGuard']>(SVC.reviewGuard as never);
+    await expect(guard.check({ sub: 'sub_doc', providerType: 'HOSPITAL', providerRef: 'fac_a' })).rejects.toMatchObject({ status: 403, code: 'SELF_REVIEW' });
+    await expect(guard.check({ sub: 'sub_unrelated', providerType: 'HOSPITAL', providerRef: 'fac_a' })).resolves.toBeUndefined();
+    await c.prisma.professionalLink.create({ data: { practitionerId: pid, product: 'KIORLY_PROVIDER', orgRef: 'org_c', externalRef: 'prov_self', createdBy: 'seed' } });
+    await expect(guard.check({ sub: 'sub_doc', providerType: 'CLINIC_DOCTOR', providerRef: 'prov_self' })).rejects.toMatchObject({ status: 403, code: 'SELF_REVIEW' });
+    await expect(guard.check({ sub: 'sub_unrelated', providerType: 'CLINIC_DOCTOR', providerRef: 'prov_self' })).resolves.toBeUndefined();
+  });
   it('surgicalSchedule handle (marketplace facility hold): reserve takes the surgeon time, replay converges, a clash is refused, release frees it, release of an unknown hold is a no-op', async () => {
     await flag('kiorly.professional_calendar');
     const sched = c.get<ServiceHandles['surgicalSchedule']>(SVC.surgicalSchedule as never);
