@@ -1860,6 +1860,227 @@
         ]
       }
     },
+    "/api/v1/admin/payments/dashboard": {
+      "get": {
+        "operationId": "PayMoneyOpsController_payments",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentsDashboardDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "KXM-OP-04 refunds, payouts, reconciliation dashboard",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/held-for-review": {
+      "get": {
+        "operationId": "PayMoneyOpsController_heldForReview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HeldDepositDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "KXMPAY07 deposits of unsafe-aborted home visits held for ops review (never auto-forfeited)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{paymentId}/review/release": {
+      "post": {
+        "operationId": "PayMoneyOpsController_reviewRelease",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentReviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDecisionDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "KXMPAY07 review decision: release the held deposit to the provider (reason required, audited; fresh MFA)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{paymentId}/review/refund": {
+      "post": {
+        "operationId": "PayMoneyOpsController_reviewRefund",
+        "parameters": [
+          {
+            "name": "paymentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentReviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDecisionDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "KXMPAY07 review decision: refund the held deposit to the patient (reason required, audited; fresh MFA)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/reconciliation/psp/import": {
+      "post": {
+        "operationId": "PayMoneyOpsController_importLines",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResultDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/fee-statements": {
+      "get": {
+        "operationId": "PayMoneyOpsController_feeStatements",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeeStatementDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Kiorly's own marketplace fee statement per partner (pharmacy/lab take); VAT is a config line.",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/payouts/run": {
+      "post": {
+        "operationId": "PayMoneyOpsController_runPayouts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutRunDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Run provider payouts (fresh MFA step-up)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
     "/api/v1/admin/reconciliation/psp/run": {
       "post": {
         "operationId": "PayMoneyOpsController_reconcilePsp",
@@ -28857,6 +29078,487 @@
           "paymentId",
           "amountMinor",
           "reason"
+        ]
+      },
+      "StatusTotalDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "_count": {
+            "type": "number",
+            "description": "rows in this status"
+          },
+          "_sum": {
+            "type": "object",
+            "properties": {
+              "amountMinor": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          }
+        },
+        "required": [
+          "status",
+          "_count",
+          "_sum"
+        ]
+      },
+      "PayoutRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "payoutRef": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SENT",
+              "KIORLY_RECORDED"
+            ]
+          },
+          "periodKey": {
+            "type": "string"
+          },
+          "paymentRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "paidAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "payoutRef",
+          "clinicId",
+          "amountMinor",
+          "currency",
+          "status",
+          "periodKey",
+          "paymentRefs",
+          "paidAt",
+          "createdAt"
+        ]
+      },
+      "ReconRunRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PSP_DAILY",
+              "BOOKING_NIGHTLY"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "DISCREPANCIES"
+            ]
+          },
+          "discrepancies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "description": "Per-item mismatch records (kind-specific)"
+          },
+          "stats": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "discrepancies",
+          "stats",
+          "createdAt"
+        ]
+      },
+      "LedgerBalanceDto": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "PSP_CLEARING, HELD:*, PAYABLE:*, REFUND_PAYABLE, PSP_FEES, MARKETPLACE_FEES"
+          },
+          "debitMinor": {
+            "type": "number"
+          },
+          "creditMinor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "account",
+          "debitMinor",
+          "creditMinor"
+        ]
+      },
+      "PaymentsDashboardDto": {
+        "type": "object",
+        "properties": {
+          "intents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusTotalDto"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatusTotalDto"
+            }
+          },
+          "payouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutRowDto"
+            }
+          },
+          "reconciliationRuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReconRunRowDto"
+            }
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerBalanceDto"
+            }
+          },
+          "heldForReview": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "number"
+              },
+              "amountMinor": {
+                "type": "number"
+              }
+            },
+            "description": "KXMPAY07 deposits held for review"
+          }
+        },
+        "required": [
+          "intents",
+          "refunds",
+          "payouts",
+          "reconciliationRuns",
+          "balances",
+          "heldForReview"
+        ]
+      },
+      "HeldDepositDto": {
+        "type": "object",
+        "properties": {
+          "bookingId": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "heldForReviewAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "ageHours": {
+            "type": "number",
+            "nullable": true
+          },
+          "providerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "district": {
+            "type": "string",
+            "nullable": true,
+            "description": "District code only"
+          },
+          "abortedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "clinicId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bookingId",
+          "reason",
+          "heldForReviewAt",
+          "ageHours",
+          "providerId",
+          "district",
+          "abortedAt",
+          "paymentId",
+          "clinicId",
+          "amountMinor",
+          "currency"
+        ]
+      },
+      "PaymentReviewBody": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "ReviewDecisionDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "RELEASED_TO_PROVIDER",
+              "REFUNDED_TO_PATIENT"
+            ]
+          },
+          "refundId": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "amountMinor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "outcome",
+          "paymentId",
+          "amountMinor"
+        ]
+      },
+      "SettlementLine": {
+        "type": "object",
+        "properties": {
+          "psp": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "pspRef": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "CAPTURE",
+              "REFUND"
+            ]
+          },
+          "amountMinor": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "feeMinor": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "date": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "psp",
+          "pspRef",
+          "kind",
+          "amountMinor",
+          "date"
+        ]
+      },
+      "ImportBody": {
+        "type": "object",
+        "properties": {
+          "lines": {
+            "maxItems": 20000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettlementLine"
+            }
+          }
+        },
+        "required": [
+          "lines"
+        ]
+      },
+      "ImportResultDto": {
+        "type": "object",
+        "properties": {
+          "imported": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "imported"
+        ]
+      },
+      "FeeStatementLineDto": {
+        "type": "object",
+        "properties": {
+          "partner": {
+            "type": "string",
+            "description": "Ledger partner account owner, e.g. ph:<pharmacyId> or lab:<labId>"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "feeMinor": {
+            "type": "number"
+          },
+          "vatBps": {
+            "type": "number"
+          },
+          "vatMinor": {
+            "type": "number"
+          },
+          "totalMinor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "partner",
+          "orders",
+          "feeMinor",
+          "vatBps",
+          "vatMinor",
+          "totalMinor"
+        ]
+      },
+      "FeeStatementTotalsDto": {
+        "type": "object",
+        "properties": {
+          "feeMinor": {
+            "type": "number"
+          },
+          "vatMinor": {
+            "type": "number"
+          },
+          "totalMinor": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "feeMinor",
+          "vatMinor",
+          "totalMinor"
+        ]
+      },
+      "FeeStatementDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "vatBps": {
+            "type": "number",
+            "description": "VAT is a config line on Kiorly's own statements (FEE_STATEMENT_VAT_BPS, NEEDS_HUMAN). Never reported to any authority."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeeStatementLineDto"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/FeeStatementTotalsDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "vatNote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "vatBps",
+          "lines",
+          "totals",
+          "currency",
+          "vatNote"
+        ]
+      },
+      "PayoutRunDto": {
+        "type": "object",
+        "properties": {
+          "payouts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "period": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "payouts",
+          "period"
         ]
       },
       "ReconciliationRunDto": {

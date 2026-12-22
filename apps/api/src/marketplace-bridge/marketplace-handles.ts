@@ -10,7 +10,11 @@ export interface AvailabilityHandle {
   assertBookingOpen(market: string, o?: { district?: string }): Promise<void>;
 }
 export interface PassportLaunchHandle { assertAllowed(scope: Record<string, unknown>, ...rest: unknown[]): Promise<void> }
-export interface TrustHandle { complain(sub: string, i: { category: string; body: string; bookingId?: string }): Promise<any> }
+export interface TrustHandle {
+  complain(sub: string, i: { category: string; body: string; bookingId?: string }): Promise<any>;
+  /** The one writer of the review invitation (DEFECT-13): keyed per booking, so a retry converges. Answers APPLIED or UNKNOWN_BOOKING. */
+  onInvitationEligible(data: { externalReference: string; occurredAt?: string; params?: Record<string, unknown> }): Promise<string>;
+}
 export interface FeedbackHandle {
   registerGuard(guard: (review: any) => Promise<unknown> | unknown): void;
   receivedFor(type: string, ref: string): Promise<any>;
@@ -42,7 +46,7 @@ export type HandleMode = 'deny' | 'ignore';
 export const BRIDGED_HANDLES: Record<string, { token: symbol; methods: Record<string, HandleMode>; fn?: true }> = {
   availability: { token: SVC.availability, methods: { publicDecision: 'deny', assertBookingOpen: 'deny' } },
   passportLaunch: { token: SVC.passportLaunch, methods: { assertAllowed: 'deny' } },
-  trust: { token: SVC.trust, methods: { complain: 'deny' } },
+  trust: { token: SVC.trust, methods: { complain: 'deny', onInvitationEligible: 'deny' } },
   feedback: { token: SVC.feedback, methods: { registerGuard: 'ignore', receivedFor: 'deny', replyFor: 'deny' } },
   surgicalCare: { token: SVC.surgicalCare, methods: { registerSchedule: 'ignore' } },
   records: { token: SVC.records, methods: { upload: 'deny' } },

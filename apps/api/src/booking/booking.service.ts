@@ -15,6 +15,7 @@ import { EngagementService } from '@kiorly/platform/engagement/engagement-public
 import { MarketService } from '@kiorly/platform/market/market-public';
 import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
+import { ReviewInviteService } from './review-invite.service';
 import { PatientService } from '@kiorly/platform/patient/patient-public';
 import { PayService } from '@kiorly/platform/pay/pay-public';
 import { BOOKING_GROWTH, REWARDS_PORT, SPONSORED_DISCOUNT_PORT, type BookingGrowthContext, type BookingGrowthPort, type RewardsPort, type SponsoredDiscountPort } from '@kiorly/platform/common/ports/growth.port';
@@ -68,6 +69,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     private readonly pay: PayService,
     private readonly engagement: EngagementService,
     private readonly outbox: OutboxService,
+    private readonly reviewInvite: ReviewInviteService,
     private readonly markets: MarketService,
     private readonly addresses: AddressService,
     @Inject(BOOKING_GROWTH) private readonly growth: BookingGrowthPort,
@@ -749,7 +751,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
           if (b.depositStatus === 'PAID') { await this.pay.releaseForBooking(b.id, 'COMPLETED'); await this.prisma.bookingIntent.update({ where: { id: b.id }, data: { depositStatus: 'RELEASED' } }); }
           // KXMHV08: a care plan asks for a review after the FIRST completed visit and at plan end, not after every visit
           const skipInvite = !!b.carePlanId && (await this.prisma.bookingIntent.count({ where: { carePlanId: b.carePlanId, status: 'COMPLETED' } })) > 1;
-          if (!skipInvite) await this.engagement.scheduleReviewInvite({ id: b.id, sub: b.sub }, params);
+          if (!skipInvite) await this.reviewInvite.request(this.prisma, b, params); // one writer: the marketplace trust service (DEFECT-13)
           if (b.serviceLocation === 'HOME') await this.emitHome(b, 'FINISHED');
           break;
         }
