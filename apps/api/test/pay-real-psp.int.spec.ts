@@ -133,6 +133,29 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
     });
   });
 
+  describe('ops payout routes served by this service (POST /admin/payouts/run, GET /admin/fee-statements) (DEFECT-12)', () => {
+    it('payouts/run refuses no token, a non-ops role and an ops token without a fresh MFA step-up, and writes nothing', async () => {
+      await c.http().post(`${BASE}/admin/payouts/run`).expect(401);
+      await c.http().post(`${BASE}/admin/payouts/run`).set(patient).expect(403);
+      const noMfa = await c.as('sub_ops', { roles: ['ops_admin'] });
+      const r = await c.http().post(`${BASE}/admin/payouts/run`).set(noMfa); expect([401, 403]).toContain(r.status); expect(r.body.code).toBe('STEP_UP_REQUIRED');
+      expect(await c.prisma.payout.count()).toBe(0);
+    });
+    it('with a step-up it answers the run of the week, and a second run in the same week answers the same period and does not pay anything twice', async () => {
+      const ops = await stepUp(c, 'sub_ops', ['ops_admin']);
+      const a = (await c.http().post(`${BASE}/admin/payouts/run`).set(ops).expect(200)).body;
+      const b = (await c.http().post(`${BASE}/admin/payouts/run`).set(ops).expect(200)).body;
+      expect(a.period).toMatch(/^\d{4}-W\d{2}$/); expect(b.period).toBe(a.period); expect(Array.isArray(a.payouts)).toBe(true);
+      expect(await c.prisma.payout.count()).toBe(a.payouts.length);
+    });
+    it('fee-statements refuses no token and a non-ops role, and answers the statement shape for ops', async () => {
+      await c.http().get(`${BASE}/admin/fee-statements`).expect(401);
+      await c.http().get(`${BASE}/admin/fee-statements`).set(patient).expect(403);
+      const ops = await stepUp(c, 'sub_ops', ['ops_admin']);
+      const r = await c.http().get(`${BASE}/admin/fee-statements`).set(ops).expect(200);
+      expect(r.body).toMatchObject({ currency: 'EGP', lines: [], totals: { feeMinor: 0, vatMinor: 0, totalMinor: 0 } });
+    });
+  });
   describe('card gateway: fingerprint, disputes, manual capture, polling', () => {
     const mkCard = async (i = 0) => { const id = await book(i); const intentRow = await pay().createDepositIntent({ bookingId: id, sub: 'sub_amira', clinicId: 'cl_1', amountMinor: 50000, currency: 'EGP', psp: 'card' }); return { id, p: intentRow }; };
     it('a captured card payment records the STRONG hashed fingerprint for the fraud signals (never the raw value)', async () => {
