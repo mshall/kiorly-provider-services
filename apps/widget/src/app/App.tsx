@@ -11,6 +11,9 @@ import type { Boot, BookingView, Fee, ProviderCard, Slot, WidgetConfig } from '.
 type Step = 'doctor' | 'time' | 'review' | 'done';
 type Fatal = 'errOrigin' | 'errFlag' | 'errNotFound' | 'errGeneric' | 'errSession' | 'errRate' | 'offline';
 
+/** Specialty label: fr/es come from the provider catalogue and exist only when the launch-locked language gate is ON; otherwise English. */
+const specialtyLabel = (s: { en: string; ar: string; fr?: string; es?: string }, lang: Lang): string => (lang === 'ar' ? s.ar : lang === 'fr' ? s.fr ?? s.en : lang === 'es' ? s.es ?? s.en : s.en);
+
 const fatalOf = (e: unknown): Fatal => {
   if (!(e instanceof ApiError)) return 'errGeneric';
   if (e.status === 0) return 'offline';
@@ -38,7 +41,7 @@ export function App({ boot }: { boot: Boot }) {
     let alive = true;
     setFatal(null); setCfg(null);
     (async () => {
-      const b = await connect(boot.po, boot.self, boot.sandbox);
+      const b = await connect(boot.po, boot.self, boot.sandbox, boot.locales);
       if (!alive) return;
       setBridge(b);
       if (b.init?.lt) lt.current = b.init.lt;
@@ -46,7 +49,7 @@ export function App({ boot }: { boot: Boot }) {
       const s = await post<{ token: string }>('/widget/v1/session', { org: boot.org, parentOrigin: b.parentOrigin ?? '', sandbox: boot.sandbox || undefined });
       setWidgetToken(s.token);
       const qs = new URLSearchParams(); if (boot.doctor) qs.set('doctor', boot.doctor); if (boot.specialty) qs.set('specialty', boot.specialty);
-      const c = await get<WidgetConfig>(`/widget/v1/config${qs.size ? `?${qs}` : ''}`);
+      const c = await get<WidgetConfig>(`/widget/v1/config${qs.size ? `?${qs}&locale=${encodeURIComponent(boot.locale)}` : `?locale=${encodeURIComponent(boot.locale)}`}`);
       if (!alive) return;
       setCfg(c);
       b.send({ kx: 1, type: 'kx:ready' });
@@ -148,7 +151,7 @@ function ChooseStep(p: { boot: Boot; cfg: WidgetConfig; lang: Lang; specialty: s
           <label for="kx-spec" class="muted">{T('chooseSpecialty')}</label>
           <select id="kx-spec" value={p.specialty} onChange={(e) => { p.setSpecialty((e.target as HTMLSelectElement).value); p.setProvider(null); p.setFee(null); }}>
             <option value="">{T('allSpecialties')}</option>
-            {specs.map((s) => <option key={s.code} value={s.code}>{lang === 'ar' ? s.ar : s.en}</option>)}
+            {specs.map((s) => <option key={s.code} value={s.code}>{specialtyLabel(s, lang)}</option>)}
           </select>
         </div>
       )}
@@ -161,7 +164,7 @@ function ChooseStep(p: { boot: Boot; cfg: WidgetConfig; lang: Lang; specialty: s
                 <button type="button" class="choice" aria-pressed={p.provider?.id === d.id} onClick={() => { p.setProvider(d); p.setFee(d.fees.length === 1 ? d.fees[0]! : null); }}>
                   <span class="doc">
                     {d.photoUrl ? <img class="avatar" src={d.photoUrl} alt="" /> : <span class="avatar" aria-hidden="true">{(nameOf(d, lang) || '?').trim().charAt(0)}</span>}
-                    <span><strong>{nameOf(d, lang)}</strong><br /><span class="muted">{specs.find((s) => s.code === d.specialty)?.[lang] ?? ''}{d.rating.count ? ` · ${d.rating.average.toFixed(1)} (${d.rating.count})` : ''}</span></span>
+                    <span><strong>{nameOf(d, lang)}</strong><br /><span class="muted">{specs.find((s) => s.code === d.specialty) ? specialtyLabel(specs.find((s) => s.code === d.specialty)!, lang) : ''}{d.rating.count ? ` · ${d.rating.average.toFixed(1)} (${d.rating.count})` : ''}</span></span>
                   </span>
                 </button>
               </li>
