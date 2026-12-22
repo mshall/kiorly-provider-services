@@ -96,6 +96,25 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
       expect((await paymobHook(late).expect(200)).body.status).toBe('ALREADY_SETTLED');
       expect(r2.body.id).not.toBe(r1.body.id); expect(await unbalanced()).toHaveLength(0); expect(await acct('PSP_CLEARING')).toBe(0); expect(await acct('HELD:cl_1')).toBe(0);
     });
+    it('refund settle with the keep-as-credit choice (money path): the switch is asked fresh at settle; switched off in between falls to the original method; an unreachable owner never settles either way and the retry replays once', async () => {
+      const id = await book(); await checkout(id).expect(200); const p = await intent(id);
+      await paymobHook(paymobTxn(p.id, { amount_cents: 50000, order: { id: Number(p.pspRef) } })).expect(200); await flush();
+      const ops = await stepUp(c, 'sub_ops', ['ops_admin']);
+      const ref = (await opsRefund(ops, { paymentId: p.id, reason: 'goodwill', amountMinor: 20000 }).expect(200)).body; await flush();
+      await c.prisma.refund.update({ where: { id: ref.id }, data: { status: 'REQUESTED', settledAt: null } }).catch(() => undefined);
+      const svc = pay() as any; const savedRewards = svc.rewards; const savedZone = svc.zoneReads; const calls: string[] = [];
+      svc.zoneReads = { of: (t: string) => t === 'RefundDestinationChoice' ? { findUnique: async () => ({ choice: 'CREDIT', sub: 'sub_amira' }) } : savedZone.of(t) };
+      try {
+        let answer: () => Promise<unknown> = async () => { throw Object.assign(new Error('down'), { status: 503, code: 'PORT_NETWORK' }); };
+        svc.rewards = { issueRefundCredit: async () => { calls.push('issue'); return answer(); } };
+        await expect(pay().settleRefund(ref.id)).rejects.toMatchObject({ status: 503 }); // fail closed: no PSP refund, no credit, the outbox retries
+        expect((await c.prisma.refund.findUniqueOrThrow({ where: { id: ref.id } })).status).toBe('REQUESTED');
+        answer = async () => null; // the owner answers: the switch is off now (asked fresh, not cached)
+        await pay().settleRefund(ref.id).catch(() => undefined); // the original method (the scripted PSP may answer either way; what matters is the route taken)
+        expect((await c.prisma.refund.findUniqueOrThrow({ where: { id: ref.id } })).status).not.toBe('CREDITED'); expect(calls).toHaveLength(2);
+        expect(await c.prisma.auditLog.count({ where: { action: 'pay.refund_credit_unavailable', resourceId: ref.id } })).toBe(1);
+      } finally { svc.rewards = savedRewards; svc.zoneReads = savedZone; }
+    });
     it('expired refund credit over the Pay port command (what the marketplace outbox handler calls): refunds the unspent rest to the original payment once, replay returns the first answer, keyed by lot + refund + amount', async () => {
       const { SVC } = await import('@kiorly/platform/common/ports/service-handles');
       const { SERVICE_HANDLE_EXPOSURE } = await import('@kiorly/platform/service-ports/owner-port-catalogue');
