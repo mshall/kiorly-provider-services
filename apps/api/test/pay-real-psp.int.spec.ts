@@ -96,6 +96,23 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
       expect((await paymobHook(late).expect(200)).body.status).toBe('ALREADY_SETTLED');
       expect(r2.body.id).not.toBe(r1.body.id); expect(await unbalanced()).toHaveLength(0); expect(await acct('PSP_CLEARING')).toBe(0); expect(await acct('HELD:cl_1')).toBe(0);
     });
+    it('expired refund credit (money): the payload names the source refund, the unspent rest is refunded to the original payment once; without a source nothing is invented and it is audited', async () => {
+      const id = await book(); await checkout(id).expect(200); const p = await intent(id);
+      await paymobHook(paymobTxn(p.id, { amount_cents: 50000, order: { id: Number(p.pspRef) } })).expect(200); await flush();
+      const ops = await stepUp(c, 'sub_ops', ['ops_admin']);
+      const src = (await opsRefund(ops, { paymentId: p.id, reason: 'goodwill', amountMinor: 20000 }).expect(200)).body; await flush();
+      const before = await c.prisma.refund.count({ where: { reason: 'REFUND_CREDIT_EXPIRED' } });
+      await pay().refundCreditExpired({ lotId: 'lot_exp1', amountMinor: 15000, refundId: src.id }); await flush();
+      const rows = await c.prisma.refund.findMany({ where: { reason: 'REFUND_CREDIT_EXPIRED' } });
+      expect(rows).toHaveLength(before + 1); expect(rows[0]).toMatchObject({ paymentId: p.id, amountMinor: 15000 });
+      await pay().refundCreditExpired({ lotId: 'lot_exp1', amountMinor: 15000, refundId: src.id }); await flush(); // replay: same key, no second refund
+      expect(await c.prisma.refund.count({ where: { reason: 'REFUND_CREDIT_EXPIRED' } })).toBe(before + 1);
+      await pay().refundCreditExpired({ lotId: 'lot_none', amountMinor: 700 });
+      expect(await c.prisma.refund.count({ where: { reason: 'REFUND_CREDIT_EXPIRED' } })).toBe(before + 1);
+      expect(await c.prisma.auditLog.count({ where: { action: 'pay.refund_credit_expiry_no_source', resourceId: 'lot_none' } })).toBe(1);
+      expect(await unbalanced()).toHaveLength(0);
+    });
+
     it('a refund callback with an amount that is not ours is refused (tampered unsigned refund amount never settles another refund)', async () => {
       const id = await book(); await checkout(id).expect(200); const p = await intent(id);
       await paymobHook(paymobTxn(p.id, { amount_cents: 50000, order: { id: Number(p.pspRef) } })).expect(200);
