@@ -3,7 +3,8 @@
 `apps/api/prisma/demo/seed-deployed.ts` and `apps/api/src/common/demo-deployed-dataset.unit.spec.ts` are the provider-services home of the
 trimmed demo seed for deployed, non-production environments. They were restored from `kiorly-marketplace` commit `78a453b4`
 (`apps/api/prisma/demo/seed-deployed.ts`, `apps/api/src/common/demo-deployed-dataset.unit.spec.ts`), which the provider split removed.
-This is the additive item 4 of the #465 split.
+This is the additive item 4 of the #465 split. The follow-up for PR #47 adds the `DemoMarker` model/migration and the `demo-data:remove` CLI
+that the seed's final `markDemoRows` call needs.
 
 ## Run it
 
@@ -56,12 +57,24 @@ npm run test:unit -w apps/api -- demo-deployed-dataset
 `apps/api/tsconfig.json` includes `src/**/*` (so the unit spec is typechecked) and `prisma/seed.ts` only; the seed script itself is run through
 `ts-node --transpile-only`, as it was in the marketplace (`tsconfig.seed.json` is not part of provider-services).
 
+## Remove the demo data
+
+The provider schema now carries the `DemoMarker` side table (`apps/api/prisma/schema.prisma`, additive migration
+`apps/api/prisma/migrations/00000000000003_demo_marker`). Apply migrations as usual (`npx prisma migrate deploy` from `apps/api`), then use the
+CLI wired to the pinned `@kiorly/platform/common/demo-data` helpers:
+
+```bash
+npm run demo-data:remove -- --dry-run     # default: counts the marked rows per table, writes nothing
+npm run demo-data:remove -- --confirm     # deletes exactly the marked rows (and their dependent children) in one transaction
+npm run demo-data:remove -- --mark        # one-time backfill for a database seeded before the marker table existed
+```
+
+The seed's closing `markDemoRows(prisma, { batch: 'seed-deployed' })` registers the rows it created (idempotent, `ON CONFLICT DO NOTHING`).
+Removal reads the marker table only (never id patterns, dates or tenants); `--mark` is the only mode that evaluates the seed's id conventions.
+Run `--dry-run` first; `--dry-run` and `--confirm` cannot be combined and unknown flags are refused.
+
 ## Known gaps in provider-services
 
-- **Demo markers / removal:** `markDemoRows` is called at the end of the seed, but the provider schema (`apps/api/prisma/schema.prisma` and its
-  migrations) has no `DemoMarker` table, and there is no `scripts/demo-data-remove.*` / `demo-data:remove` command here. `markDemoRows` catches
-  the missing relation per statement and returns `{}` (the seed still completes), but no markers are registered and there is no removal CLI yet.
-  A follow-up should add the `DemoMarker` table/migration and removal command before relying on demo removal in this repository.
 - **Ownership:** the seed writes kernel and marketplace-shaped tables (`PatientProfile`, `ConsentRecord`, `BookingIntent`, `PaymentIntent`, etc.)
   directly into the provider database, as the marketplace seed did. `scripts/data-ownership-check.mjs` scans `apps/api/src` only and does not scan
   `apps/api/prisma/demo/`, so the static guard neither covers nor flags this operator script.

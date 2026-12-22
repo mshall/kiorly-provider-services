@@ -1,6 +1,6 @@
 /**
- * Kiorly provider-services TRIMMED demo seed for DEPLOYED non-production environments (kx-test and similar). Synthetic data only, every row
- * registered in "DemoMarker" when that table exists in the provider database (see docs/DEMO_SEED_DEPLOYED.md).
+ * Kiorly provider-services TRIMMED demo seed for DEPLOYED non-production environments (kx-test and similar). Synthetic data only, the rows it
+ * creates are registered in "DemoMarker" at the end of the seed (see docs/DEMO_SEED_DEPLOYED.md).
  *
  *   DEMO_SEED_ALLOWED=true KIORLY_ENV=test npm run db:seed:demo:deployed -w apps/api          (ts-node; see docs/DEMO_SEED_DEPLOYED.md)
  *
@@ -11,8 +11,8 @@
  *
  * What it deliberately does NOT do: no flag gate evidence (DEV-ONLY-NOT-A-REAL-GATE), no dev product keys, no dev partner registrations, no secrets, no localhost URLs, no provider sync
  * from a Clinic. It refuses to run unless the environment is declared and is a deployed non-production one (test, staging, qa, demo, sandbox, preview), never in production.
- * Idempotent: ids are deterministic and every write is an upsert / skip-duplicates / skip-if-exists. DemoMarker registration and a removal CLI are not yet wired in
- * provider-services (see docs/DEMO_SEED_DEPLOYED.md, Known gaps).
+ * Idempotent: ids are deterministic and every write is an upsert / skip-duplicates / skip-if-exists. The closing markDemoRows call registers them with batch
+ * "seed-deployed"; `npm run demo-data:remove` (dry run by default) removes exactly the marked rows (see docs/DEMO_SEED_DEPLOYED.md).
  */
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
