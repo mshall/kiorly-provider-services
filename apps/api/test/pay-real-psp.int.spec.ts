@@ -103,7 +103,7 @@ describe('Kiorly Pay with real PSP adapters (PAY-READY)', () => {
       await paymobHook(paymobTxn(p.id, { amount_cents: 50000, order: { id: Number(p.pspRef) } })).expect(200); await flush();
       const ops = await stepUp(c, 'sub_ops', ['ops_admin']);
       const src = (await opsRefund(ops, { paymentId: p.id, reason: 'goodwill', amountMinor: 20000 }).expect(200)).body; await flush();
-      const port = c.get(SVC.payRefundCredit) as { refundCreditExpired(x: object): Promise<unknown> };
+      const port = c.get<{ refundCreditExpired(x: object): Promise<unknown> }>(SVC.payRefundCredit as never);
       const payload = { lotId: 'lot_port1', amountMinor: 15000, refundId: src.id };
       const key = SERVICE_HANDLE_EXPOSURE.payRefundCredit.wire!.refundCreditExpired([payload]).businessKey; expect(key).toBe(`refund-credit-expired:lot_port1:${src.id}:15000`);
       await port.refundCreditExpired(payload); await flush(); await port.refundCreditExpired(payload); await flush();
