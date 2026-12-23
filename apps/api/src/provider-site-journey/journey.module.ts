@@ -6,6 +6,7 @@ import { PgRateLimiter, SlidingWindowLimiter, type RateLimiter } from '@kiorly/p
 import { PrismaModule } from '@kiorly/platform/prisma/prisma.module';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { ProviderDomainsModule, ProviderDomainsService } from '../provider-domains/provider-domains-public';
+import { ProviderSiteBookingModule, ProviderSiteBookingService } from '../provider-site-booking/provider-site-booking-public';
 import { AdapterGateway, ProviderSitesModule, ProviderSitesService } from '../provider-sites/provider-sites-public';
 import { ProviderSiteJourneyController, ProviderSiteJourneyGuard } from './journey.controller';
 import { journeyLimits } from './journey-limits';
@@ -26,15 +27,17 @@ export class JourneyLimiter implements OnModuleInit, OnModuleDestroy {
 
 /** V6 B01: the public journey routes over the adapter gateway. No tables; the product adapters are registered by their own modules. */
 @Module({
-  imports: [PrismaModule, ProviderDomainsModule, ProviderSitesModule],
+  imports: [PrismaModule, ProviderDomainsModule, ProviderSitesModule, ProviderSiteBookingModule],
   controllers: [ProviderSiteJourneyController],
   providers: [
     ProviderSiteJourneyGuard,
     JourneyLimiter,
     {
-      provide: ProviderSiteJourneyService, inject: [ProviderDomainsService, ProviderSitesService, AdapterGateway, JourneyLimiter],
-      useFactory: (domains: ProviderDomainsService, sites: ProviderSitesService, gateway: AdapterGateway, l: JourneyLimiter) => new ProviderSiteJourneyService({
+      provide: ProviderSiteJourneyService, inject: [ProviderDomainsService, ProviderSitesService, AdapterGateway, JourneyLimiter, ProviderSiteBookingService],
+      useFactory: (domains: ProviderDomainsService, sites: ProviderSitesService, gateway: AdapterGateway, l: JourneyLimiter, handoffs: ProviderSiteBookingService) => new ProviderSiteJourneyService({
         resolve: (h) => domains.resolve(h), projection: (id) => sites.publicProjection(id), gateway, limiter: l.limiter, limits: () => journeyLimits(), clientHash: (ip) => ipHashOf(ip), now: () => new Date(),
+        // the signed host resolved to RENDER, so the site serves; the link itself always points at the controlled Kiorly origin
+        issueTicket: (siteId, returnPath) => handoffs.issueHandoff({ siteId, intent: 'SIGN_IN', returnPath, facts: { siteServes: true, canonicalHost: 'resolved', callerSub: null } }),
         sessionSecret: () => createHmac('sha256', Buffer.from(cfg().fieldKey, 'base64')).update('provider-sites:journey-guest:v1').digest(),
       }),
     },

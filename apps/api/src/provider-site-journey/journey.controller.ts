@@ -54,6 +54,9 @@ export class ProviderSiteJourneyController {
   @Get(':product/requests/:requestId') @ApiOkResponse(anyObject) @ApiOperation({ summary: 'Status of a request made by this guest session' })
   status(@Req() req: Request, @Param('product') product: string, @Param('requestId') id: string) { return this.svc.status(caller(req), product, id); }
 
+  @Post(':product/requests/:requestId/portal-link') @HttpCode(200) @ApiOkResponse(anyObject) @ApiOperation({ summary: 'Single-use link that attaches this request to a Kiorly account (second switch, default off)' })
+  portalLink(@Req() req: Request, @Param('product') product: string, @Param('requestId') id: string) { return this.svc.portalLink(caller(req), product, id); }
+
   @Post(':product/requests/:requestId/cancel') @HttpCode(200) @ApiOkResponse(anyObject) @ApiOperation({ summary: 'Cancel a request made by this guest session (Idempotency-Key required)' })
   cancel(@Req() req: Request, @Param('product') product: string, @Param('requestId') id: string, @Body() body: unknown) { return this.svc.cancel(caller(req), product, id, body, req.headers['idempotency-key']); }
 }
