@@ -238,7 +238,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
       const city = p.governorate?.toLowerCase() || undefined;
       await this.launchGate?.assertAllowed({ country: p.market, governorate: city, city, area: normalizeDistrict(p.area) ?? undefined, specialty: p.specialty?.toLowerCase() || undefined, providerType: (p.profession ?? 'PHYSICIAN').toLowerCase() }, 'NEW_MARKETPLACE_BOOKING');
     }
-    await this.availability?.assertBookingOpen(p.market, { district: normalizeDistrict(p.area) ?? undefined }); // the market and district decision only: a named provider IS the supply, and its own status and category flags keep their specific answers (409 / FEATURE_DISABLED) below
+    if ((i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') await this.availability?.assertBookingOpen(p.market, { district: normalizeDistrict(p.area) ?? undefined }); // D01: a Clinic direct booking never asks the Marketplace availability handle // the market and district decision only: a named provider IS the supply, and its own status and category flags keep their specific answers (409 / FEATURE_DISABLED) below
     // Founder decision A (27 Nov 2026): a booking associates a patient with a provider of the SAME market only (the provider belongs to its country for life).
     const patientMarket = (await this.prisma.patientProfile.findUnique({ where: { sub }, select: { market: true } }))?.market;
     if (patientMarket && patientMarket !== p.market) throw forbidden('CROSS_MARKET_BOOKING', 'This provider belongs to another country market; a booking cannot cross markets', { providerMarket: p.market, patientMarket });
@@ -366,7 +366,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   private async confirmLocked(sub: string, id: string, c: ConfirmInput, g: BookingGrowthContext = {}) {
     let b = await this.owned(sub, id);
     await this.assertChannelGate(b.channel, 'EG');
-    if (b.status === 'HELD') await this.availability?.assertBookingOpen((await this.prisma.provider.findUnique({ where: { id: b.providerId }, select: { market: true } }))?.market ?? 'EG'); // a pause stops a hold from being confirmed; an already confirmed booking just returns
+    if (b.status === 'HELD' && b.channel !== 'CLINIC_LINK') await this.availability?.assertBookingOpen((await this.prisma.provider.findUnique({ where: { id: b.providerId }, select: { market: true } }))?.market ?? 'EG'); // D01 // a pause stops a hold from being confirmed; an already confirmed booking just returns
     if (['PENDING_CLINIC', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(b.status)) return this.present(b); // double click: same result
     if (b.status !== 'HELD') throw conflict('BOOKING_NOT_CONFIRMABLE', `Booking is ${b.status}`, { status: b.status, failureCode: b.failureCode });
     if (!c.marketplaceConsent) throw badRequest('CONSENT_REQUIRED', 'Marketplace processing consent is required to book');
