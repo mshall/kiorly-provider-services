@@ -78,7 +78,8 @@
       "dir": ".",
       "install": [
         "npm",
-        "ci"
+        "ci",
+        "--ignore-scripts"
       ],
       "build": [
         "npm",
