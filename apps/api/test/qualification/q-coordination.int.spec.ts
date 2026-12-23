@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { createCtx, TestCtx } from '../harness';
-import { seedEligibility } from '../surgical-registry-fixture';
+import { seedEligibility } from '@kiorly/platform/test-kit/surgical-registry-fixture';
 import { ProfessionalFinanceService } from '../../src/professional/professional-public';
 
 /**
