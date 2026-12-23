@@ -27881,6 +27881,38 @@
         ]
       }
     },
+    "/api/v1/public/provider-sites/page": {
+      "get": {
+        "operationId": "ProviderSitePageController_page",
+        "parameters": [
+          {
+            "name": "path",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Render decision and allowlisted published content for one path of a provider host (signed edge headers required)",
+        "tags": [
+          "provider-site-page"
+        ]
+      }
+    },
     "/api/v1/public/provider-sites/legacy": {
       "get": {
         "operationId": "ProviderSiteSeoController_legacy",
