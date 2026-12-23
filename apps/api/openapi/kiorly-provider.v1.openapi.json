@@ -27881,38 +27881,6 @@
         ]
       }
     },
-    "/api/v1/public/provider-sites/page": {
-      "get": {
-        "operationId": "ProviderSitePageController_page",
-        "parameters": [
-          {
-            "name": "path",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "summary": "Render decision and allowlisted published content for one path of a provider host (signed edge headers required)",
-        "tags": [
-          "provider-site-page"
-        ]
-      }
-    },
     "/api/v1/public/provider-sites/legacy": {
       "get": {
         "operationId": "ProviderSiteSeoController_legacy",
@@ -27942,6 +27910,166 @@
         "summary": "Where a legacy /p, /b or /s portal link goes (temporary redirect target, or NONE)",
         "tags": [
           "provider-site-seo"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/measurement": {
+      "get": {
+        "operationId": "DiscoveryController_organization",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Totals of the sites of one organisation that you may open, with each site beside the total",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/sites/{siteId}/measurement": {
+      "get": {
+        "operationId": "DiscoveryController_report",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Measured results of one site with window, denominators, deduplication and attribution",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/sites/{siteId}/links": {
+      "get": {
+        "operationId": "DiscoveryController_links",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Durable page, QR, social and website-button links of a published site",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/page": {
+      "get": {
+        "operationId": "ProviderSitePageController_page",
+        "parameters": [
+          {
+            "name": "path",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Render decision and allowlisted published content for one path of a provider host (signed edge headers required)",
+        "tags": [
+          "provider-site-page"
         ]
       }
     },
