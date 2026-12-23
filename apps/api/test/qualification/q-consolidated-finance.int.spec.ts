@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { createCtx, TestCtx } from '../harness';
-import { seedEligibility } from '../surgical-registry-fixture';
+import { seedEligibility } from '@kiorly/platform/test-kit/surgical-registry-fixture';
 import { ProfessionalFinanceService } from '../../src/professional/finance.service';
 
 /** Provider-owned half of qualification q-coordination (I-104 and group figures): the consolidated professional finance read. The route cases (agencies, trips, coordinations, reviews) need the marketplace and live in the two-service project. */
