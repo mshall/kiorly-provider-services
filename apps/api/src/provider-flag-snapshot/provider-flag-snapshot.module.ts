@@ -9,7 +9,9 @@
  * per cache-state transition / failed refresh. ProviderHealthModule injects FLAG_SNAPSHOT_CONSUMER and includes
  * meta() as `flagSnapshot` on the existing public read-only GET /api/v1/health/service response.
  */
-import { Inject, Injectable, Logger, Module, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { Global, Inject, Injectable, Logger, Module, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+// Leaf file of @kiorly/platform (no Nest, no barrel): the DEFECT-05 leaf rule holds.
+import { FLAG_DECISION_OVERLAY, type FlagDecisionOverlay } from '@kiorly/platform/control-plane/flag-decision-overlay';
 import { FlagSnapshotConsumer } from './flag-snapshot-consumer';
 import { FileFlagSnapshotStore, flagSnapshotCacheFile } from './flag-snapshot-store';
 
@@ -31,6 +33,18 @@ export class ProviderFlagSnapshotLifecycle implements OnModuleInit, OnApplicatio
   }
 }
 
+/**
+ * AH-B8 P3: the consumer as a decision overlay for the shared FlagGuard. It is only consulted when KIORLY_FLAGS_SNAPSHOT_MODE=shadow
+ * (default off) and its answer is compared and counted, never enforced: the local FlagsService decision always wins.
+ */
+export const snapshotOverlay = (consumer: FlagSnapshotConsumer): FlagDecisionOverlay => ({
+  evaluate: (key, ctx) => {
+    const d = consumer.evaluate(key, ctx);
+    return { enabled: d.enabled, enforced: d.enforced, reason: d.reason };
+  },
+});
+
+@Global()
 @Module({
   providers: [
     {
@@ -44,8 +58,9 @@ export class ProviderFlagSnapshotLifecycle implements OnModuleInit, OnApplicatio
         );
       },
     },
+    { provide: FLAG_DECISION_OVERLAY, useFactory: (c: FlagSnapshotConsumer) => snapshotOverlay(c), inject: [FLAG_SNAPSHOT_CONSUMER] },
     ProviderFlagSnapshotLifecycle,
   ],
-  exports: [FLAG_SNAPSHOT_CONSUMER],
+  exports: [FLAG_SNAPSHOT_CONSUMER, FLAG_DECISION_OVERLAY],
 })
 export class ProviderFlagSnapshotModule {}
