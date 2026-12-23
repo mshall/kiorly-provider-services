@@ -121,3 +121,13 @@ HTTP surface `provider/my-website/*` (switch `PROVIDER_SITES_ENABLED`, code defa
 - **Appearance**: templates, palettes and font pairs come from the closed catalogue in `appearance-catalog.ts` (component kit licence `kiorly-premium-components`); an unapproved component is both an editor error and a publish blocker.
 - **Scheduled publish**: declared UNSUPPORTED (`capabilities.scheduledPublish`), endpoint answers 422 UNSUPPORTED. The SCHEDULED state stays reserved.
 - **Quick launch timing**: table `ProviderSiteLaunchRun`; the server stamps every event; idle gaps over 60 s are not active time; runs carry a cohort (AUTOMATION, STAFF_FIRST_TIME, STAFF) and automation is never reported as human usability evidence. Domain propagation and external approval are excluded from the five minutes and measured separately.
+
+## Offerings per binding (V6-B08)
+
+A binding's offering is `{ ref, product, label }` only: no price, deposit, availability, code or product id. Labels are the source's own text; nothing is translated or copied between languages, so an enabled language the source did not write blocks publishing with `TRANSLATION_MISSING`. For Clinic, Lab and Dental, `ref` is an opaque stable digest (`cl-`, `lb-`, `dn-`) that fits the site model's id rule; it is not the adapter's journey ref.
+
+| Product | Source | Listed | Not available yet |
+|---|---|---|---|
+| Clinic | Published listings (`Provider`, status `LIVE`, site market) inside the organisation or branch, listing not paused | In-clinic visit types, practitioners with one, their clinics | French and Spanish labels |
+| Lab | Connected lab's catalogue, only while booking is active | Tests, approved panels, branches | Arabic branch names; French and Spanish labels |
+| Dental | Practice public facts, only with the Dental flags on | Public, online-bookable, unpaused services; verified and consenting practitioners; branches | All of it in production: the Dental service plane does not serve these facts (`NOT_WIRED`) |
