@@ -1,5 +1,6 @@
 import { createCtx, TestCtx } from './harness';
 import { phoneHash } from '../src/provider-site-clinic/clinic-site-core';
+import { phoneHash as labPhoneHash } from '../src/provider-site-lab/lab-site-core';
 import { ProviderSiteBookingService } from '../src/provider-site-booking/provider-site-booking-public';
 import { PrismaRegistry } from '../src/provider-domains/prisma-registry';
 import { PrismaSitesRepo } from '../src/provider-sites/prisma-sites-repo';
@@ -69,5 +70,22 @@ describe('provider-site patient portal (real application)', () => {
     expect(JSON.stringify(mine.body)).not.toContain(PHONE);
     // the same phone on another account, without a ticket, sees nothing
     expect((await c.http().get(`${BASE}/requests`).set(await bearer('sub_b04_other', PHONE))).body).toEqual({ items: [] });
+  });
+
+  it('claims a Lab order under the same rule', async () => {
+    const e = await buildEngine({ repo: new PrismaSitesRepo(c.prisma as never), registry: new PrismaRegistry(c.prisma as never) });
+    const site = await e.provision('v6b04-lab', 'org-v6b04l');
+    await c.prisma.labSiteOrder.create({ data: {
+      orderId: 'lso_v6b04', siteId: site.siteId, organizationId: 'org-v6b04l', correlationId: 'corr', requestKey: 'rk', quoteId: 'lq', bookingId: 'lb_v6b04', labId: 'lab', ownerSub: 'guest:lab', ownerKind: 'GUEST', guestSessionHash: 'h',
+      contactPhoneHash: labPhoneHash(site.siteId, PHONE), journey: { request: 'RECEIVED', payment: 'NOT_REQUIRED', fulfillment: 'NOT_STARTED', release: 'NOT_APPLICABLE' }, commercialSource: 'KIORLY_DIRECT', specimen: {}, seenEvents: [],
+    } });
+    const out = await c.get(ProviderSiteBookingService).issueHandoff({ siteId: site.siteId, intent: 'SIGN_IN', returnPath: '/patient/site-requests/lab/lso_v6b04', facts: { siteServes: true, canonicalHost: 'resolved', callerSub: null } });
+    if (!out.ok) throw new Error(out.code);
+    const who = await bearer('sub_b04_lab', PHONE);
+    const linked = await c.http().post(`${BASE}/links`).set(who).send({ ticket: out.url.split('/h/')[1] });
+    expect([linked.status, linked.body]).toEqual([200, { linked: true }]);
+    expect((await c.prisma.labSiteOrder.findUniqueOrThrow({ where: { orderId: 'lso_v6b04' } })).ownerSub).toBe('sub_b04_lab');
+    const mine = await c.http().get(`${BASE}/requests`).set(who);
+    expect(mine.body.items.map((i: { product: string; reference: string }) => [i.product, i.reference])).toEqual([['lab', 'lso_v6b04']]);
   });
 });
