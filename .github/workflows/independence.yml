@@ -5,6 +5,7 @@ name: independence
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
       - "apps/api/src/**"
       - "apps/api/prisma/**"
