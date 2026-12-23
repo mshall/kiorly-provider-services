@@ -59,6 +59,7 @@ jobs:
       - uses: ./.github/actions/prepare
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
       - run: node scripts/duplicate-guard.mjs
+      - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: main copy fails, moved-path copy fails, historical non-moved match is not a duplicate, missing manifest fails
       - run: node scripts/derive-schema.mjs --check
 
   typecheck:
