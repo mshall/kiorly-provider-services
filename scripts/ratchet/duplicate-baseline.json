@@ -1,0 +1,177 @@
+{
+ "schema": 1,
+ "ceiling": 19,
+ "entries": [
+  {
+   "path": "apps/api/prisma/migrations/00000000000002_owner_access_intent/migration.sql",
+   "blob": "75a54d39c5b67b05dd430f194e19ad7538ca6b3e",
+   "marketplacePath": "apps/api/prisma/split/platform/migrations/20261220185703_owner_access_intent_outbox/migration.sql",
+   "class": "migration",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "remediation": "AH-C2"
+  },
+  {
+   "path": "apps/api/prisma/split/provider/migrations/20261219142208_data_split_inbox_replica/migration.sql",
+   "blob": "7f6dd08484278dd5372c31fa99ec23d7069bea2c",
+   "marketplacePath": "apps/api/prisma/split/platform/migrations/20261219225803_provider_site_models/migration.sql",
+   "class": "migration",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "remediation": "AH-C2"
+  },
+  {
+   "path": "apps/api/prisma/split/provider/migrations/20261219225803_provider_site_models/migration.sql",
+   "blob": "7f6dd08484278dd5372c31fa99ec23d7069bea2c",
+   "marketplacePath": "apps/api/prisma/split/platform/migrations/20261219225803_provider_site_models/migration.sql",
+   "class": "migration",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "remediation": "AH-C2"
+  },
+  {
+   "path": "apps/api/prisma/split/provider/migrations/migration_lock.toml",
+   "blob": "044d57cdb0d5b5bff3475112359a4ee70439bf78",
+   "marketplacePath": "apps/api/prisma/split/platform/migrations/migration_lock.toml",
+   "class": "migration",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "remediation": "AH-C2"
+  },
+  {
+   "path": "apps/api/test/fake-passport-mapr-reader.ts",
+   "blob": "725a27a98a248a2973c97f4ccc52492c98cda194",
+   "marketplacePath": "apps/api/test/fake-passport-mapr-reader.ts",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/cardgw-checkout-response.json",
+   "blob": "0f05505d92614fe031956c31380f22023be951fa",
+   "marketplacePath": "apps/api/test/fixtures/pay/cardgw-checkout-response.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/cardgw-webhook-captured.json",
+   "blob": "3ace411a7b4cd094892b7ca38a089872307f4426",
+   "marketplacePath": "apps/api/test/fixtures/pay/cardgw-webhook-captured.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/cardgw-webhook-dispute-opened.json",
+   "blob": "bd17cd3d6bac3a728c3cf39a3985b285fe71ff57",
+   "marketplacePath": "apps/api/test/fixtures/pay/cardgw-webhook-dispute-opened.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/fawry-callback-paid.json",
+   "blob": "2a66e19c9bc4383169f895a9e74704a009326d82",
+   "marketplacePath": "apps/api/test/fixtures/pay/fawry-callback-paid.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/fawry-refund-response.json",
+   "blob": "b39ae93dca18895f031e9e96395f3a3d9581c211",
+   "marketplacePath": "apps/api/test/fixtures/pay/fawry-refund-response.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/fawry-status-paid.json",
+   "blob": "2f79522909e29620f76dbe24bcc29b4d543d071e",
+   "marketplacePath": "apps/api/test/fixtures/pay/fawry-status-paid.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/paymob-intention-response.json",
+   "blob": "dd7da8b77081101d0a653bf21befc628cacec5f9",
+   "marketplacePath": "apps/api/test/fixtures/pay/paymob-intention-response.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/paymob-transaction-success.json",
+   "blob": "546ce7a8f41118ad95174945796e69e6c53bf0d7",
+   "marketplacePath": "apps/api/test/fixtures/pay/paymob-transaction-success.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/settlement-fawry.csv",
+   "blob": "4f853833d8b21aa82f6b79555ae6dc084b37e633",
+   "marketplacePath": "apps/api/test/fixtures/pay/settlement-fawry.csv",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/settlement-generic.json",
+   "blob": "41d38346d00470e4a57da36326d84024996ed033",
+   "marketplacePath": "apps/api/test/fixtures/pay/settlement-generic.json",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/fixtures/pay/settlement-paymob.csv",
+   "blob": "7c7faf2e889d9582bb346b1eea01a94fc7d187eb",
+   "marketplacePath": "apps/api/test/fixtures/pay/settlement-paymob.csv",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/api/test/pay-fixtures.ts",
+   "blob": "500297e6790abf84522e5a7b9e233261bebce0eb",
+   "marketplacePath": "apps/api/test/pay-fixtures.ts",
+   "class": "test-fixture",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "remediation": "SHARED-TESTKIT"
+  },
+  {
+   "path": "apps/widget/src/brand/kiorly-logo/generated.ts",
+   "blob": "bd8ac7f0e32df03865d038af577216b091642578",
+   "marketplacePath": "apps/web/src/brand/kiorly-logo/generated.ts",
+   "class": "source",
+   "owner": "SHARED (kiorly-ui-components)",
+   "justification": "brand mark is shared UI: it belongs in kiorly-ui-components, not copied per app",
+   "remediation": "SHARED-UI-BRAND"
+  },
+  {
+   "path": "apps/widget/src/brand/kiorly-logo/model.ts",
+   "blob": "3ba4a1322cdb3c1eb96a2a259c825ff112aef2fa",
+   "marketplacePath": "apps/web/src/brand/kiorly-logo/model.ts",
+   "class": "source",
+   "owner": "SHARED (kiorly-ui-components)",
+   "justification": "brand mark is shared UI: it belongs in kiorly-ui-components, not copied per app",
+   "remediation": "SHARED-UI-BRAND"
+  }
+ ]
+}
