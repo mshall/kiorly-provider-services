@@ -1,0 +1,4 @@
+# The no-copies ratchet is protected: the baseline, the remediation backlog and the guard only change with the owner's review.
+/scripts/ratchet/ @mshall
+/scripts/duplicate-guard.mjs @mshall
+/scripts/duplicate-guard.test.mjs @mshall
