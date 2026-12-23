@@ -32,6 +32,8 @@ import {
 } from './flag-snapshot-store';
 import { SNAPSHOT_PATH, type FlagSnapshot } from './flag-snapshot';
 import { ProviderHealthController } from '../provider-runtime/provider-health';
+import { snapshotOverlay } from './provider-flag-snapshot.module';
+import { flagShadowStats, shadowCompare } from '@kiorly/platform/control-plane/flag-decision-overlay';
 
 const SECRET = 'synthetic-flags-secret-for-unit-tests-only';
 const PRODUCT = 'kiorly';
@@ -695,5 +697,27 @@ describe('provider flag snapshot persisted LKG store', () => {
     // wrong envelope shape is rejected by the store as well
     writeFileSync(cacheFile(), JSON.stringify({ schemaVersion: 99 }));
     await expect(new FileFlagSnapshotStore(cacheFile()).load()).rejects.toThrow('flag snapshot cache has an unexpected shape');
+  });
+});
+
+describe('AH-B8 P3: snapshot consumer as a shadow decision overlay', () => {
+  it('passes the consumer decision through and the shared comparator counts agree / disagree / skip', async () => {
+    const store = new MemoryFlagSnapshotStore();
+    await store.save(stored(buildSnapshot({ version: 7 }), T0));
+    const h = harness({ store });
+    await h.consumer.loadPersisted();
+    const overlay = snapshotOverlay(h.consumer);
+    flagShadowStats.reset();
+    shadowCompare(overlay, ORDINARY_ON, {}, true);
+    shadowCompare(overlay, ORDINARY_OFF, {}, true); // snapshot has a global OFF here, local says ON: disagreement
+    expect(flagShadowStats.view()).toMatchObject({ compared: 2, agreed: 1, disagreed: 1, skipped: 0, disagreementKeys: [ORDINARY_OFF] });
+
+    const cold = harness();
+    await cold.consumer.loadPersisted();
+    flagShadowStats.reset();
+    shadowCompare(snapshotOverlay(cold.consumer), ORDINARY_ON, {}, true);
+    shadowCompare(snapshotOverlay(cold.consumer), LOCKED, {}, false);
+    expect(flagShadowStats.view()).toMatchObject({ compared: 0, skipped: 2, disagreed: 0 });
+    flagShadowStats.reset();
   });
 });
