@@ -14,11 +14,19 @@
  *  - a persisted cache or a response that fails signature verification is ignored (COLD / last-known kept);
  *  - poll circuit breaker: after 3 consecutive failures, polls back off to one probe every 5 minutes; any success
  *    (manual or probe) closes it;
+ *  - AH-B8 phase 2 (W9 design D1-D5): a validly signed snapshot whose version is LOWER than the applied one is rejected
+ *    (rejectedRollback, LKG kept, failure logged); an equal version is idempotent; a lower version is accepted only through the
+ *    documented operator path KIORLY_FLAGS_ACCEPT_VERSION_RESET=<product> (logged); any error in the check falls back to the LKG;
+ *  - a per-flag OFF `expiresAt` is never evaluated on this process's clock (OFF stays OFF until a newer verified snapshot);
+ *  - managed COLD: ordinary flags (catalogue Module/AI, no launch lock, no org scope, ordinary dependencies) evaluate to the code
+ *    default ON (`cold_default`); launch-locked, readiness, real-channel (Integration/Commercial) and unknown keys stay CLOSED;
+ *  - hard validity 72 h (KIORLY_FLAGS_HARD_VALIDITY_MS): beyond it reads are counted (expiredHeldReads); ordinary values stay last-known;
  *  - meta()/metrics()/logs carry state and counts only - never flag payloads, values, request headers or PHI.
  */
 import { randomUUID } from 'node:crypto';
 import {
   CATALOGUE_CODE_DEFAULTS,
+  FLAG_CATALOGUE,
   evaluateFlag,
   lookupCodeDefault,
   signControlPlaneRequest,
@@ -38,6 +46,8 @@ export const DEFAULT_POLL_MS = 30_000;
 export const DEFAULT_STALE_MS = 10 * 60 * 1000;
 /** Beyond this age launch-locked flags are held OFF; 0 disables the bound. Override: KIORLY_FLAGS_MAX_STALE_MS. */
 export const DEFAULT_MAX_STALE_MS = 24 * 60 * 60 * 1000;
+/** Hard validity of an applied snapshot (D4): beyond it reads are counted as expired-held; ordinary values stay last-known. Override: KIORLY_FLAGS_HARD_VALIDITY_MS. */
+export const DEFAULT_HARD_VALIDITY_MS = 72 * 60 * 60 * 1000;
 export const BREAKER_THRESHOLD = 3;
 export const BREAKER_PROBE_MS = 5 * 60 * 1000;
 export const DEFAULT_TIMEOUT_MS = 8_000;
@@ -83,6 +93,12 @@ export interface SnapshotMeta {
   servedStaleReads: number;
   breakerOpen: boolean;
   lastError: string | null;
+  /** Validly signed snapshots refused because their version was lower than the applied one (anti-rollback). */
+  rejectedRollback: number;
+  /** Ordinary-flag reads answered with the code default ON on a managed cold start. */
+  coldDefaultReads: number;
+  /** Reads served after the 72 h hard validity (last-known values). */
+  expiredHeldReads: number;
 }
 
 /** Flat, PHI-free metric record for logs/scrapers; 1/0 for booleans, null for "not applicable". */
@@ -99,9 +115,12 @@ export interface FlagSnapshotMetrics {
   launchLockedHeldOffReads: number;
   breakerOpen: number;
   maxStaleSeconds: number | null;
+  rejectedRollback: number;
+  coldDefaultReads: number;
+  expiredHeldReads: number;
 }
 
-export type SnapshotDecisionReason = FlagReason | 'unmanaged' | 'cold_no_snapshot' | 'launch_locked_held_off';
+export type SnapshotDecisionReason = FlagReason | 'unmanaged' | 'cold_no_snapshot' | 'cold_default' | 'launch_locked_held_off';
 
 export interface SnapshotEvalContext {
   market?: string;
@@ -125,11 +144,29 @@ class SnapshotRefreshError extends Error {}
 
 const isTimeoutLike = (e: unknown): boolean => e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError');
 
+const CATALOGUE_BY_KEY = new Map<string, (typeof FLAG_CATALOGUE)[number]>(FLAG_CATALOGUE.map((f) => [f.key, f]));
+
+/** Cold-start ordinary class (D2): Module/AI, not launch-locked, no org scope or edition, every dependency ordinary too. Anything else is closed. */
+function isColdOrdinary(key: string, depth = 0): boolean {
+  if (depth > 8) return false;
+  const e = CATALOGUE_BY_KEY.get(key);
+  if (!e || e.launchLocked) return false;
+  const cls: string = e.class;
+  if (cls !== 'Module' && cls !== 'AI') return false;
+  if (('orgScope' in e && e.orgScope) || ('edition' in e && e.edition)) return false;
+  return e.dependsOn.every((d) => isColdOrdinary(d, depth + 1));
+}
+
 const isLaunchLockedClass = (cls: unknown): boolean => typeof cls === 'string' && cls.toUpperCase().replace(/[^A-Z]/g, '') === 'LAUNCHLOCKED';
 
 export class FlagSnapshotConsumer {
   private snapshot: FlagSnapshot | null = null;
   private byKey = new Map<string, SnapshotFlag>();
+  /** The verified snapshot with per-flag `expiresAt` removed: the evaluator must never lift an OFF on this process's clock (D5). The signed payload is untouched. */
+  private evalShape: FlagSnapshot | null = null;
+  private rejectedRollback = 0;
+  private coldDefaultReads = 0;
+  private expiredHeldReads = 0;
   private etag: string | null = null;
   private fetchedAt: number | null = null;
   private lastError: string | null = null;
@@ -217,6 +254,29 @@ export class FlagSnapshotConsumer {
     const n = Number(raw);
     if (!Number.isFinite(n) || n < 0) return DEFAULT_MAX_STALE_MS;
     return n === 0 ? null : n;
+  }
+
+  /** Hard validity bound in ms (D4, default 72 h); invalid or non-positive values fall back to the default. */
+  hardValidityMs(): number {
+    const n = Number(this.envValue('KIORLY_FLAGS_HARD_VALIDITY_MS'));
+    return Number.isFinite(n) && n > 0 ? n : DEFAULT_HARD_VALIDITY_MS;
+  }
+
+  /** Documented version-reset path: the operator sets KIORLY_FLAGS_ACCEPT_VERSION_RESET to this consumer's product name for the run that must accept a lower version. */
+  private versionResetAllowed(): boolean {
+    return this.envValue('KIORLY_FLAGS_ACCEPT_VERSION_RESET') === this.product();
+  }
+
+  /** Anti-rollback (D1/D3): compare an incoming verified snapshot with the applied one. */
+  private versionVerdict(incoming: FlagSnapshot): 'accept' | 'rollback' {
+    const current = this.snapshot?.version;
+    if (current == null || !Number.isInteger(incoming.version)) return Number.isInteger(incoming.version) ? 'accept' : 'rollback';
+    if (incoming.version >= current) return 'accept'; // equal is idempotent: same version, same content
+    if (this.versionResetAllowed()) {
+      this.emit('warn', `Flag snapshot version reset accepted by operator override (from ${current} to ${incoming.version})`);
+      return 'accept';
+    }
+    return 'rollback';
   }
 
   timeoutMs(): number {
@@ -345,6 +405,7 @@ export class FlagSnapshotConsumer {
   private setCurrent(snap: FlagSnapshot, etag: string | null, fetchedAt: number): void {
     this.snapshot = snap;
     this.byKey = new Map(snap.flags.map((f) => [f.key, f as SnapshotFlag]));
+    this.evalShape = { ...snap, flags: snap.flags.map(({ expiresAt: _expiresAt, ...rest }) => rest) } as unknown as FlagSnapshot;
     this.etag = etag;
     this.fetchedAt = fetchedAt;
   }
@@ -427,6 +488,17 @@ export class FlagSnapshotConsumer {
         throw new SnapshotRefreshError('snapshot signature mismatch');
       }
 
+      let verdict: 'accept' | 'rollback';
+      try {
+        verdict = this.versionVerdict(snap);
+      } catch {
+        throw new SnapshotRefreshError('snapshot version check failed');
+      }
+      if (verdict === 'rollback') {
+        this.rejectedRollback++;
+        throw new SnapshotRefreshError('snapshot rollback rejected');
+      }
+
       const etag = res.headers?.get?.('etag') ?? null;
       this.setCurrent(snap, etag, this.now());
       this.lastError = null;
@@ -505,13 +577,18 @@ export class FlagSnapshotConsumer {
       return { key, enabled: false, reason: 'unmanaged', launchLocked, enforced: false, heldOff: false };
     }
     if (state === 'COLD' || !this.snapshot) {
+      if (isColdOrdinary(key)) {
+        this.coldDefaultReads++;
+        return { key, enabled: true, reason: 'cold_default', launchLocked: false, enforced: true, heldOff: false };
+      }
       const heldOff = launchLocked;
       if (heldOff) this.launchLockedHeldOffReads++;
       return { key, enabled: false, reason: 'cold_no_snapshot', launchLocked, enforced: true, heldOff };
     }
 
     if (state === 'STALE' || state === 'EXPIRED') this.servedStaleReads++;
-    const base = evaluateFlag(this.snapshot, key, {
+    if (nowMs - (this.fetchedAt ?? this.startedAt) > this.hardValidityMs()) this.expiredHeldReads++;
+    const base = evaluateFlag(this.evalShape ?? this.snapshot, key, {
       market: ctx.market,
       orgId: ctx.orgId,
       entitled: ctx.entitled,
@@ -560,6 +637,9 @@ export class FlagSnapshotConsumer {
       servedStaleReads: this.servedStaleReads,
       breakerOpen: this.breakerOpen(),
       lastError: this.lastError,
+      rejectedRollback: this.rejectedRollback,
+      coldDefaultReads: this.coldDefaultReads,
+      expiredHeldReads: this.expiredHeldReads,
     };
   }
 
@@ -578,6 +658,9 @@ export class FlagSnapshotConsumer {
       launchLockedHeldOffReads: m.launchLockedHeldOffReads,
       breakerOpen: m.breakerOpen ? 1 : 0,
       maxStaleSeconds: m.maxStaleSeconds,
+      rejectedRollback: m.rejectedRollback,
+      coldDefaultReads: m.coldDefaultReads,
+      expiredHeldReads: m.expiredHeldReads,
     };
   }
 }
