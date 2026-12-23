@@ -4,7 +4,7 @@ import {
   DEFAULT_POLICY, OPEN_STATES, mayApprove, mayPerform, signPreview, verifyPreview, PREVIEW_TTL_MAX_S,
   type LivePointer, type RevisionRecord, type SiteAction, type SiteActor, type SitePolicy, type SiteRole,
 } from './revision-core';
-import { SITE_MODEL_SCHEMA, checkPublishContext, contentHash, diffModels, presetModel, projectPublic, validateSiteModel, type Blocker, type Issue, type PresetSeed, type ProductKey, type PublicProjection, type PublishContext, type SiteModel } from './site-model';
+import { SITE_MODEL_SCHEMA, checkPublishContext, missingTranslations, contentHash, diffModels, presetModel, projectPublic, validateSiteModel, type Blocker, type Issue, type PresetSeed, type ProductKey, type PublicProjection, type PublishContext, type SiteModel, type I18nText } from './site-model';
 import { PublishKeyReuseError, RevisionConflictError, type SitesRepo } from './sites.port';
 
 export type SitesErrorCode =
@@ -19,7 +19,11 @@ export interface RegistryGateway {
   bumpPublicationVersion(siteId: string, reason: string): Promise<{ publicationVersion: number; purged: string[] }>;
 }
 /** Server-side truth for entitlements, media rights and profile prerequisites. Implemented per product by the lane that owns the data; the engine never trusts the stored model for these. */
-export interface ContextPort { publishContext(site: SiteRecord, model: SiteModel): Promise<PublishContext> }
+export interface ContextPort {
+  publishContext(site: SiteRecord, model: SiteModel): Promise<PublishContext>;
+  /** Labels of the offerings the public page can list, so publishing can block untranslated ones. Absent = there are none. */
+  offeringLabels?(site: SiteRecord, model: SiteModel): Promise<ReadonlyArray<{ ref: string; label: I18nText }>>;
+}
 /** Fresh role lookup. Called at the start of a protected action and again right before the commit, so a revoked permission stops a publish in flight. Return null for "no longer a member". */
 export interface AccessPort { currentRoles(sub: string, site: SiteRecord): Promise<readonly SiteRole[] | null> }
 
@@ -139,9 +143,22 @@ export class ProviderSitesService {
     const site = await this.siteFor(actor, siteId); await this.require(actor, 'VIEW', site, false);
     const r = await this.rev(siteId, revisionId);
     const issues = validateSiteModel(r.model);
-    const blockers = issues.length ? [] : checkPublishContext(r.model, await this.ctx.publishContext(site, r.model));
+    const blockers = issues.length ? [] : await this.publishBlockers(site, r.model);
     if (site.publication === 'SUSPENDED') blockers.push({ code: 'SITE_SUSPENDED' });
     return { ready: issues.length === 0 && blockers.length === 0, blockers, issues };
+  }
+
+  /** Everything that stops this model from going live now. Offering labels come from the product systems, so they are checked here and not in the pure model check. */
+  private async publishBlockers(site: SiteRecord, model: SiteModel): Promise<Blocker[]> {
+    const c = await this.ctx.publishContext(site, model);
+    const blockers = checkPublishContext(model, c);
+    const p = projectPublic(model, { siteId: site.siteId, revisionNumber: 0, publicationVersion: 0 }, c);
+    const refs = new Set(p.pages.flatMap((pg) => pg.sections.flatMap((s) => s.refs ?? [])));
+    if (!refs.size || !this.ctx.offeringLabels) return blockers;
+    for (const o of await this.ctx.offeringLabels(site, model)) {
+      if (refs.has(o.ref)) blockers.push(...missingTranslations(p.locales, o.label, `offerings[${o.ref}].label`));
+    }
+    return blockers;
   }
 
   // ───────────── preview ─────────────
@@ -186,7 +203,7 @@ export class ProviderSitesService {
     }
     if (contentHash(r.model) !== r.contentHash) throw new SitesError('HASH_MISMATCH', 'stored content does not match its hash');
     this.assertModel(site, r.model);
-    const blockers = checkPublishContext(r.model, await this.ctx.publishContext(site, r.model));
+    const blockers = await this.publishBlockers(site, r.model);
     if (blockers.length) throw new SitesError('PUBLISH_BLOCKED', 'publish is blocked', { blockers });
     const live = await this.repo.getLive(site.siteId);
     await this.require(actor, action, site); // permission revoked while we validated: nothing has been written yet
