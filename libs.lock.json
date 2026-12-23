@@ -73,8 +73,8 @@
     },
     "ui-components": {
       "repo": "https://github.com/mshall/kiorly-ui-components.git",
-      "ref": "283d20a1e0ba437bc8d3a1b6c7eb5ca5a583a4cc",
-      "version": "0.5.0",
+      "ref": "66b24efacb19a37661533599db4c0da47be80499",
+      "version": "0.5.1",
       "dir": ".",
       "install": [
         "npm",
