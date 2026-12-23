@@ -1,6 +1,6 @@
 import { validateEvent } from '@kiorly/contracts';
 import { createCtx, TestCtx } from './harness';
-import { KiorlyClient } from '../src/kiorly/kiorly-public';
+import { KiorlyClient } from '@kiorly/platform/kiorly-link/kiorly-public';
 
 /** GRW-P2-C: the Clinic asks Kiorly ops to update a verified field; Kiorly queues it (no new table), ops reads the value live and decides, the decision goes back to the Clinic. */
 describe('provider verification update requests (contracts 1.12.0)', () => {
