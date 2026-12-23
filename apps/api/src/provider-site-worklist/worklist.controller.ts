@@ -37,7 +37,8 @@ const wrap = async <T>(p: Promise<T>): Promise<T> => { try { return await p; } c
 /** V6-B03: the staff worklist for requests sent from a provider website. Signed-in staff only (global auth guard); scope is checked on every call. */
 @ApiTags('provider-sites')
 @UseGuards(SiteWorklistGuard)
-@Controller('provider/site-requests')
+// Under provider/my-website so the existing ingress rule for the provider service already routes it.
+@Controller('provider/my-website/requests')
 export class SiteWorklistController {
   constructor(private readonly svc: SiteWorklistService) {}
 

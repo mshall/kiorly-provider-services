@@ -4,8 +4,8 @@ Staff side of the requests made through the [public journey API](PROVIDER_SITE_J
 
 | Method and path | Headers | Body |
 |---|---|---|
-| `GET /api/v1/provider/site-requests?organizationId=&product=` | sign-in | |
-| `POST /api/v1/provider/site-requests/:product/:siteId/:requestId/actions` | sign-in, `Idempotency-Key` | `{action}`: `START_REVIEW`, `CONFIRM`, `DECLINE`, `CANCEL` |
+| `GET /api/v1/provider/my-website/requests?organizationId=&product=` | sign-in | |
+| `POST /api/v1/provider/my-website/requests/:product/:siteId/:requestId/actions` | sign-in, `Idempotency-Key` | `{action}`: `START_REVIEW`, `CONFIRM`, `DECLINE`, `CANCEL` |
 
 ## Who
 An account holding the `SCHEDULE` permission on the organisation (and the request's branch), read live from the relationship registry on every call. A website role (author, publisher, billing) grants nothing here. Out of scope answers `REQUEST_NOT_FOUND`; a list of an organisation you have no right on answers `FORBIDDEN`.

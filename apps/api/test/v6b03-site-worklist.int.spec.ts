@@ -4,7 +4,7 @@ import { ClinicSiteService } from '../src/provider-site-clinic/provider-site-cli
 import { PrismaActionLedger } from '../src/provider-site-worklist/ledger';
 
 /** V6-B03 on the real application graph and database: sign-in, the switch, live relationship checks, the stored request and the ledger. Synthetic data only. */
-const BASE = '/api/v1/provider/site-requests';
+const BASE = '/api/v1/provider/my-website/requests';
 const ORG = 'org-v6b03';
 
 describe('staff worklist for site requests (real application)', () => {

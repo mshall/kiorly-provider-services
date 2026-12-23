@@ -28736,7 +28736,7 @@
         ]
       }
     },
-    "/api/v1/provider/site-requests": {
+    "/api/v1/provider/my-website/requests": {
       "get": {
         "operationId": "SiteWorklistController_list",
         "parameters": [
@@ -28776,7 +28776,7 @@
         ]
       }
     },
-    "/api/v1/provider/site-requests/{product}/{siteId}/{requestId}/actions": {
+    "/api/v1/provider/my-website/requests/{product}/{siteId}/{requestId}/actions": {
       "post": {
         "operationId": "SiteWorklistController_act",
         "parameters": [
