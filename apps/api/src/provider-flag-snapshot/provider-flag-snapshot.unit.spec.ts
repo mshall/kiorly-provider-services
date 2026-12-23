@@ -130,7 +130,7 @@ const META_KEYS: Array<keyof SnapshotMeta> = [
   'managed', 'product', 'version', 'generatedAt', 'fetchedAt', 'ageSeconds', 'stale', 'cacheState',
   'launchLockedHeldOff', 'launchLockedHeldOffReads', 'maxStaleSeconds', 'staleAfterSeconds', 'pollSeconds',
   'breakerThreshold', 'breakerProbeSeconds', 'refreshOk', 'refreshFailed', 'consecutiveFailures',
-  'servedStaleReads', 'breakerOpen', 'lastError',
+  'servedStaleReads', 'breakerOpen', 'lastError', 'rejectedRollback', 'coldDefaultReads', 'expiredHeldReads',
 ];
 
 describe('provider flag snapshot consumer (LKG cache)', () => {
@@ -159,11 +159,12 @@ describe('provider flag snapshot consumer (LKG cache)', () => {
     expect(h.consumer.getSnapshot()).toBeNull();
     const locked = h.consumer.evaluate(LOCKED);
     expect(locked).toMatchObject({ enabled: false, reason: 'cold_no_snapshot', enforced: true, heldOff: true, launchLocked: true });
-    // ordinary flags do not fail open on a managed cold start either
-    expect(h.consumer.evaluate(ORDINARY_ON)).toMatchObject({ enabled: false, reason: 'cold_no_snapshot', enforced: true, heldOff: false });
+    // D2: an ordinary Module flag keeps its code default ON on a cold start; a Commercial (real-channel class) flag stays closed
+    expect(h.consumer.evaluate(ORDINARY_ON)).toMatchObject({ enabled: true, reason: 'cold_default', enforced: true, heldOff: false });
     expect(h.consumer.evaluate(ORDINARY_OFF)).toMatchObject({ enabled: false, reason: 'cold_no_snapshot', heldOff: false });
     const meta = h.consumer.meta();
     expect(meta.launchLockedHeldOffReads).toBe(1);
+    expect(meta.coldDefaultReads).toBe(1);
     expect(meta.servedStaleReads).toBe(0);
     expect(h.consumer.metrics()).toMatchObject({ managed: 1, cacheState: 'COLD', launchLockedHeldOff: 1, launchLockedHeldOffReads: 1, servedStaleReads: 0 });
   });
@@ -529,6 +530,94 @@ describe('provider flag snapshot consumer (LKG cache)', () => {
         else process.env[key] = value;
       }
     }
+  });
+});
+
+describe('AH-B8 phase 2: anti-rollback, expired OFF, cold default, hard validity', () => {
+  const withLkg = async (version: number, env: Record<string, string | undefined> = {}) => {
+    const store = new MemoryFlagSnapshotStore();
+    await store.save(stored(buildSnapshot({ version }), T0));
+    const h = harness({ store, env });
+    expect(await h.consumer.loadPersisted()).toBe(true);
+    return { h, store };
+  };
+
+  it('an older validly signed snapshot never replaces a newer applied one; the LKG is kept, counted and logged', async () => {
+    const { h, store } = await withLkg(10);
+    h.respondWith(async () => okSnapshot(buildSnapshot({ version: 7, gateSatisfied: false })));
+    expect(await h.consumer.refresh('poll')).toBe(false);
+    expect(h.consumer.meta()).toMatchObject({ version: 10, rejectedRollback: 1, refreshFailed: 1, lastError: 'snapshot rollback rejected' });
+    expect(h.consumer.evaluate(LOCKED)).toMatchObject({ enabled: true });
+    expect((await store.load())?.payload).toMatchObject({ version: 10 });
+    expect(h.logs.some((l) => l.level === 'warn' && l.message.includes('rollback rejected'))).toBe(true);
+  });
+
+  it('an equal version is idempotent and a higher one is applied', async () => {
+    const { h } = await withLkg(10);
+    h.respondWith(async () => okSnapshot(buildSnapshot({ version: 10 })));
+    expect(await h.consumer.refresh('poll')).toBe(true);
+    expect(h.consumer.meta()).toMatchObject({ version: 10, rejectedRollback: 0, refreshOk: 1 });
+    h.respondWith(async () => okSnapshot(buildSnapshot({ version: 11 })));
+    expect(await h.consumer.refresh('poll')).toBe(true);
+    expect(h.consumer.meta()).toMatchObject({ version: 11, rejectedRollback: 0 });
+  });
+
+  it('a version reset is accepted only through KIORLY_FLAGS_ACCEPT_VERSION_RESET=<product> and is logged', async () => {
+    const wrong = await withLkg(10, { KIORLY_FLAGS_ACCEPT_VERSION_RESET: 'another-product' });
+    wrong.h.respondWith(async () => okSnapshot(buildSnapshot({ version: 3 })));
+    expect(await wrong.h.consumer.refresh('poll')).toBe(false);
+    expect(wrong.h.consumer.meta().version).toBe(10);
+    const ok = await withLkg(10, { KIORLY_FLAGS_ACCEPT_VERSION_RESET: PRODUCT });
+    ok.h.respondWith(async () => okSnapshot(buildSnapshot({ version: 3 })));
+    expect(await ok.h.consumer.refresh('poll')).toBe(true);
+    expect(ok.h.consumer.meta()).toMatchObject({ version: 3, rejectedRollback: 0 });
+    expect(ok.h.logs.some((l) => l.message.includes('version reset accepted by operator override'))).toBe(true);
+  });
+
+  it('a failure inside the version check falls back to the last good snapshot and is logged', async () => {
+    const { h } = await withLkg(10);
+    h.respondWith(async () => okSnapshot({ ...buildSnapshot({ version: 12 }), version: 1.5 } as unknown as FlagSnapshot));
+    expect(await h.consumer.refresh('poll')).toBe(false);
+    expect(h.consumer.meta()).toMatchObject({ version: 10, refreshFailed: 1 });
+    expect(h.logs.some((l) => l.level === 'warn' && l.message.includes('keeping last-known'))).toBe(true);
+    expect(h.consumer.evaluate(ORDINARY_ON)).toMatchObject({ enabled: true });
+  });
+
+  it('an OFF whose expiresAt has passed stays OFF on this consumer, and is lifted only by a newer verified snapshot', async () => {
+    const unsigned = (version: number, off: boolean) => {
+      const u = { product: PRODUCT, version, generatedAt: '2026-12-22T09:00:00.000Z', flags: [{ key: ORDINARY_ON, class: 'MODULE', scopes: ['global'], dependsOn: [], launchLocked: false, gateSatisfied: true, values: off ? { global: 'OFF' } : {}, ...(off ? { expiresAt: new Date(T0 - HOUR).toISOString() } : {}) }] };
+      return { ...u, signature: signSnapshot(SECRET, u as unknown as Record<string, unknown>) } as unknown as FlagSnapshot;
+    };
+    const store = new MemoryFlagSnapshotStore();
+    await store.save(stored(unsigned(5, true), T0));
+    const h = harness({ store });
+    expect(await h.consumer.loadPersisted()).toBe(true);
+    expect(h.consumer.evaluate(ORDINARY_ON)).toMatchObject({ enabled: false, reason: 'global_off' });
+    h.respondWith(async () => okSnapshot(unsigned(6, false)));
+    expect(await h.consumer.refresh('poll')).toBe(true);
+    expect(h.consumer.evaluate(ORDINARY_ON)).toMatchObject({ enabled: true });
+  });
+
+  it('cold start: ordinary ON, launch-locked and real-channel classes and unknown keys stay closed', async () => {
+    const h = harness();
+    await h.consumer.loadPersisted();
+    expect(h.consumer.evaluate(ORDINARY_ON)).toMatchObject({ enabled: true, reason: 'cold_default' });
+    expect(h.consumer.evaluate(LOCKED)).toMatchObject({ enabled: false, heldOff: true });
+    expect(h.consumer.evaluate(ORDINARY_OFF)).toMatchObject({ enabled: false, reason: 'cold_no_snapshot' });
+    expect(h.consumer.evaluate('not.a.catalogue.key')).toMatchObject({ enabled: false, reason: 'cold_no_snapshot' });
+    expect(h.consumer.meta().coldDefaultReads).toBe(1);
+  });
+
+  it('72 h hard validity: reads past it are counted, ordinary values stay last-known and launch-locked stays closed', async () => {
+    const store = new MemoryFlagSnapshotStore();
+    await store.save(stored(buildSnapshot({ version: 7 }), T0 - 73 * HOUR));
+    const h = harness({ store });
+    expect(await h.consumer.loadPersisted()).toBe(true);
+    expect(h.consumer.evaluate(ORDINARY_ON)).toMatchObject({ enabled: true });
+    expect(h.consumer.evaluate(ORDINARY_OFF)).toMatchObject({ enabled: false, reason: 'global_off' });
+    expect(h.consumer.evaluate(LOCKED)).toMatchObject({ enabled: false, heldOff: true });
+    expect(h.consumer.meta().expiredHeldReads).toBe(3);
+    expect(h.consumer.hardValidityMs()).toBe(72 * HOUR);
   });
 });
 
