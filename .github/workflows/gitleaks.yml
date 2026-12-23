@@ -11,7 +11,12 @@ on:
   workflow_call:
   workflow_dispatch:
   schedule:
-    - cron: '15 3 * * 1'
+    - cron: '23 4 * * 1' # Mondays 04:23 UTC (staggered 10 min after the other weekly scans)
+
+concurrency:
+  group: gitleaks-${{ github.event_name }}-${{ github.ref }}
+  # Only superseded pull_request runs are cancelled; main, schedule and manual runs never are.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
