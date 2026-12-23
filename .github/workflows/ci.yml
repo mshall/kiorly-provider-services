@@ -38,11 +38,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: "26" }
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }   # data-ownership-check now reads @kiorly/platform/model-databases.json (needs vendor)
       - run: node scripts/tree-gate.mjs
       - run: node scripts/bridge-register.mjs   # V20.1 section 06: every bridge to the marketplace is registered with owner, reason, removal, expiry
       - run: node scripts/data-ownership-check.mjs   # V20.1 section 07: no undeclared write to a model another service owns
