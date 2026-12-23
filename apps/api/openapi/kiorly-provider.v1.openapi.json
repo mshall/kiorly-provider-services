@@ -28449,6 +28449,292 @@
           "ops"
         ]
       }
+    },
+    "/api/v1/public/provider-sites/journey": {
+      "get": {
+        "operationId": "ProviderSiteJourneyController_capabilities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Products of this site that can start a journey online",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/journey/session": {
+      "post": {
+        "operationId": "ProviderSiteJourneyController_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start a guest session for this site",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/journey/{product}/catalog": {
+      "post": {
+        "operationId": "ProviderSiteJourneyController_catalog",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Public catalog of a published product",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/journey/{product}/service": {
+      "post": {
+        "operationId": "ProviderSiteJourneyController_detail",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "One public service",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/journey/{product}/availability": {
+      "post": {
+        "operationId": "ProviderSiteJourneyController_availability",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Available times or options",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/journey/{product}/quote": {
+      "post": {
+        "operationId": "ProviderSiteJourneyController_quote",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Server-priced quote for this guest session",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/journey/{product}/requests": {
+      "post": {
+        "operationId": "ProviderSiteJourneyController_request",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Send a request (Idempotency-Key required; no payment is taken)",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/journey/{product}/requests/{requestId}": {
+      "get": {
+        "operationId": "ProviderSiteJourneyController_status",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Status of a request made by this guest session",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/journey/{product}/requests/{requestId}/cancel": {
+      "post": {
+        "operationId": "ProviderSiteJourneyController_cancel",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Cancel a request made by this guest session (Idempotency-Key required)",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
     }
   },
   "info": {
