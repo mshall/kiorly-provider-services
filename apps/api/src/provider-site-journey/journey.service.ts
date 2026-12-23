@@ -3,6 +3,8 @@ import { Logger } from '@nestjs/common';
 import { ApiError } from '@kiorly/platform/common/errors';
 import type { RateLimiter } from '@kiorly/platform/common/rate-limit';
 import type { Resolution } from '../provider-domains/provider-domains-public';
+import type { IssueOutcome } from '../provider-site-booking/provider-site-booking-public';
+import { isPortalProduct, portalLinkOn, ticketPath } from '../provider-site-portal/portal-core';
 import { AdapterError, type AdapterGateway, type Operation, type ProductKey, type PublicProjection, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
 import { parseAvailability, parseCancel, parseCatalog, parseDetail, parseIdempotencyKey, parseQuote, parseRequest, parseRequestId, type Parsed } from './journey-input';
 import type { JourneyLimits } from './journey-limits';
@@ -26,6 +28,8 @@ export interface JourneyDeps {
   sessionSecret: () => Buffer | string;
   clientHash: (ip: string | undefined) => string;
   now: () => Date;
+  /** V6 B04: issues the single-use ticket (V5-F handoff). Absent: linking is unavailable. */
+  issueTicket?: (siteId: string, returnPath: string) => Promise<IssueOutcome>;
 }
 export interface Caller { headers: Headers; ip: string | undefined }
 type Scope = { siteId: string; organizationId: string; branchId: string | null };
@@ -182,6 +186,24 @@ export class ProviderSiteJourneyService {
     const v = await this.call<StatusView | null>(scope, product, 'STATUS', 'ar', sub, { requestId });
     if (!v) throw notFound();
     return this.view(v);
+  }
+
+  /** V6 B04: a ticket only the session that made the request can ask for; it is useless without a Passport account whose verified phone matches (docs/PROVIDER_SITE_PATIENT_VIEW.md). */
+  async portalLink(c: Caller, slug: string, id: string) {
+    if (!portalLinkOn()) throw new ApiError(403, 'FEATURE_DISABLED', 'Linking site requests is not enabled in this environment');
+    const scope = await this.site(c, 'portal-link', this.d.limits().cancelPerMinIp);
+    const product = this.product(slug);
+    const sub = this.guest(c, scope);
+    if (!isPortalProduct(product)) throw new ApiError(404, 'PRODUCT_NOT_AVAILABLE', 'Not available on this site');
+    const requestId = parseRequestId(id); if (!requestId) throw notFound();
+    if (!this.d.gateway.has(product) || !this.d.issueTicket) throw closed('OPERATION_UNAVAILABLE');
+    await this.hit('session-portal-link', digest(scope.siteId, sub), 10, 3_600_000);
+    // ownership first: the adapter answers only the guest session that made the request
+    if (!(await this.call<StatusView | null>(scope, product, 'STATUS', 'ar', sub, { requestId }))) throw notFound();
+    const path = ticketPath(product, requestId); if (!path) throw notFound();
+    const out = await this.d.issueTicket(scope.siteId, path);
+    if (!out.ok) throw closed('TEMPORARILY_UNAVAILABLE');
+    return { url: out.url, expiresAt: out.record.expiresAt.toISOString() };
   }
 
   async cancel(c: Caller, slug: string, id: string, body: unknown, idempotencyKey: unknown) {

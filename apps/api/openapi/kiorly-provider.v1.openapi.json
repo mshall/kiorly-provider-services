@@ -28696,6 +28696,46 @@
         ]
       }
     },
+    "/api/v1/public/provider-sites/journey/{product}/requests/{requestId}/portal-link": {
+      "post": {
+        "operationId": "ProviderSiteJourneyController_portalLink",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Single-use link that attaches this request to a Kiorly account (second switch, default off)",
+        "tags": [
+          "provider-site-journey"
+        ]
+      }
+    },
     "/api/v1/public/provider-sites/journey/{product}/requests/{requestId}/cancel": {
       "post": {
         "operationId": "ProviderSiteJourneyController_cancel",
@@ -28733,6 +28773,62 @@
         "summary": "Cancel a request made by this guest session (Idempotency-Key required)",
         "tags": [
           "provider-site-journey"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/portal/links": {
+      "post": {
+        "operationId": "ProviderSitePortalController_link",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link a provider-site request to the signed-in patient with a single-use ticket",
+        "tags": [
+          "provider-site-portal"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/portal/requests": {
+      "get": {
+        "operationId": "ProviderSitePortalController_requests",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Status of the signed-in patient's provider-site requests",
+        "tags": [
+          "provider-site-portal"
         ]
       }
     },

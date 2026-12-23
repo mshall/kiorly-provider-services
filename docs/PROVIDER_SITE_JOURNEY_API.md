@@ -57,7 +57,7 @@ Base `/api/v1/public/provider-sites/journey`. The page calls it through the same
 
 ## Not built here
 
-Signed-in (Passport) or family requests, claim of a guest request, payment, home delivery and home collection addresses, document or prescription upload, portal handoff, web UI (B02), staff worklist (B03).
+Signed-in (Passport) or family requests, claim of a guest request, payment, home delivery and home collection addresses, document or prescription upload, portal handoff for products other than Clinic and Lab (see PROVIDER_SITE_PATIENT_VIEW.md), web UI (B02), staff worklist (B03).
 
 ## Configuration
 
