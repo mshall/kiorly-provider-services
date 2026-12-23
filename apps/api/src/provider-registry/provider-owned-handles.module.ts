@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { SVC } from '@kiorly/platform/common/ports/service-handles';
 import { OrganizationRegistryModule, OrganizationRegistryService } from '@kiorly/platform/organization-registry/organization-registry-public';
-import { PayOrderHandle, PayRefundCreditHandle } from '@kiorly/platform/pay/pay-public';
+import { PayOrderHandle, PayReadsHandle, PayRefundCreditHandle } from '@kiorly/platform/pay/pay-public';
 
 /**
  * Provider-served owner handles that are not tied to a feature module: the canonical organisation registry lineage (registry records and merges are provider-owned, DEFECT-18) and the Pay owner's
@@ -11,7 +11,7 @@ import { PayOrderHandle, PayRefundCreditHandle } from '@kiorly/platform/pay/pay-
 @Global()
 @Module({
   imports: [OrganizationRegistryModule],
-  providers: [{ provide: SVC.organizationRegistry, useExisting: OrganizationRegistryService }, PayRefundCreditHandle, { provide: SVC.payRefundCredit, useExisting: PayRefundCreditHandle }, PayOrderHandle, { provide: SVC.payOrder, useExisting: PayOrderHandle }],
-  exports: [SVC.organizationRegistry, SVC.payRefundCredit, SVC.payOrder],
+  providers: [{ provide: SVC.organizationRegistry, useExisting: OrganizationRegistryService }, PayRefundCreditHandle, { provide: SVC.payRefundCredit, useExisting: PayRefundCreditHandle }, PayOrderHandle, { provide: SVC.payOrder, useExisting: PayOrderHandle }, PayReadsHandle, { provide: SVC.payReads, useExisting: PayReadsHandle }],
+  exports: [SVC.organizationRegistry, SVC.payRefundCredit, SVC.payOrder, SVC.payReads],
 })
 export class ProviderOwnedHandlesModule {}
