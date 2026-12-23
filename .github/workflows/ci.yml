@@ -7,6 +7,10 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: a draft that becomes ready runs every required job (draft PRs skip the expensive ones, see HEAVY below).
+    types: [opened, synchronize, reopened, ready_for_review]
+  # On demand full validation of any branch (incl. a draft): Actions > ci > Run workflow. Every job runs.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -134,7 +138,8 @@ jobs:
   # per run on port 5433 (KX_TEST_ADMIN_URL), so nothing here touches any other database. Public repository: standard runners, no cost.
   integration:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # HEAVY job: skipped on draft pull requests; ci-required FAILS for a draft with code changes, so a draft can never merge on skipped jobs.
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     services:
@@ -159,7 +164,8 @@ jobs:
   # throw-away database in the Postgres service, a Passport stand-in on :4394 and the provider test sites on :4392. Public repository: standard runners, no cost.
   widget-e2e:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    # HEAVY job: skipped on draft pull requests; ci-required FAILS for a draft with code changes, so a draft can never merge on skipped jobs.
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-24.04 # ubuntu-latest can 403 on the Playwright --with-deps apt feeds
     timeout-minutes: 30
     services:
@@ -198,6 +204,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Draft pull request with code changes cannot be green
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && needs.changes.outputs.code == 'true'
+        run: |
+          echo "::error::Draft PR: integration and widget-e2e are skipped on drafts. Mark the PR ready for review, or run ci via workflow_dispatch, to run every required job."
+          exit 1
       - uses: mshall/kiorly-workspace/.github/actions/aggregate@88d1e5c71857eff6a2c2fd537da72728a1a9774f
         with:
           needs: ${{ toJSON(needs) }}
