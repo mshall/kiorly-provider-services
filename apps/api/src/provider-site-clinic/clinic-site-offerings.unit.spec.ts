@@ -30,7 +30,7 @@ describe('Clinic offerings (B08)', () => {
   });
   it('publishes opaque model-safe refs, one product, and no price or internal id', async () => {
     const out = await world().run(SITE_A);
-    for (const o of out) { expect(o.ref).toMatch(/^[A-Za-z0-9_-]{3,64}$/); expect(Object.keys(o).sort()).toEqual(['label', 'product', 'ref']); expect(o.product).toBe('CLINIC'); }
+    for (const o of out) { expect(o.ref).toMatch(/^[A-Za-z0-9_-]{3,64}$/); expect(Object.keys(o).sort()).toEqual(['kind', 'label', 'product', 'ref']); expect(o.product).toBe('CLINIC'); }
     expect(new Set(out.map((o) => o.ref)).size).toBe(out.length);
     expect(JSON.stringify(out.map((o) => o.label))).not.toMatch(/77700|777|1100|EGP/);
     expect(out.map((o) => o.ref).join()).not.toMatch(/clinic-1|org-a|t1\b/);

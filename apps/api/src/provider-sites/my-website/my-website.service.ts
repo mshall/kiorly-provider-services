@@ -269,9 +269,8 @@ export class MyWebsiteService {
           const bad = refs.filter((r) => !eligible.has(r));
           if (bad.length) throw new SitesError('PUBLISH_BLOCKED', 'some offerings are not eligible for public display', { blockers: bad.map((r) => ({ code: 'OFFERING_NOT_ELIGIBLE', path: r, fixLink: `my-website/products/${run.product.toLowerCase()}` })) });
           const d = await this.mustDraft(siteId);
-          const home = d.model!.pages.find((x) => x.slug === '') ?? d.model!.pages[0];
-          const svc = home?.sections.find((s) => s.type === 'SERVICES');
-          const r = await this.edit(actor, siteId, { revisionId: d.revisionId, expectedVersion: d.version, ops: [{ op: 'upsertSection', pageId: home.pageId, section: { ...(svc ? { sectionId: svc.sectionId } : { sectionId: 'sc-services' }), type: 'SERVICES', refs: [...new Set(refs)] } }] });
+          const ops = await this.offeringSectionOps(site, d.model!, run.product as ProductKey, [...new Set(refs)]);
+          const r = await this.edit(actor, siteId, { revisionId: d.revisionId, expectedVersion: d.version, ops });
           detail = { version: r.revision.version, count: new Set(refs).size }; break;
         }
         case 'URL': {
@@ -301,6 +300,22 @@ export class MyWebsiteService {
     }
     run = await this.record(run, step, 'COMPLETE', closing);
     return { ...this.runView(run), detail };
+  }
+  /**
+   * Services, practitioners and branches go to their own home sections, which is what `/{product}`, `/doctors` and `/branches` are composed from. What another product of the
+   * site selected stays; an emptied section is removed, because a list section may not be empty.
+   */
+  private async offeringSectionOps(site: SiteRecord, model: SiteModel, product: ProductKey, chosen: readonly string[]): Promise<unknown[]> {
+    const mine = new Map((await this.eligibleOfferings(site, product)).map((o) => [o.ref, o.kind ?? 'SERVICE']));
+    const others = new Set<string>();
+    for (const p of model.products) if (p.product !== product) for (const o of await this.eligibleOfferings(site, p.product)) others.add(o.ref);
+    const home = model.pages.find((x) => x.slug === '') ?? model.pages[0]!;
+    return ([['SERVICE', 'SERVICES', 'sc-services'], ['PRACTITIONER', 'TEAM', 'sc-team'], ['BRANCH', 'BRANCHES', 'sc-branches']] as const).flatMap(([kind, type, sectionId]): unknown[] => {
+      const cur = home.sections.find((s) => s.type === type);
+      const refs = [...new Set([...(cur?.refs ?? []).filter((r) => others.has(r)), ...chosen.filter((r) => mine.get(r) === kind)])];
+      if (refs.length) return [{ op: 'upsertSection', pageId: home.pageId, section: { ...(cur ?? { sectionId, type }), refs } }];
+      return cur ? [{ op: 'removeSection', pageId: home.pageId, sectionId: cur.sectionId }] : [];
+    });
   }
   private async mustDraft(siteId: string) {
     const r = await this.openRevision(siteId);

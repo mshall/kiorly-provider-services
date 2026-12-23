@@ -124,10 +124,16 @@ HTTP surface `provider/my-website/*` (switch `PROVIDER_SITES_ENABLED`, code defa
 
 ## Offerings per binding (V6-B08)
 
-A binding's offering is `{ ref, product, label }` only: no price, deposit, availability, code or product id. Labels are the source's own text; nothing is translated or copied between languages, so an enabled language the source did not write blocks publishing with `TRANSLATION_MISSING`. For Clinic, Lab and Dental, `ref` is an opaque stable digest (`cl-`, `lb-`, `dn-`) that fits the site model's id rule; it is not the adapter's journey ref.
+A binding's offering is `{ ref, product, label }` only: no price, deposit, availability, code or product id. Labels are the source's own text; nothing is translated or copied between languages, so an enabled language the source did not write blocks publishing with `TRANSLATION_MISSING`. For Clinic, Lab, Dental, Pharmacy and Nursing, `ref` is an opaque stable digest (`cl-`, `lb-`, `dn-`, `ph-`, `nu-`) that fits the site model's id rule; it is not the adapter's journey ref.
 
 | Product | Source | Listed | Not available yet |
 |---|---|---|---|
 | Clinic | Published listings (`Provider`, status `LIVE`, site market) inside the organisation or branch, listing not paused | In-clinic visit types, practitioners with one, their clinics | French and Spanish labels |
 | Lab | Connected lab's catalogue, only while booking is active | Tests, approved panels, branches | Arabic branch names; French and Spanish labels |
+| Pharmacy | Branches of the live pharmacy partner inside the site | Branches | Items are not listed |
+| Nursing | Published `LIVE` home-nursing providers in the organisation or branch and market | Providers with a home visit | French and Spanish labels |
 | Dental | Practice public facts, only with the Dental flags on | Public, online-bookable, unpaused services; verified and consenting practitioners; branches | All of it in production: the Dental service plane does not serve these facts (`NOT_WIRED`) |
+
+`kind` (`SERVICE`, `PRACTITIONER`, `BRANCH`; absent = `SERVICE`) decides where quick launch files a chosen ref: the home page's `SERVICES`, `TEAM` or `BRANCHES` section. `/doctors` and `/branches` are composed from the last two.
+
+Page items are labels only; no offering ref reaches the visitor's browser, and the patient journey picks from the adapter's own catalogue, so no ref mapping exists or is needed today. Making a page item start a journey would need: the page contract to carry the offering ref per item, and each adapter to resolve that ref against its current catalogue (recompute the digest and match).

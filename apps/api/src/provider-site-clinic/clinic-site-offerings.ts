@@ -1,4 +1,4 @@
-import { offeringRef, sourceLabel, type Offering } from '../provider-sites/provider-sites-public';
+import { offeringRef, sourceLabel, type Offering, type OfferingKind } from '../provider-sites/provider-sites-public';
 import { refOf } from './clinic-site-core';
 import type { ClinicSiteBackend, ProviderRow, SiteScope } from './clinic-site.ports';
 
@@ -26,14 +26,15 @@ export async function clinicOfferings(d: ClinicOfferingDeps, site: SiteScope & {
     rows.push(p);
   }
   const groups = new Map<string, Array<Record<string, string | null>>>();
-  const add = (ref: string, en: string | null, ar: string | null) => groups.set(ref, [...(groups.get(ref) ?? []), { en, ar }]);
+  const kinds = new Map<string, OfferingKind>();
+  const add = (ref: string, kind: OfferingKind, en: string | null, ar: string | null) => { kinds.set(ref, kind); groups.set(ref, [...(groups.get(ref) ?? []), { en, ar }]); };
   const sorted = [...rows].sort((a, b) => a.providerId.localeCompare(b.providerId));
   // one line per visit type of a clinic, however many practitioners give it
-  for (const p of sorted) for (const f of p.fees) add(offeringRef('cl', 'SERVICE', p.clinicId, f.typeId), f.nameEn, f.nameAr);
-  for (const p of sorted) add(offeringRef('cl', refOf({ kind: 'PRACTITIONER', providerId: p.providerId })), p.nameEn, p.nameAr);
-  for (const p of sorted) add(offeringRef('cl', refOf({ kind: 'BRANCH', clinicId: p.clinicId })), p.clinicNameEn, p.clinicNameAr);
+  for (const p of sorted) for (const f of p.fees) add(offeringRef('cl', 'SERVICE', p.clinicId, f.typeId), 'SERVICE', f.nameEn, f.nameAr);
+  for (const p of sorted) add(offeringRef('cl', refOf({ kind: 'PRACTITIONER', providerId: p.providerId })), 'PRACTITIONER', p.nameEn, p.nameAr);
+  for (const p of sorted) add(offeringRef('cl', refOf({ kind: 'BRANCH', clinicId: p.clinicId })), 'BRANCH', p.clinicNameEn, p.clinicNameAr);
   return [...groups].flatMap(([ref, names]) => {
     const label = sourceLabel(...names);
-    return Object.keys(label).length ? [{ ref, product: 'CLINIC' as const, label }] : [];
+    return Object.keys(label).length ? [{ ref, product: 'CLINIC' as const, kind: kinds.get(ref)!, label }] : [];
   });
 }

@@ -12,7 +12,7 @@ describe('Dental offerings (B08)', () => {
     const en = out.map((o) => o.label.en);
     expect(en).toEqual(expect.arrayContaining(['Consultation', 'Follow-up', 'Dr Sample One', 'Branch b1', 'Branch b2']));
     for (const hidden of ['Hidden service', 'Implant session', 'Urgent appointment request', 'Dr Sample Two', 'Dr Sample Three']) expect(en).not.toContain(hidden);
-    for (const o of out) { expect(o.ref).toMatch(/^[A-Za-z0-9_-]{3,64}$/); expect(Object.keys(o).sort()).toEqual(['label', 'product', 'ref']); }
+    for (const o of out) { expect(o.ref).toMatch(/^[A-Za-z0-9_-]{3,64}$/); expect(Object.keys(o).sort()).toEqual(['kind', 'label', 'product', 'ref']); }
     expect(JSON.stringify(out)).not.toMatch(/40000|EGP|svc-|org-a/);
   });
   it('a paused service disappears; branch and tenant scope hold', async () => {
