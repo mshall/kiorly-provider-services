@@ -52,6 +52,7 @@ jobs:
       - run: node scripts/tree-gate.mjs
       - run: node scripts/bridge-register.mjs   # V20.1 section 06: every bridge to the marketplace is registered with owner, reason, removal, expiry
       - run: node scripts/data-ownership-check.mjs   # V20.1 section 07: no undeclared write to a model another service owns
+      - run: node --test scripts/ci-docs-only-polarity.test.mjs   # AH-V3: aggregate docs-only polarity
 
   # No duplicated code across repositories (founder rule): no tracked file here is byte-identical to a marketplace file, and the schema is exactly the one derived
   # from the marketplace schema at the commit @kiorly/platform was extracted from.
@@ -64,7 +65,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
-      - run: node scripts/duplicate-guard.mjs
+      # Ratcheting no-copies gate (founder approval 23 Dec 2026, option B; scripts/ratchet/README.md): identity-aware baseline, ceiling can only decrease.
+      - name: Fetch the PR base (own repository only; the baseline may not grow against it)
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+      - name: duplicate guard (ratchet) + report
+        env:
+          RATCHET_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/duplicate-guard.mjs --report reports/no-copies-ratchet.md   # the report is also appended to the job summary
+      - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: no-copies-ratchet-report, path: reports/no-copies-ratchet.md, if-no-files-found: ignore }
       - run: node scripts/derive-schema.mjs --check
 
   typecheck:
@@ -200,4 +212,6 @@ jobs:
       - uses: mshall/kiorly-workspace/.github/actions/aggregate@88d1e5c71857eff6a2c2fd537da72728a1a9774f
         with:
           needs: ${{ toJSON(needs) }}
-          docs-only: ${{ needs.changes.outputs.code != 'true' }}
+          # Fail-safe (AH-V3): docs-only only when `changes` succeeded and code is exactly 'false'.
+          # An empty output or a failed/cancelled/skipped `changes` job means full verification is required.
+          docs-only: ${{ needs.changes.result == 'success' && needs.changes.outputs.code == 'false' }}
