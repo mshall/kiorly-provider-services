@@ -13,7 +13,7 @@ export interface FeeEntry {
 export interface ProviderRow {
   providerId: string; clinicId: string; clinicianId: string; status: string; market: string;
   nameEn: string | null; nameAr: string | null; clinicNameEn: string | null; clinicNameAr: string | null; specialty: string | null; languages: string[];
-  addressEn: string | null; addressAr: string | null; nextSlotAt: string | null; cancellationPolicy: string | null; fees: FeeEntry[];
+  addressEn: string | null; addressAr: string | null; nextSlotAt: string | null; cancellationPolicy: string | null; fees: FeeEntry[]; /** Organisation that owns the listing, for per-organisation switches. Never shown. */ tenantId?: string | null;
 }
 /** A snapshot of the booking in the booking system (BookingIntent). The appointment itself lives in the Clinic. */
 export interface BookingSnapshot {

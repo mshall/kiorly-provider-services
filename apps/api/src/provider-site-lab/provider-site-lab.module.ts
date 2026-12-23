@@ -11,6 +11,7 @@ import { AdapterGateway, ProductBindingRegistry, ProviderSitesModule } from '../
 import { MARKETPLACE_OWNED_ACCESS, type MarketplaceOwnedAccess } from '@kiorly/platform/common/ports/owner-reads.port';
 import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 import { LabSiteAdapter } from './lab-site.adapter';
+import { labOfferings } from './lab-site-offerings';
 import type { LabSiteBackend, SiteFacts } from './lab-site.ports';
 import { LabSiteService } from './lab-site.service';
 import { MarketplaceLabBackend } from './marketplace-lab-backend';
@@ -62,7 +63,7 @@ export class ProviderSiteLabModule implements OnModuleInit {
         if (!t.labIds.length) return [];
         return (await this.backend.availability(t)).active ? ['lab.booking'] : [];
       },
-      offerings: async () => [],
+      offerings: (site) => labOfferings(this.backend, { siteId: site.siteId, organizationId: site.organizationId, branchId: site.branchId ?? null }),
     });
   }
 }
