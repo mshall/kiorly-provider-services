@@ -42,12 +42,13 @@ export class ProfessionalInboxService implements OnModuleInit {
     const [p, rels, scopes, agencies] = await Promise.all([
       this.prisma.registryPractitioner.findUnique({ where: { accountSub: sub } }),
       this.relationshipsOf(sub),
-      this.marketOwned.surgicalActorScope.findMany({ where: { sub, kind: 'FACILITY', active: true } }),
-      this.marketOwned.travelAgencyMember.findMany({ where: { sub, active: true } }),
+      // D12: Marketplace-owned reads must not fail the whole role discovery when Marketplace is down.
+      this.marketOwned.surgicalActorScope.findMany({ where: { sub, kind: 'FACILITY', active: true } }).catch(() => []),
+      this.marketOwned.travelAgencyMember.findMany({ where: { sub, active: true } }).catch(() => []),
     ]);
     const [facilities, agencyRows] = await Promise.all([
       this.prisma.registryFacility.findMany({ where: { id: { in: scopes.map((s) => s.ref) } } }),
-      this.marketOwned.travelAgency.findMany({ where: { id: { in: agencies.map((a) => a.agencyId) } } }),
+      this.marketOwned.travelAgency.findMany({ where: { id: { in: agencies.map((a) => a.agencyId) } } }).catch(() => []),
     ]);
     const out: Array<{ mode: string; ref: string | null; nameEn: string | null; nameAr: string | null; path: string }> = [{ mode: 'PATIENT', ref: null, nameEn: null, nameAr: null, path: '/my-care' }];
     if (p) out.push({ mode: 'PRACTITIONER', ref: p.id, nameEn: p.nameEn, nameAr: p.nameAr, path: '/pro' });
