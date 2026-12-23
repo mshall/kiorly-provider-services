@@ -104,7 +104,8 @@ describe("provider direct-site renderer", () => {
     expect(out.body).toContain('<html lang="en" dir="ltr">');
     expect(out.body).not.toContain("<img");
     expect(out.body).not.toContain("<script>alert");
-    expect(out.body.match(/<script/g)).toHaveLength(1); // the JSON-LD block only
+    // exactly the JSON-LD block, the journey wording (data) and the one journey script the CSP allows by hash
+    expect([...out.body.matchAll(/<script([^>]*)>/g)].map((m) => m[1]!.trim())).toEqual(['type="application/ld+json"', 'type="application/json" id="ps-journey-config"', ""]);
     expect(out.body).not.toContain("javascript:alert");
     expect(out.body).not.toContain("http://maps.example");
   });

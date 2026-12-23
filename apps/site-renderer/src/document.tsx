@@ -5,6 +5,8 @@ import tokensCss from "@kiorly/ui-components/tokens.css?inline";
 import componentsCss from "@kiorly/ui-components/styles.css?inline";
 import siteCss from "./site.css?inline";
 import type { PageContent, PageSeo } from "./contract";
+import { journeyClient } from "./journey/client";
+import { JOURNEY_STRINGS } from "./journey/strings";
 import { ProviderSitePage } from "./ProviderSitePage";
 import { isUiLocale, type UiLocale } from "./strings";
 
@@ -33,13 +35,13 @@ export function themeCss(palette: PageContent["palette"], radius: string): strin
   return `:root{${vars.join(";")}}`;
 }
 
-const hashOf = (css: string): string => `'sha256-${createHash("sha256").update(css).digest("base64")}'`;
-const csp = (styles: string[]): string =>
-  `default-src 'none'; style-src ${styles.map(hashOf).join(" ") || "'none'"}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const hashOf = (text: string): string => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
+const csp = (styles: string[], script?: string): string =>
+  `default-src 'none'; style-src ${styles.map(hashOf).join(" ") || "'none'"}; ${script ? `script-src ${hashOf(script)}; connect-src 'self'; ` : ""}base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 
-const page = (lang: string, dir: string, head: string, styles: string[], body: string): Document => ({
-  html: `<!doctype html><html lang="${attr(lang)}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}${styles.map((s) => `<style>${s}</style>`).join("")}</head><body>${body}</body></html>`,
-  csp: csp(styles),
+const page = (lang: string, dir: string, head: string, styles: string[], body: string, script?: string): Document => ({
+  html: `<!doctype html><html lang="${attr(lang)}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}${styles.map((s) => `<style>${s}</style>`).join("")}</head><body>${body}${script ? `<script>${script}</script>` : ""}</body></html>`,
+  csp: csp(styles, script),
 });
 
 /** The document of every refusal: no provider, no host, no reason. */
@@ -73,5 +75,9 @@ export function renderDocument(content: PageContent, seo: PageSeo): Document | n
     ...seo.jsonLd.map((j) => `<script type="application/ld+json">${safeJson(j)}</script>`),
   ].join("");
   const body = renderToStaticMarkup(<ProviderSitePage content={content} seo={seo} locale={locale} slug={slug} />);
-  return page(locale, locale === "ar" ? "rtl" : "ltr", head, [tokensCss, componentsCss, siteCss, themeCss(content.palette, content.radius)], body);
+  // the journey: its wording as data, its behaviour as one inline script allowed by hash
+  const contact = body.includes('id="contact"');
+  const config = `<script type="application/json" id="ps-journey-config">${safeJson({ locale, t: JOURNEY_STRINGS[locale], contact })}</script>`;
+  const script = `(${journeyClient.toString()})(window)`;
+  return page(locale, locale === "ar" ? "rtl" : "ltr", head, [tokensCss, componentsCss, siteCss, themeCss(content.palette, content.radius)], body + config, script);
 }

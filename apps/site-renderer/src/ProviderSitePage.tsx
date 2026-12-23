@@ -1,6 +1,7 @@
 // Ported from kiorly-marketplace apps/web/src/provider-site at 925dac24 (W98, gap G2 bootstrap). The Marketplace copy is removed in the follow-up PR (S3).
 import { Button } from "@kiorly/ui-components/react";
 import type { I18nText, PageContent, PageSection, PageSeo } from "./contract";
+import { JOURNEY_STRINGS } from "./journey/strings";
 import { STRINGS, isUiLocale, type UiLocale } from "./strings";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -38,7 +39,7 @@ export function ProviderSitePage({ content, seo, locale, slug }: { content: Page
     const Heading = s.type === "HERO" ? "h1" : "h2";
     const items = (s.items ?? []).map(x).filter(Boolean);
     const faq = (s.faq ?? []).map((f) => ({ q: x(f.qI18n), a: x(f.aI18n) })).filter((f) => f.q && f.a);
-    const cta = s.type === "CTA" && contacts.length > 0 ? x(s.ctaLabelI18n) : "";
+    const cta = s.type === "CTA" ? x(s.ctaLabelI18n) : "";
     if (!title && !body && !items.length && !faq.length && !cta) return null;
     return (
       <section key={i} className="ps-section" data-type={s.type}>
@@ -46,7 +47,12 @@ export function ProviderSitePage({ content, seo, locale, slug }: { content: Page
         {body ? <p className="ps-body">{body}</p> : null}
         {items.length ? <ul className="ps-items">{items.map((v, k) => <li key={k}>{v}</li>)}</ul> : null}
         {faq.map((f, k) => <details key={k}><summary>{f.q}</summary><p className="ps-body">{f.a}</p></details>)}
-        {cta ? <Button asChild size="lg"><a href="#contact">{cta}</a></Button> : null}
+        {/* The provider's wording ("Book") is promised only by the script, once a journey is open. Until then this is a contact link, or nothing. */}
+        {cta ? (
+          <Button asChild size="lg">
+            {contacts.length ? <a href="#contact" data-ps-cta={cta}>{t.contact}</a> : <a href="#ps-journey" data-ps-cta={cta} hidden>{cta}</a>}
+          </Button>
+        ) : null}
       </section>
     );
   };
@@ -70,6 +76,8 @@ export function ProviderSitePage({ content, seo, locale, slug }: { content: Page
       <main id="main">
         {page.sections.some((s) => s.type === "HERO" && x(s.titleI18n)) ? null : <h1>{x(page.titleI18n)}</h1>}
         {page.sections.map(section)}
+        <section id="ps-journey" className="ps-journey" hidden />
+        <noscript><p>{JOURNEY_STRINGS[locale].noScript}</p></noscript>
       </main>
       {contacts.length ? (
         <footer id="contact" className="ps-contact">
