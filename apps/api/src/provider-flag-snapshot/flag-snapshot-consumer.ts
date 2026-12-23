@@ -151,7 +151,8 @@ function isColdOrdinary(key: string, depth = 0): boolean {
   if (depth > 8) return false;
   const e = CATALOGUE_BY_KEY.get(key);
   if (!e || e.launchLocked) return false;
-  if (e.class !== 'Module' && e.class !== 'AI') return false;
+  const cls: string = e.class;
+  if (cls !== 'Module' && cls !== 'AI') return false;
   if (('orgScope' in e && e.orgScope) || ('edition' in e && e.edition)) return false;
   return e.dependsOn.every((d) => isColdOrdinary(d, depth + 1));
 }
