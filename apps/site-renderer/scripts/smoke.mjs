@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixture = fs.readFileSync(path.join(APP, "test/fixtures/render-answer.json"), "utf8");
@@ -15,7 +16,7 @@ const edge = { "x-kiorly-edge-host": "dr-sample.sites.example", "x-kiorly-edge-i
 
 const seen = [];
 const upstream = createServer((req, res) => {
-  seen.push({ url: req.url, edgeHost: req.headers["x-kiorly-edge-host"], host: req.headers.host });
+  seen.push({ url: req.url, method: req.method, headers: req.headers, edgeHost: req.headers["x-kiorly-edge-host"], host: req.headers.host });
   res.writeHead(200, { "content-type": "application/json", "cache-control": "public, max-age=60", "x-kiorly-cache-key": "k1" }).end(fixture);
 });
 const listen = (s) => new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
@@ -60,6 +61,31 @@ await step("a health path on a provider host is the provider's path, not the hea
   assert.notEqual(await r.text(), "ok");
 });
 await step("POST is refused (405)", async () => assert.equal((await fetch(`http://127.0.0.1:${free}/en`, { method: "POST", headers: edge })).status, 405));
+await step("the built page allows exactly its inline journey script by hash", async () => {
+  const r = await get(free, "/en", edge);
+  const script = /<script>([\s\S]*)<\/script><\/body>/.exec(await r.text())?.[1];
+  assert.ok(script, "no inline script");
+  new Function("window", script); // parses as it is served
+  assert.match(r.headers.get("content-security-policy") ?? "", new RegExp(`script-src 'sha256-${createHash("sha256").update(script).digest("base64").replace(/[+]/g, "\\+")}'`));
+});
+await step("a journey POST is passed on with its own headers and one client address", async () => {
+  const r = await fetch(`http://127.0.0.1:${free}/api/v1/public/provider-sites/journey/session`, {
+    method: "POST", body: "{}", headers: { ...edge, "content-type": "application/json", "idempotency-key": "smoke-key-1", cookie: "a=b", "x-forwarded-for": "6.6.6.6, 203.0.113.7" },
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  const last = seen.at(-1);
+  assert.equal(last.method, "POST");
+  assert.equal(last.headers["x-forwarded-for"], "203.0.113.7");
+  assert.equal(last.headers["idempotency-key"], "smoke-key-1");
+  assert.equal(last.headers.cookie, undefined);
+});
+await step("an oversized journey body is answered 413, nothing sent upstream", async () => {
+  const n = seen.length;
+  const r = await fetch(`http://127.0.0.1:${free}/api/v1/public/provider-sites/journey/session`, { method: "POST", body: "x".repeat(200_000), headers: { ...edge, "content-type": "application/json" } });
+  assert.equal(r.status, 413);
+  assert.equal(seen.length, n);
+});
 await new Promise((r) => upstream.close(r));
 await step("provider API unreachable: clean 503, no content, health still 200 (no Marketplace dependency)", async () => {
   const r = await get(free, "/en", edge);
