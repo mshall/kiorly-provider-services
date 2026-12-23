@@ -314,7 +314,38 @@ export function checkPublishContext(m: SiteModel, ctx: PublishContext): Blocker[
   const embedded = new Set(m.products.filter((p) => p.enabled).flatMap((p) => p.moduleRefs));
   m.pages.forEach((pg, i) => pg.sections.forEach((s, j) => { if (s.moduleRef && MODULE_REGISTRY[s.moduleRef]?.product !== 'PLATFORM' && !embedded.has(s.moduleRef)) b.push({ code: 'MODULE_NOT_ACTIVATED', path: `$.pages[${i}].sections[${j}].moduleRef`, fixLink: 'my-website/products' }); }));
   for (const x of mediaOf(m)) if (!ctx.consentedMedia.has(x.media.mediaId)) b.push({ code: 'MEDIA_CONSENT_NOT_CURRENT', path: x.path, fixLink: `my-website/media/${x.media.mediaId}` });
-  return b;
+  return [...b, ...translationBlockers(m, ctx)];
+}
+
+// ───────────── translation completeness ─────────────
+/** One blocker per enabled language that has no text where some language has it. Text empty in every language is left to the required-field rules. */
+export function missingTranslations(locales: readonly Locale[], v: I18nText | undefined, path: string): Blocker[] {
+  const has = (l: Locale) => !!v?.[l]?.trim();
+  if (!LOCALES.some(has)) return [];
+  return locales.filter((l) => !has(l)).map((l) => ({ code: 'TRANSLATION_MISSING', path: `${path}.${l}`, fixLink: 'my-website/pages' }));
+}
+/**
+ * Publishing is blocked while an enabled language has untranslated public content. Only what would be shown is checked (the public projection), so hidden pages,
+ * hidden sections and switched-off products never block. It cannot tell whether a text is really in that language, only that it is there.
+ */
+export function translationBlockers(m: SiteModel, ctx: Pick<PublishContext, 'entitledModules' | 'consentedMedia'>): Blocker[] {
+  const p = projectPublic(m, { siteId: '-', revisionNumber: 0, publicationVersion: 0 }, ctx);
+  const out: Blocker[] = [];
+  const need = (v: I18nText | undefined, path: string) => out.push(...missingTranslations(p.locales, v, path));
+  if (p.theme.logoMedia) need(p.theme.logoMedia.altI18n, 'theme.logoMedia.altI18n');
+  // the SEO title falls back to the home page title of the SAME language (checked below), so it only counts when there is no home page
+  if (!p.pages.some((x) => x.slug === '')) need(p.seo.titleI18n, 'seo.titleI18n');
+  need(p.seo.descriptionI18n, 'seo.descriptionI18n');
+  for (const pg of p.pages) {
+    need(pg.titleI18n, `pages[${pg.pageId}].titleI18n`);
+    for (const s of pg.sections) {
+      const at = `pages[${pg.pageId}].sections[${s.sectionId}]`;
+      need(s.titleI18n, `${at}.titleI18n`); need(s.bodyI18n, `${at}.bodyI18n`); need(s.ctaLabelI18n, `${at}.ctaLabelI18n`);
+      (s.faq ?? []).forEach((f, k) => { need(f.qI18n, `${at}.faq[${k}].qI18n`); need(f.aI18n, `${at}.faq[${k}].aI18n`); });
+      (s.media ?? []).forEach((x, k) => need(x.altI18n, `${at}.media[${k}].altI18n`));
+    }
+  }
+  return out;
 }
 
 // ───────────── public projection ─────────────
@@ -358,6 +389,8 @@ export function projectPublic(m: SiteModel, meta: { siteId: string; revisionNumb
 // ───────────── presets (quick launch) ─────────────
 export interface PresetSeed { organizationId: string; facilityId?: string | null; branchId?: string | null; locales?: Locale[]; defaultLocale?: Locale; displayNameI18n: I18nText; phone?: string | null }
 const PRESET_MODULES: Record<ProductKey, string[]> = { CLINIC: ['clinic.booking', 'clinic.practitioners'], PHARMACY: ['pharmacy.storefront', 'pharmacy.prescription_request'], LAB: ['lab.booking'], DENTAL: ['dental.request'], RADIOLOGY: ['radiology.request'], NURSING: ['nursing.visit_request'] };
+/** fr and es are machine-written and NOT reviewed by a native speaker. */
+const PRESET_CTA: Record<Locale, string> = { en: 'Get started', ar: 'ابدأ الآن', fr: 'Commencer', es: 'Empezar' };
 /** Step 1 of the quick launch: a valid, minimal, publishable-shape model from verified profile data. Content refs stay empty until the owner picks eligible offerings. */
 export function presetModel(product: ProductKey, seed: PresetSeed): SiteModel {
   const locales = seed.locales ?? ['ar', 'en'];
@@ -370,7 +403,7 @@ export function presetModel(product: ProductKey, seed: PresetSeed): SiteModel {
     theme: { templateId: `tpl-${product.toLowerCase()}-v1`, palette: { primary: '#1D4ED8', accent: '#0F766E', surface: '#FFFFFF', text: '#0F172A' }, fontPairId: 'fp-system-v1', logoMedia: null, radius: 'MD' },
     pages: [{ pageId: 'pg-home', slug: '', titleI18n: seed.displayNameI18n, visible: true, sections: [
       { sectionId: 'sc-hero', type: 'HERO', titleI18n: seed.displayNameI18n },
-      { sectionId: 'sc-cta', type: 'CTA', moduleRef: mod, ctaLabelI18n: { en: 'Get started', ar: 'ابدأ الآن' } },
+      { sectionId: 'sc-cta', type: 'CTA', moduleRef: mod, ctaLabelI18n: Object.fromEntries(locales.map((l) => [l, PRESET_CTA[l]])) },
     ] }],
     contact: { phone: seed.phone ?? null, whatsapp: null, email: null, mapUrl: null },
     seo: { titleI18n: seed.displayNameI18n, descriptionI18n: {}, indexing: 'ALLOW' },

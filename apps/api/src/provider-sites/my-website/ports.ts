@@ -60,6 +60,12 @@ export class MyWebsiteAccess implements AccessPort {
 /** Server-side truth for the engine's publish checks, assembled from the platform and the bound product lanes. */
 export class CompositeContext implements ContextPort {
   constructor(private readonly bindings: Pick<ProductBindingRegistry, 'list'>, private readonly media: MediaConsentPort, private readonly profile: ProfilePort) {}
+  async offeringLabels(site: SiteRecord, model: SiteModel): Promise<Offering[]> {
+    const shown = new Set(model.products.filter((p) => p.enabled && p.visibility === 'PUBLIC').map((p) => p.product));
+    const out: Offering[] = [];
+    for (const b of this.bindings.list()) if (shown.has(b.product)) out.push(...(await b.offerings(site)).filter((o) => o.product === b.product));
+    return out;
+  }
   async publishContext(site: SiteRecord, model: SiteModel): Promise<PublishContext> {
     const lapsed = site.entitlement.state === 'LAPSED';
     const entitled = new Set<string>();

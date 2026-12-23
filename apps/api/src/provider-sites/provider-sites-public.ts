@@ -12,3 +12,5 @@ export { ProductBindingRegistry, MediaConsentToken, MediaConsentRegistry, Compos
 export type { ProductBinding, Offering, MediaConsentPort, ProfilePort, OwnerPort } from './my-website/ports';
 export { MyWebsiteService } from './my-website/my-website.service';
 export { providerSitesOn, PROVIDER_SITES_VAR } from './provider-sites.config';
+export { MasterOrganizationProfilePort } from './my-website/prisma-ports';
+export { mapSitesError } from './my-website/my-website.controller';
