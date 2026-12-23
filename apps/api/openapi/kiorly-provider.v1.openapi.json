@@ -28735,6 +28735,102 @@
           "provider-site-journey"
         ]
       }
+    },
+    "/api/v1/provider/my-website/requests": {
+      "get": {
+        "operationId": "SiteWorklistController_list",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "product",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Website requests of one organisation that you may work on",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/requests/{product}/{siteId}/{requestId}/actions": {
+      "post": {
+        "operationId": "SiteWorklistController_act",
+        "parameters": [
+          {
+            "name": "product",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Start review, confirm, decline or cancel one request (Idempotency-Key required)",
+        "tags": [
+          "provider-sites"
+        ]
+      }
     }
   },
   "info": {

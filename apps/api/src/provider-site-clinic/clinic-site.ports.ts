@@ -79,6 +79,8 @@ export interface ClinicSiteStore {
   updateBooking(requestId: string, expectedVersion: number, patch: Partial<Omit<SiteBookingRecord, 'requestId' | 'siteId' | 'version' | 'createdAt'>>): Promise<SiteBookingRecord>;
   listByOwner(siteId: string, ownerSub: string): Promise<SiteBookingRecord[]>;
   listOpen(limit: number): Promise<SiteBookingRecord[]>;
+  /** Newest first. For the staff worklist. */
+  listBySite(siteId: string, limit: number): Promise<SiteBookingRecord[]>;
 }
 
 /** Facts about the site that only the registry knows. */

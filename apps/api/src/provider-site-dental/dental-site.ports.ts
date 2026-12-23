@@ -97,6 +97,8 @@ export interface DentalSiteStore {
   /** Optimistic: applies the patch only when `expectedVersion` is current, bumps the version, else throws DentalStoreConflict. */
   updateRequest(requestId: string, expectedVersion: number, patch: Partial<Omit<SiteRequestRecord, 'requestId' | 'siteId' | 'version' | 'createdAt'>>): Promise<SiteRequestRecord>;
   listOpen(limit: number): Promise<SiteRequestRecord[]>;
+  /** Newest first. For the staff worklist. */
+  listBySite(siteId: string, limit: number): Promise<SiteRequestRecord[]>;
   // media publication register (organisation scoped)
   putAsset(a: MediaAsset): Promise<void>;
   getAsset(organizationId: string, assetId: string): Promise<MediaAsset | null>;

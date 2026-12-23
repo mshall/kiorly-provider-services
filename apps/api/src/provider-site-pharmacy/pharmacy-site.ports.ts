@@ -80,6 +80,8 @@ export interface PharmacySiteStore {
   updateOrder(requestId: string, expectedVersion: number, patch: Partial<Omit<SiteOrderRecord, 'requestId' | 'siteId' | 'version' | 'createdAt'>>): Promise<SiteOrderRecord>;
   listByOwner(siteId: string, ownerSub: string): Promise<SiteOrderRecord[]>;
   listOpen(limit: number): Promise<SiteOrderRecord[]>;
+  /** Newest first. For the staff worklist. */
+  listBySite(siteId: string, limit: number): Promise<SiteOrderRecord[]>;
 }
 
 /** Facts about the site that only the registry and the live site revision know. */

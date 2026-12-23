@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { applyEvent, newJourney, type CallContext, type Compensation, type Handoff, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
+import { type StaffRequestRow, applyEvent, newJourney, type CallContext, type Compensation, type Handoff, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
 import {
   GUEST_PREFIX, MAX_LINES, MAX_QTY, PAGE_SIZE, PHARMACY_PRODUCT, QUOTE_TTL_MS, actorKeyOf, availableActions, cartEligibility, checkSchedule, chooseFulfilment, choosePayment, claimHash, cleanNote, deriveAxes, guestSessionHash,
   hasImagePayload, isOpenJourney, parseRef, parseRxItems, pathAlong, phoneHash, priceLines, publiclyListable, effectiveUnit, receiptNoOf, refOf, reorderPermitted, rxRequestAllowed, validContact,
@@ -373,6 +373,17 @@ export class PharmacySiteService {
       if (after.version !== rec.version) changed++;
     }
     return { checked: open.length, changed };
+  }
+
+  /** V6-B03 site worklist, view only. The caller has already authorised the staff member. */
+  async staffList(siteId: string, organizationId: string, limit: number): Promise<StaffRequestRow[]> {
+    const rows = (await this.d.store.listBySite(siteId, limit)).filter((r) => r.organizationId === organizationId);
+    return Promise.all(rows.map(async (r0) => {
+      let r = r0; let stale = false;
+      try { r = await this.refresh(await this.d.backend.scope({ siteId: r0.siteId, organizationId: r0.organizationId, branchId: r0.branchId }), r0); } catch { stale = true; }
+      const j = r.journey;
+      return { requestId: r.requestId, correlationId: r.correlationId, siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId, product: 'PHARMACY' as const, kind: r.path === 'RX' ? 'PRESCRIPTION' : 'ORDER', request: j.request, payment: j.payment, fulfillment: j.fulfillment, startsAt: r.scheduledFor, holdExpiresAt: null, createdAt: r.createdAt, updatedAt: r.updatedAt, actions: [], note: stale ? 'MAY_BE_STALE' as const : 'ACT_IN_PHARMACY' as const };
+    }));
   }
 
   // ───────────── status ─────────────

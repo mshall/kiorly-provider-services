@@ -55,6 +55,7 @@ export class PrismaDentalSiteStore implements DentalSiteStore {
     if (n.count === 0) throw new DentalStoreConflict(requestId);
     return toRec(await this.db.dentalSiteRequest.findUniqueOrThrow({ where: { requestId } }));
   }
+  async listBySite(siteId: string, limit: number) { return (await this.db.dentalSiteRequest.findMany({ where: { siteId }, orderBy: { createdAt: 'desc' }, take: limit })).map(toRec); }
   async listOpen(limit: number) { return (await this.db.dentalSiteRequest.findMany({ where: { open: true }, orderBy: { updatedAt: 'asc' }, take: limit })).map(toRec); }
 
   async putAsset(a: MediaAsset) {
