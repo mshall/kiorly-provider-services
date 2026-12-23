@@ -70,11 +70,27 @@
         "run",
         "build"
       ]
+    },
+    "ui-components": {
+      "repo": "https://github.com/mshall/kiorly-ui-components.git",
+      "ref": "66b24efacb19a37661533599db4c0da47be80499",
+      "version": "0.5.1",
+      "dir": ".",
+      "install": [
+        "npm",
+        "ci",
+        "--ignore-scripts"
+      ],
+      "build": [
+        "npm",
+        "run",
+        "build"
+      ]
     }
   },
   "platform": {
     "repo": "https://github.com/mshall/kiorly-backend-components.git",
-    "ref": "1a0158128f93823f8f6a3704773f084e1f9b14fb",
+    "ref": "c5c726ba8aa434bf6965dc14c15a42139ca65de4",
     "version": "0.1.0"
   },
   "prismaClient": {

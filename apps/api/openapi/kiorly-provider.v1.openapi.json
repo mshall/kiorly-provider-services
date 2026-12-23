@@ -5801,6 +5801,1258 @@
         ]
       }
     },
+    "/api/v1/identity/practitioners": {
+      "post": {
+        "operationId": "IdentityController_practitioner",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityCreatePractitionerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/facilities": {
+      "post": {
+        "operationId": "IdentityController_facility",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityCreateFacilityDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/organizations": {
+      "post": {
+        "operationId": "IdentityController_organization",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityCreateOrganizationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/branches": {
+      "post": {
+        "operationId": "IdentityController_branch",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityCreateBranchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/workforce": {
+      "post": {
+        "operationId": "IdentityController_workforce",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityCreateWorkforceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/facilities/{id}/operator": {
+      "post": {
+        "operationId": "IdentityController_operator",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityOperatorDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/organizations/{id}/units": {
+      "post": {
+        "operationId": "IdentityController_unit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityUnitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/units/{id}/deactivate": {
+      "post": {
+        "operationId": "IdentityController_unitOff",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityUnitDeactivateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/disputes": {
+      "post": {
+        "operationId": "IdentityController_dispute",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityDisputeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/disputes/{id}/resolve": {
+      "post": {
+        "operationId": "IdentityController_resolveDispute",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityDisputeResolveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/records/{type}/{id}": {
+      "get": {
+        "operationId": "IdentityController_detail",
+        "parameters": [
+          {
+            "name": "type",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/records/{type}/{id}/status": {
+      "post": {
+        "operationId": "IdentityController_status",
+        "parameters": [
+          {
+            "name": "type",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/resolve": {
+      "post": {
+        "operationId": "IdentityController_resolve",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityResolveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/registrations": {
+      "post": {
+        "operationId": "IdentityController_addRegistration",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRegistrationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/registrations/{id}/revoke": {
+      "post": {
+        "operationId": "IdentityController_revokeRegistration",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRevokeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/mappings": {
+      "post": {
+        "operationId": "IdentityController_map",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMappingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/mappings/{id}/status": {
+      "post": {
+        "operationId": "IdentityController_mappingStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMappingStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/queues": {
+      "get": {
+        "operationId": "IdentityController_queues",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/duplicates/scan": {
+      "post": {
+        "operationId": "IdentityController_scan",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityScanDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/duplicates": {
+      "get": {
+        "operationId": "IdentityController_duplicates",
+        "parameters": [
+          {
+            "name": "entityType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/duplicates/{id}/dismiss": {
+      "post": {
+        "operationId": "IdentityController_dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityDismissDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/proposals/merge": {
+      "post": {
+        "operationId": "IdentityController_merge",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMergeProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/proposals/unmerge": {
+      "post": {
+        "operationId": "IdentityController_unmerge",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityUnmergeProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/proposals/correction": {
+      "post": {
+        "operationId": "IdentityController_correction",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityCorrectionProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/proposals/{id}": {
+      "get": {
+        "operationId": "IdentityController_proposal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/proposals/{id}/approve": {
+      "post": {
+        "operationId": "IdentityController_approve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityApproveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/governance/proposals/{id}/reject": {
+      "post": {
+        "operationId": "IdentityController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityRejectDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/migration/dry-runs": {
+      "post": {
+        "operationId": "IdentityController_dryRun",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityDryRunDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/migration/runs": {
+      "get": {
+        "operationId": "IdentityController_runs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/migration/runs/{id}/summary": {
+      "get": {
+        "operationId": "IdentityController_summary",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/migration/runs/{id}": {
+      "get": {
+        "operationId": "IdentityController_report",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "decision",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/migration/runs/{id}/proposals": {
+      "post": {
+        "operationId": "IdentityController_migrationProposal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMigrationProposalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/migration/proposals/{id}/approve": {
+      "post": {
+        "operationId": "IdentityController_migrationApprove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityApproveDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity-resolver/matches": {
+      "post": {
+        "operationId": "IdentityResolverController_matches",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityLocalIdentityRecordDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "matches"
+                  ],
+                  "properties": {
+                    "matches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/identity/organizations/{id}/overview": {
+      "get": {
+        "operationId": "OrganizationOverviewController_overview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Organization overview (read only, audited): identity, branches and facilities, verification, product mappings, marketplace participation through exact mappings, and where subscriptions live. Organization stewards and super admin",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
     "/api/v1/dev/messaging/inbound": {
       "post": {
         "operationId": "DevMessagingController_inbound",
@@ -8023,6 +9275,427 @@
         "summary": "KXMHV01 confirm this address with the OTP-verified phone (required once before the first home booking; any edit of district/street resets it)",
         "tags": [
           "address-book"
+        ]
+      }
+    },
+    "/api/v1/me/payments/{id}": {
+      "get": {
+        "operationId": "PatientPayController_view",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Own payment: state, checkout action (pay-contract CheckoutAction), refunds",
+        "tags": [
+          "patient-pay"
+        ]
+      }
+    },
+    "/api/v1/me/payments/{id}/methods": {
+      "get": {
+        "operationId": "PatientPayController_methods",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "pattern": "^[A-Z]{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Method families available for this payment now (capability registry); no provider names",
+        "tags": [
+          "patient-pay"
+        ]
+      }
+    },
+    "/api/v1/me/payments/{id}/confirm": {
+      "post": {
+        "operationId": "PatientPayController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientPayConfirmBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Pay with a method family; returns the checkout action. Safe to repeat.",
+        "tags": [
+          "patient-pay"
+        ]
+      }
+    },
+    "/api/v1/me/saved-methods": {
+      "get": {
+        "operationId": "PatientPayController_savedMethods",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Own saved payment methods (brand, last 4, expiry; never a card number or provider token)",
+        "tags": [
+          "patient-pay"
+        ]
+      }
+    },
+    "/api/v1/me/saved-methods/{id}/revoke": {
+      "post": {
+        "operationId": "PatientPayController_revoke",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Remove an own saved method (it can no longer be charged)",
+        "tags": [
+          "patient-pay"
+        ]
+      }
+    },
+    "/api/v1/me/refunds": {
+      "get": {
+        "operationId": "PatientPayController_refunds",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Own refunds and their status",
+        "tags": [
+          "patient-pay"
+        ]
+      }
+    },
+    "/api/v1/pay/intents/{id}/receipt.pdf": {
+      "get": {
+        "operationId": "FinanceDocumentsController_receipt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lang",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "en",
+                "ar"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF (English, then Arabic right-to-left; or one language with ?lang=)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Own payment receipt (paid, partly refunded or refunded payments), English and Arabic",
+        "tags": [
+          "finance-documents"
+        ]
+      }
+    },
+    "/api/v1/admin/commissions/runs/{id}/invoice.pdf": {
+      "get": {
+        "operationId": "FinanceDocumentsController_opsInvoice",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lang",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "en",
+                "ar"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF (English, then Arabic right-to-left; or one language with ?lang=)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Commission invoice of one run, English and Arabic (audited)",
+        "tags": [
+          "finance-documents"
+        ]
+      }
+    },
+    "/api/v1/admin/commissions/invoices.csv": {
+      "get": {
+        "operationId": "FinanceDocumentsController_opsInvoicesCsv",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Period closed on or after, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Period closed on or before, YYYY-MM-DD",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "org",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "market",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV (UTF-8 with BOM)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Accountant export of issued commission invoices: net, VAT as configured at issue, total, paid, open, issuer and its tax registration (audited)",
+        "tags": [
+          "finance-documents"
+        ]
+      }
+    },
+    "/api/v1/partner/commissions/invoices.csv": {
+      "get": {
+        "operationId": "FinanceDocumentsController_partnerInvoicesCsv",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV (UTF-8 with BOM)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Accountant export of the signed partner's own commission invoices (same columns as the ops export)",
+        "tags": [
+          "finance-documents"
+        ]
+      }
+    },
+    "/api/v1/partner/commissions/invoices/{runId}": {
+      "get": {
+        "operationId": "FinanceDocumentsController_partnerInvoice",
+        "parameters": [
+          {
+            "name": "runId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lang",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "en",
+                "ar"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF (English, then Arabic right-to-left; or one language with ?lang=)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Commission invoice of the signed partner's own organisation (same Kiorly request signature as the partner settlement statement; another organisation's run is 404)",
+        "tags": [
+          "finance-documents"
         ]
       }
     },
@@ -20736,6 +22409,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "locale",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23582,1258 +25263,6 @@
         ]
       }
     },
-    "/api/v1/identity/practitioners": {
-      "post": {
-        "operationId": "IdentityController_practitioner",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityCreatePractitionerDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/facilities": {
-      "post": {
-        "operationId": "IdentityController_facility",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityCreateFacilityDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/organizations": {
-      "post": {
-        "operationId": "IdentityController_organization",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityCreateOrganizationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/branches": {
-      "post": {
-        "operationId": "IdentityController_branch",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityCreateBranchDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/workforce": {
-      "post": {
-        "operationId": "IdentityController_workforce",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityCreateWorkforceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/facilities/{id}/operator": {
-      "post": {
-        "operationId": "IdentityController_operator",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityOperatorDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/organizations/{id}/units": {
-      "post": {
-        "operationId": "IdentityController_unit",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityUnitDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/units/{id}/deactivate": {
-      "post": {
-        "operationId": "IdentityController_unitOff",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityUnitDeactivateDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/disputes": {
-      "post": {
-        "operationId": "IdentityController_dispute",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityDisputeDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/disputes/{id}/resolve": {
-      "post": {
-        "operationId": "IdentityController_resolveDispute",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityDisputeResolveDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/records/{type}/{id}": {
-      "get": {
-        "operationId": "IdentityController_detail",
-        "parameters": [
-          {
-            "name": "type",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/records/{type}/{id}/status": {
-      "post": {
-        "operationId": "IdentityController_status",
-        "parameters": [
-          {
-            "name": "type",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityStatusDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/resolve": {
-      "post": {
-        "operationId": "IdentityController_resolve",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityResolveDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/registrations": {
-      "post": {
-        "operationId": "IdentityController_addRegistration",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityRegistrationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/registrations/{id}/revoke": {
-      "post": {
-        "operationId": "IdentityController_revokeRegistration",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityRevokeDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/mappings": {
-      "post": {
-        "operationId": "IdentityController_map",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityMappingDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/mappings/{id}/status": {
-      "post": {
-        "operationId": "IdentityController_mappingStatus",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityMappingStatusDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/queues": {
-      "get": {
-        "operationId": "IdentityController_queues",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/duplicates/scan": {
-      "post": {
-        "operationId": "IdentityController_scan",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityScanDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/duplicates": {
-      "get": {
-        "operationId": "IdentityController_duplicates",
-        "parameters": [
-          {
-            "name": "entityType",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": true
-                  }
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/duplicates/{id}/dismiss": {
-      "post": {
-        "operationId": "IdentityController_dismiss",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityDismissDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/proposals/merge": {
-      "post": {
-        "operationId": "IdentityController_merge",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityMergeProposalDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/proposals/unmerge": {
-      "post": {
-        "operationId": "IdentityController_unmerge",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityUnmergeProposalDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/proposals/correction": {
-      "post": {
-        "operationId": "IdentityController_correction",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityCorrectionProposalDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/proposals/{id}": {
-      "get": {
-        "operationId": "IdentityController_proposal",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/proposals/{id}/approve": {
-      "post": {
-        "operationId": "IdentityController_approve",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityApproveDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/governance/proposals/{id}/reject": {
-      "post": {
-        "operationId": "IdentityController_reject",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityRejectDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/migration/dry-runs": {
-      "post": {
-        "operationId": "IdentityController_dryRun",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityDryRunDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/migration/runs": {
-      "get": {
-        "operationId": "IdentityController_runs",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "additionalProperties": true
-                  }
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/migration/runs/{id}/summary": {
-      "get": {
-        "operationId": "IdentityController_summary",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/migration/runs/{id}": {
-      "get": {
-        "operationId": "IdentityController_report",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "decision",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/migration/runs/{id}/proposals": {
-      "post": {
-        "operationId": "IdentityController_migrationProposal",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityMigrationProposalDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/migration/proposals/{id}/approve": {
-      "post": {
-        "operationId": "IdentityController_migrationApprove",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityApproveDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity-resolver/matches": {
-      "post": {
-        "operationId": "IdentityResolverController_matches",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/IdentityLocalIdentityRecordDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "required": [
-                    "matches"
-                  ],
-                  "properties": {
-                    "matches": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "additionalProperties": true
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        "tags": [
-          "identity"
-        ]
-      }
-    },
-    "/api/v1/identity/organizations/{id}/overview": {
-      "get": {
-        "operationId": "OrganizationOverviewController_overview",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "summary": "Organization overview (read only, audited): identity, branches and facilities, verification, product mappings, marketplace participation through exact mappings, and where subscriptions live. Organization stewards and super admin",
-        "tags": [
-          "identity"
-        ]
-      }
-    },
     "/api/v1/admin/provider-domains/sites": {
       "post": {
         "operationId": "ProviderDomainsAdminController_provision",
@@ -27481,6 +27910,166 @@
         "summary": "Where a legacy /p, /b or /s portal link goes (temporary redirect target, or NONE)",
         "tags": [
           "provider-site-seo"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/measurement": {
+      "get": {
+        "operationId": "DiscoveryController_organization",
+        "parameters": [
+          {
+            "name": "organizationId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Totals of the sites of one organisation that you may open, with each site beside the total",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/sites/{siteId}/measurement": {
+      "get": {
+        "operationId": "DiscoveryController_report",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Measured results of one site with window, denominators, deduplication and attribution",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/sites/{siteId}/links": {
+      "get": {
+        "operationId": "DiscoveryController_links",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Durable page, QR, social and website-button links of a published site",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/public/provider-sites/page": {
+      "get": {
+        "operationId": "ProviderSitePageController_page",
+        "parameters": [
+          {
+            "name": "path",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Render decision and allowlisted published content for one path of a provider host (signed edge headers required)",
+        "tags": [
+          "provider-site-page"
         ]
       }
     },
@@ -32079,6 +32668,988 @@
           "currency"
         ]
       },
+      "IdentityCreatePractitionerDto": {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "nameAr": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "specialty": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "licenceAuthority": {
+            "type": "string"
+          },
+          "licenceNumber": {
+            "type": "string"
+          },
+          "licenceValidTo": {
+            "type": "string"
+          },
+          "accountSub": {
+            "type": "string"
+          },
+          "profession": {
+            "type": "string",
+            "enum": [
+              "PHYSICIAN",
+              "SURGEON",
+              "DENTIST",
+              "NURSE",
+              "PHARMACIST",
+              "LAB_PROFESSIONAL",
+              "RADIOLOGIST",
+              "RADIOLOGY_TECHNICIAN",
+              "PHYSIOTHERAPIST",
+              "OTHER"
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "titles": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          "subSpecialties": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "languages": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "market",
+          "nameEn",
+          "nameAr",
+          "specialty",
+          "licenceAuthority",
+          "licenceNumber"
+        ]
+      },
+      "IdentityCreateFacilityDto": {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "HOSPITAL",
+              "SURGICAL_CENTER",
+              "CLINIC",
+              "PHARMACY",
+              "LABORATORY",
+              "RADIOLOGY_CENTER",
+              "DENTAL_CLINIC",
+              "NURSING_CENTER"
+            ]
+          },
+          "nameEn": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "nameAr": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "licenceAuthority": {
+            "type": "string"
+          },
+          "licenceNumber": {
+            "type": "string"
+          },
+          "licenceValidTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "market",
+          "kind",
+          "nameEn",
+          "nameAr",
+          "licenceAuthority",
+          "licenceNumber"
+        ]
+      },
+      "IdentityCreateOrganizationDto": {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string"
+          },
+          "classifications": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "enum": [
+                "CLINIC_ORGANIZATION",
+                "DENTAL_ORGANIZATION",
+                "PHARMACY",
+                "PHARMACY_CHAIN",
+                "LABORATORY",
+                "RADIOLOGY",
+                "NURSING_COMPANY",
+                "HOME_HEALTHCARE",
+                "HOSPITAL",
+                "HOSPITAL_GROUP",
+                "SURGICAL_CENTER",
+                "MEDICAL_TOURISM_COMPANY",
+                "INSURER",
+                "TPA",
+                "CORPORATE_SPONSOR",
+                "INTEGRATION_PARTNER",
+                "OTHER"
+              ]
+            }
+          },
+          "legalName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "legalNameAr": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "tradingNames": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "registrationAuthority": {
+            "type": "string"
+          },
+          "registrationNumber": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "market",
+          "classifications",
+          "legalName",
+          "legalNameAr",
+          "registrationAuthority",
+          "registrationNumber"
+        ]
+      },
+      "IdentityCreateBranchDto": {
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "string"
+          },
+          "facilityId": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "nameAr": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "timezone": {
+            "type": "string",
+            "pattern": "^[A-Za-z_]+\\/[A-Za-z_]+$"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 400
+          }
+        },
+        "required": [
+          "organizationId",
+          "market",
+          "nameEn",
+          "nameAr"
+        ]
+      },
+      "IdentityCreateWorkforceDto": {
+        "type": "object",
+        "properties": {
+          "market": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "nameAr": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "RECEPTIONIST",
+              "NURSE",
+              "PHARMACIST",
+              "LAB_TECHNICIAN",
+              "RADIOLOGY_TECHNICIAN",
+              "ADMINISTRATIVE",
+              "FINANCE",
+              "OPERATIONS",
+              "TOURISM_COORDINATOR",
+              "INTERPRETER",
+              "DRIVER",
+              "SUPPORT",
+              "OTHER"
+            ]
+          },
+          "accountSub": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "market",
+          "nameEn",
+          "nameAr",
+          "category"
+        ]
+      },
+      "IdentityOperatorDto": {
+        "type": "object",
+        "properties": {
+          "organizationId": {
+            "type": "string"
+          },
+          "evidenceRefs": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "organizationId",
+          "evidenceRefs",
+          "reason"
+        ]
+      },
+      "IdentityUnitDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DEPARTMENT",
+              "COST_CENTER"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "nameAr": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "parentId": {
+            "type": "string"
+          },
+          "branchId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "code",
+          "nameEn",
+          "nameAr"
+        ]
+      },
+      "IdentityUnitDeactivateDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "IdentityDisputeDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH",
+              "WORKFORCE"
+            ]
+          },
+          "entityId": {
+            "type": "string"
+          },
+          "evidenceRefs": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "entityType",
+          "entityId",
+          "evidenceRefs",
+          "reason"
+        ]
+      },
+      "IdentityDisputeResolveDto": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "UPHELD",
+              "DISMISSED"
+            ]
+          },
+          "resolution": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "outcome",
+          "resolution"
+        ]
+      },
+      "IdentityStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "VERIFIED",
+              "SUSPENDED",
+              "CLOSED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ]
+      },
+      "IdentityResolveDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH",
+              "WORKFORCE"
+            ]
+          },
+          "market": {
+            "type": "string"
+          },
+          "authority": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "entityType",
+          "market",
+          "authority",
+          "value"
+        ]
+      },
+      "IdentityRegistrationDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH",
+              "WORKFORCE"
+            ]
+          },
+          "entityId": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "authority": {
+            "type": "string"
+          },
+          "scheme": {
+            "type": "string",
+            "pattern": "^[A-Z_]{2,40}$"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "validTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entityType",
+          "entityId",
+          "market",
+          "authority",
+          "scheme",
+          "value"
+        ]
+      },
+      "IdentityRevokeDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "IdentityMappingDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH",
+              "WORKFORCE"
+            ]
+          },
+          "canonicalId": {
+            "type": "string"
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "KIORLY",
+              "KIORLY_ACCOUNT",
+              "KIORLY_CLINIC",
+              "KIORLY_NURSE",
+              "KIORLY_DENTAL",
+              "KIORLY_PHARMACY",
+              "KIORLY_LAB",
+              "KIORLY_RADIOLOGY",
+              "KIORLY_STAFF",
+              "SURGICAL_CARE",
+              "MEDICAL_TRAVEL",
+              "EXTERNAL"
+            ]
+          },
+          "sourceOrgRef": {
+            "type": "string"
+          },
+          "localId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entityType",
+          "canonicalId",
+          "product",
+          "localId"
+        ]
+      },
+      "IdentityMappingStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED",
+              "REVOKED"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ]
+      },
+      "IdentityScanDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH",
+              "WORKFORCE"
+            ]
+          }
+        },
+        "required": [
+          "entityType"
+        ]
+      },
+      "IdentityDismissDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "IdentityMergeProposalDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH",
+              "WORKFORCE"
+            ]
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "evidenceRefs": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "entityType",
+          "sourceId",
+          "targetId",
+          "evidenceRefs",
+          "reason"
+        ]
+      },
+      "IdentityUnmergeProposalDto": {
+        "type": "object",
+        "properties": {
+          "mergeRecordId": {
+            "type": "string"
+          },
+          "evidenceRefs": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "mergeRecordId",
+          "evidenceRefs",
+          "reason"
+        ]
+      },
+      "IdentityCorrectionProposalDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH",
+              "WORKFORCE"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "evidenceRefs": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "entityType",
+          "id",
+          "changes",
+          "evidenceRefs",
+          "reason"
+        ]
+      },
+      "IdentityApproveDto": {
+        "type": "object",
+        "properties": {
+          "contentHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "contentHash"
+        ]
+      },
+      "IdentityRejectDto": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "note"
+        ]
+      },
+      "IdentitySourceRecordDto": {
+        "type": "object",
+        "properties": {
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH",
+              "WORKFORCE"
+            ]
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "KIORLY",
+              "KIORLY_ACCOUNT",
+              "KIORLY_CLINIC",
+              "KIORLY_NURSE",
+              "KIORLY_DENTAL",
+              "KIORLY_PHARMACY",
+              "KIORLY_LAB",
+              "KIORLY_RADIOLOGY",
+              "KIORLY_STAFF",
+              "SURGICAL_CARE",
+              "MEDICAL_TRAVEL",
+              "EXTERNAL"
+            ]
+          },
+          "sourceOrgRef": {
+            "type": "string"
+          },
+          "localId": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "authority": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "entityType",
+          "product",
+          "localId"
+        ]
+      },
+      "IdentityDryRunDto": {
+        "type": "object",
+        "properties": {
+          "platformSource": {
+            "type": "string",
+            "enum": [
+              "MARKETPLACE_LISTINGS",
+              "LAB_FACILITIES",
+              "IMAGING_FACILITIES",
+              "MEDICAL_TRAVEL_AGENCIES"
+            ]
+          },
+          "records": {
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdentitySourceRecordDto"
+            }
+          }
+        }
+      },
+      "IdentityMigrationProposalDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "MIGRATION_APPLY",
+              "MIGRATION_ROLLBACK"
+            ]
+          },
+          "evidenceRefs": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "kind",
+          "evidenceRefs",
+          "reason"
+        ]
+      },
+      "IdentityLicenceDto": {
+        "type": "object",
+        "properties": {
+          "authority": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+          },
+          "number": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "validTo": {
+            "type": "string",
+            "maxLength": 40
+          }
+        },
+        "required": [
+          "authority",
+          "number"
+        ]
+      },
+      "IdentityAccountDto": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "issuer",
+          "subject"
+        ]
+      },
+      "IdentityLocalIdentityRecordDto": {
+        "type": "object",
+        "properties": {
+          "contractVersion": {
+            "type": "string",
+            "enum": [
+              "1"
+            ]
+          },
+          "product": {
+            "type": "string",
+            "enum": [
+              "CLINIC",
+              "DENTAL",
+              "PHARMACY",
+              "LAB",
+              "RADIOLOGY"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "PRACTITIONER",
+              "ORGANIZATION",
+              "FACILITY",
+              "BRANCH"
+            ]
+          },
+          "localOrgId": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "localId": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "market": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "nameEn": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "nameAr": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "licences": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdentityLicenceDto"
+            }
+          },
+          "account": {
+            "$ref": "#/components/schemas/IdentityAccountDto"
+          },
+          "parentLocalId": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "classification": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "contractVersion",
+          "product",
+          "kind",
+          "localOrgId",
+          "localId",
+          "market",
+          "licences"
+        ]
+      },
       "DevInboundBody": {
         "type": "object",
         "properties": {
@@ -34300,6 +35871,34 @@
             "type": "boolean"
           }
         }
+      },
+      "PatientPayConfirmBody": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "card",
+              "wallet",
+              "cash_reference",
+              "bank_transfer",
+              "qr",
+              "bnpl",
+              "pos"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "web",
+              "ios",
+              "android"
+            ]
+          }
+        },
+        "required": [
+          "method"
+        ]
       },
       "CommissionProposeBody": {
         "type": "object",
@@ -41249,988 +42848,6 @@
           "sub",
           "permission",
           "localOrgId"
-        ]
-      },
-      "IdentityCreatePractitionerDto": {
-        "type": "object",
-        "properties": {
-          "market": {
-            "type": "string"
-          },
-          "nameEn": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "nameAr": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "specialty": {
-            "type": "string",
-            "maxLength": 60
-          },
-          "licenceAuthority": {
-            "type": "string"
-          },
-          "licenceNumber": {
-            "type": "string"
-          },
-          "licenceValidTo": {
-            "type": "string"
-          },
-          "accountSub": {
-            "type": "string"
-          },
-          "profession": {
-            "type": "string",
-            "enum": [
-              "PHYSICIAN",
-              "SURGEON",
-              "DENTIST",
-              "NURSE",
-              "PHARMACIST",
-              "LAB_PROFESSIONAL",
-              "RADIOLOGIST",
-              "RADIOLOGY_TECHNICIAN",
-              "PHYSIOTHERAPIST",
-              "OTHER"
-            ]
-          },
-          "displayName": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "titles": {
-            "maxItems": 10,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 60
-            }
-          },
-          "subSpecialties": {
-            "maxItems": 30,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "languages": {
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "market",
-          "nameEn",
-          "nameAr",
-          "specialty",
-          "licenceAuthority",
-          "licenceNumber"
-        ]
-      },
-      "IdentityCreateFacilityDto": {
-        "type": "object",
-        "properties": {
-          "market": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "HOSPITAL",
-              "SURGICAL_CENTER",
-              "CLINIC",
-              "PHARMACY",
-              "LABORATORY",
-              "RADIOLOGY_CENTER",
-              "DENTAL_CLINIC",
-              "NURSING_CENTER"
-            ]
-          },
-          "nameEn": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "nameAr": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "licenceAuthority": {
-            "type": "string"
-          },
-          "licenceNumber": {
-            "type": "string"
-          },
-          "licenceValidTo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "market",
-          "kind",
-          "nameEn",
-          "nameAr",
-          "licenceAuthority",
-          "licenceNumber"
-        ]
-      },
-      "IdentityCreateOrganizationDto": {
-        "type": "object",
-        "properties": {
-          "market": {
-            "type": "string"
-          },
-          "classifications": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 10,
-            "items": {
-              "type": "string",
-              "enum": [
-                "CLINIC_ORGANIZATION",
-                "DENTAL_ORGANIZATION",
-                "PHARMACY",
-                "PHARMACY_CHAIN",
-                "LABORATORY",
-                "RADIOLOGY",
-                "NURSING_COMPANY",
-                "HOME_HEALTHCARE",
-                "HOSPITAL",
-                "HOSPITAL_GROUP",
-                "SURGICAL_CENTER",
-                "MEDICAL_TOURISM_COMPANY",
-                "INSURER",
-                "TPA",
-                "CORPORATE_SPONSOR",
-                "INTEGRATION_PARTNER",
-                "OTHER"
-              ]
-            }
-          },
-          "legalName": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "legalNameAr": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "tradingNames": {
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "registrationAuthority": {
-            "type": "string"
-          },
-          "registrationNumber": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "market",
-          "classifications",
-          "legalName",
-          "legalNameAr",
-          "registrationAuthority",
-          "registrationNumber"
-        ]
-      },
-      "IdentityCreateBranchDto": {
-        "type": "object",
-        "properties": {
-          "organizationId": {
-            "type": "string"
-          },
-          "facilityId": {
-            "type": "string"
-          },
-          "market": {
-            "type": "string"
-          },
-          "nameEn": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "nameAr": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "timezone": {
-            "type": "string",
-            "pattern": "^[A-Za-z_]+\\/[A-Za-z_]+$"
-          },
-          "address": {
-            "type": "string",
-            "maxLength": 400
-          }
-        },
-        "required": [
-          "organizationId",
-          "market",
-          "nameEn",
-          "nameAr"
-        ]
-      },
-      "IdentityCreateWorkforceDto": {
-        "type": "object",
-        "properties": {
-          "market": {
-            "type": "string"
-          },
-          "nameEn": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "nameAr": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "category": {
-            "type": "string",
-            "enum": [
-              "RECEPTIONIST",
-              "NURSE",
-              "PHARMACIST",
-              "LAB_TECHNICIAN",
-              "RADIOLOGY_TECHNICIAN",
-              "ADMINISTRATIVE",
-              "FINANCE",
-              "OPERATIONS",
-              "TOURISM_COORDINATOR",
-              "INTERPRETER",
-              "DRIVER",
-              "SUPPORT",
-              "OTHER"
-            ]
-          },
-          "accountSub": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "market",
-          "nameEn",
-          "nameAr",
-          "category"
-        ]
-      },
-      "IdentityOperatorDto": {
-        "type": "object",
-        "properties": {
-          "organizationId": {
-            "type": "string"
-          },
-          "evidenceRefs": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "organizationId",
-          "evidenceRefs",
-          "reason"
-        ]
-      },
-      "IdentityUnitDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "DEPARTMENT",
-              "COST_CENTER"
-            ]
-          },
-          "code": {
-            "type": "string"
-          },
-          "nameEn": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "nameAr": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200
-          },
-          "parentId": {
-            "type": "string"
-          },
-          "branchId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "code",
-          "nameEn",
-          "nameAr"
-        ]
-      },
-      "IdentityUnitDeactivateDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "reason"
-        ]
-      },
-      "IdentityDisputeDto": {
-        "type": "object",
-        "properties": {
-          "entityType": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH",
-              "WORKFORCE"
-            ]
-          },
-          "entityId": {
-            "type": "string"
-          },
-          "evidenceRefs": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "entityType",
-          "entityId",
-          "evidenceRefs",
-          "reason"
-        ]
-      },
-      "IdentityDisputeResolveDto": {
-        "type": "object",
-        "properties": {
-          "outcome": {
-            "type": "string",
-            "enum": [
-              "UPHELD",
-              "DISMISSED"
-            ]
-          },
-          "resolution": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "outcome",
-          "resolution"
-        ]
-      },
-      "IdentityStatusDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "VERIFIED",
-              "SUSPENDED",
-              "CLOSED"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "status",
-          "reason"
-        ]
-      },
-      "IdentityResolveDto": {
-        "type": "object",
-        "properties": {
-          "entityType": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH",
-              "WORKFORCE"
-            ]
-          },
-          "market": {
-            "type": "string"
-          },
-          "authority": {
-            "type": "string"
-          },
-          "value": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          }
-        },
-        "required": [
-          "entityType",
-          "market",
-          "authority",
-          "value"
-        ]
-      },
-      "IdentityRegistrationDto": {
-        "type": "object",
-        "properties": {
-          "entityType": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH",
-              "WORKFORCE"
-            ]
-          },
-          "entityId": {
-            "type": "string"
-          },
-          "market": {
-            "type": "string"
-          },
-          "authority": {
-            "type": "string"
-          },
-          "scheme": {
-            "type": "string",
-            "pattern": "^[A-Z_]{2,40}$"
-          },
-          "value": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "validTo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "entityType",
-          "entityId",
-          "market",
-          "authority",
-          "scheme",
-          "value"
-        ]
-      },
-      "IdentityRevokeDto": {
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "reason"
-        ]
-      },
-      "IdentityMappingDto": {
-        "type": "object",
-        "properties": {
-          "entityType": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH",
-              "WORKFORCE"
-            ]
-          },
-          "canonicalId": {
-            "type": "string"
-          },
-          "product": {
-            "type": "string",
-            "enum": [
-              "KIORLY",
-              "KIORLY_ACCOUNT",
-              "KIORLY_CLINIC",
-              "KIORLY_NURSE",
-              "KIORLY_DENTAL",
-              "KIORLY_PHARMACY",
-              "KIORLY_LAB",
-              "KIORLY_RADIOLOGY",
-              "KIORLY_STAFF",
-              "SURGICAL_CARE",
-              "MEDICAL_TRAVEL",
-              "EXTERNAL"
-            ]
-          },
-          "sourceOrgRef": {
-            "type": "string"
-          },
-          "localId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "entityType",
-          "canonicalId",
-          "product",
-          "localId"
-        ]
-      },
-      "IdentityMappingStatusDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "ACTIVE",
-              "SUSPENDED",
-              "REVOKED"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "status",
-          "reason"
-        ]
-      },
-      "IdentityScanDto": {
-        "type": "object",
-        "properties": {
-          "entityType": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH",
-              "WORKFORCE"
-            ]
-          }
-        },
-        "required": [
-          "entityType"
-        ]
-      },
-      "IdentityDismissDto": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "note"
-        ]
-      },
-      "IdentityMergeProposalDto": {
-        "type": "object",
-        "properties": {
-          "entityType": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH",
-              "WORKFORCE"
-            ]
-          },
-          "sourceId": {
-            "type": "string"
-          },
-          "targetId": {
-            "type": "string"
-          },
-          "evidenceRefs": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "entityType",
-          "sourceId",
-          "targetId",
-          "evidenceRefs",
-          "reason"
-        ]
-      },
-      "IdentityUnmergeProposalDto": {
-        "type": "object",
-        "properties": {
-          "mergeRecordId": {
-            "type": "string"
-          },
-          "evidenceRefs": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "mergeRecordId",
-          "evidenceRefs",
-          "reason"
-        ]
-      },
-      "IdentityCorrectionProposalDto": {
-        "type": "object",
-        "properties": {
-          "entityType": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH",
-              "WORKFORCE"
-            ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "changes": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "evidenceRefs": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "entityType",
-          "id",
-          "changes",
-          "evidenceRefs",
-          "reason"
-        ]
-      },
-      "IdentityApproveDto": {
-        "type": "object",
-        "properties": {
-          "contentHash": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          }
-        },
-        "required": [
-          "contentHash"
-        ]
-      },
-      "IdentityRejectDto": {
-        "type": "object",
-        "properties": {
-          "note": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "note"
-        ]
-      },
-      "IdentitySourceRecordDto": {
-        "type": "object",
-        "properties": {
-          "entityType": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH",
-              "WORKFORCE"
-            ]
-          },
-          "product": {
-            "type": "string",
-            "enum": [
-              "KIORLY",
-              "KIORLY_ACCOUNT",
-              "KIORLY_CLINIC",
-              "KIORLY_NURSE",
-              "KIORLY_DENTAL",
-              "KIORLY_PHARMACY",
-              "KIORLY_LAB",
-              "KIORLY_RADIOLOGY",
-              "KIORLY_STAFF",
-              "SURGICAL_CARE",
-              "MEDICAL_TRAVEL",
-              "EXTERNAL"
-            ]
-          },
-          "sourceOrgRef": {
-            "type": "string"
-          },
-          "localId": {
-            "type": "string"
-          },
-          "market": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "authority": {
-            "type": "string"
-          },
-          "number": {
-            "type": "string",
-            "maxLength": 80
-          }
-        },
-        "required": [
-          "entityType",
-          "product",
-          "localId"
-        ]
-      },
-      "IdentityDryRunDto": {
-        "type": "object",
-        "properties": {
-          "platformSource": {
-            "type": "string",
-            "enum": [
-              "MARKETPLACE_LISTINGS",
-              "LAB_FACILITIES",
-              "IMAGING_FACILITIES",
-              "MEDICAL_TRAVEL_AGENCIES"
-            ]
-          },
-          "records": {
-            "maxItems": 5000,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/IdentitySourceRecordDto"
-            }
-          }
-        }
-      },
-      "IdentityMigrationProposalDto": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "MIGRATION_APPLY",
-              "MIGRATION_ROLLBACK"
-            ]
-          },
-          "evidenceRefs": {
-            "minItems": 1,
-            "maxItems": 20,
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "kind",
-          "evidenceRefs",
-          "reason"
-        ]
-      },
-      "IdentityLicenceDto": {
-        "type": "object",
-        "properties": {
-          "authority": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_.-]{1,80}$"
-          },
-          "number": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "validTo": {
-            "type": "string",
-            "maxLength": 40
-          }
-        },
-        "required": [
-          "authority",
-          "number"
-        ]
-      },
-      "IdentityAccountDto": {
-        "type": "object",
-        "properties": {
-          "issuer": {
-            "type": "string",
-            "maxLength": 300
-          },
-          "subject": {
-            "type": "string",
-            "maxLength": 200
-          }
-        },
-        "required": [
-          "issuer",
-          "subject"
-        ]
-      },
-      "IdentityLocalIdentityRecordDto": {
-        "type": "object",
-        "properties": {
-          "contractVersion": {
-            "type": "string",
-            "enum": [
-              "1"
-            ]
-          },
-          "product": {
-            "type": "string",
-            "enum": [
-              "CLINIC",
-              "DENTAL",
-              "PHARMACY",
-              "LAB",
-              "RADIOLOGY"
-            ]
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "PRACTITIONER",
-              "ORGANIZATION",
-              "FACILITY",
-              "BRANCH"
-            ]
-          },
-          "localOrgId": {
-            "type": "string",
-            "maxLength": 120
-          },
-          "localId": {
-            "type": "string",
-            "maxLength": 120
-          },
-          "market": {
-            "type": "string",
-            "pattern": "^[A-Z]{2}$"
-          },
-          "nameEn": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "nameAr": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "licences": {
-            "maxItems": 10,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/IdentityLicenceDto"
-            }
-          },
-          "account": {
-            "$ref": "#/components/schemas/IdentityAccountDto"
-          },
-          "parentLocalId": {
-            "type": "string",
-            "maxLength": 120
-          },
-          "classification": {
-            "type": "string",
-            "maxLength": 120
-          }
-        },
-        "required": [
-          "contractVersion",
-          "product",
-          "kind",
-          "localOrgId",
-          "localId",
-          "market",
-          "licences"
         ]
       },
       "FamilyHubPreflightBody": {
