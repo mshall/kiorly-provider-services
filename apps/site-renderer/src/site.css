@@ -1,0 +1,19 @@
+/* Ported from kiorly-marketplace apps/web/src/provider-site at 925dac24 (W98, gap G2 bootstrap). The Marketplace copy is removed in the follow-up PR (S3). */
+/* Layout of the direct site only; colours and spacing come from the shared tokens and the provider palette. Logical properties: one sheet for LTR and RTL. */
+body { margin: 0; background: var(--ps-surface, var(--kx-bg)); color: var(--ps-text, var(--kx-text)); font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; line-height: 1.6; }
+a { color: var(--ps-link, var(--kx-primary)); }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--kx-focus); outline-offset: 2px; }
+.ps-skip { position: absolute; inset-block-start: -10rem; inset-inline-start: 1rem; }
+.ps-skip:focus { inset-block-start: 1rem; background: var(--ps-surface, var(--kx-bg)); padding: 0.5rem 1rem; }
+.ps-header, main, .ps-contact { max-inline-size: 60rem; margin-inline: auto; padding: 1rem; }
+.ps-header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; border-block-end: 3px solid var(--ps-accent, var(--kx-primary)); }
+.ps-name { font-size: 1.25rem; font-weight: 700; margin-inline-end: auto; }
+.ps-header nav { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.ps-header nav a { display: inline-flex; align-items: center; min-block-size: 44px; }
+[aria-current] { font-weight: 700; }
+.ps-section { margin-block: 2rem; }
+.ps-body { white-space: pre-line; overflow-wrap: anywhere; }
+.ps-items { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); padding: 0; list-style: none; }
+.ps-items li { border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: var(--ps-radius, 8px); padding: 1rem; }
+.ps-section a.kui-button { color: var(--kx-on-primary); }
+.ps-contact ul { padding: 0; list-style: none; }
