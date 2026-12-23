@@ -29,7 +29,7 @@ export async function buildWorkspace(o: { clock?: () => Date } = {}) {
   const owners = new FixtureOwners(); const profile = new FixtureProfile(); const media = new FixtureMedia(); const bindings = new ProductBindingRegistry();
   const entitled = new Map<ProductKey, Set<string>>([['CLINIC', new Set(['clinic.booking', 'clinic.practitioners'])]]);
   const offerings = new Map<ProductKey, string[]>([['CLINIC', ['svc-consult', 'svc-followup']]]);
-  for (const p of ['CLINIC', 'PHARMACY', 'LAB', 'DENTAL', 'RADIOLOGY', 'NURSING'] as ProductKey[]) bindings.register({ product: p, entitledModules: async () => [...(entitled.get(p) ?? [])], offerings: async () => (offerings.get(p) ?? []).map((ref) => ({ ref, product: p, label: { en: ref } })) });
+  for (const p of ['CLINIC', 'PHARMACY', 'LAB', 'DENTAL', 'RADIOLOGY', 'NURSING'] as ProductKey[]) bindings.register({ product: p, entitledModules: async () => [...(entitled.get(p) ?? [])], offerings: async () => (offerings.get(p) ?? []).map((ref) => ({ ref, product: p, label: { en: ref, ar: ref } })) });
   const access = new MyWebsiteAccess(store, owners);
   const ctx = new CompositeContext(bindings, media, profile);
   const cfg: SitesConfig = { previewSecrets: ['fixture.preview.v1'], policyFor: async (s) => ({ separationOfDuties: (await store.getSettings(s.siteId)).separationOfDuties }) };
