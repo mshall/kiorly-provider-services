@@ -27860,6 +27860,369 @@
           "ops"
         ]
       }
+    },
+    "/api/v1/admin/kiorly-offers/commercial": {
+      "get": {
+        "operationId": "CommercialOffersAdminController_list",
+        "parameters": [
+          {
+            "name": "contractRef",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Offers of a contract with their decisions",
+        "tags": [
+          "ops"
+        ]
+      },
+      "post": {
+        "operationId": "CommercialOffersAdminController_create",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create the next offer version as a draft (Idempotency-Key optional)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/kiorly-offers/commercial/in-force": {
+      "get": {
+        "operationId": "CommercialOffersAdminController_inForce",
+        "parameters": [
+          {
+            "name": "contractRef",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "The accepted terms that bind a contract now (never a pending or rejected offer)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/kiorly-offers/commercial/baseline": {
+      "post": {
+        "operationId": "CommercialOffersAdminController_baseline",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Record the contract current terms as accepted baseline v1 (idempotent)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/kiorly-offers/commercial/{id}/send": {
+      "post": {
+        "operationId": "CommercialOffersAdminController_sendOffer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Send a draft to the provider (notice, expiry and no-retroactivity rules)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/kiorly-offers/commercial/{id}/withdraw": {
+      "post": {
+        "operationId": "CommercialOffersAdminController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Withdraw a draft or open offer, with a reason",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/kiorly-offers/commercial/{id}/exceptions": {
+      "post": {
+        "operationId": "CommercialOffersAdminController_exception",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Request an audited admin exception to record acceptance on behalf of the provider",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/kiorly-offers/commercial/exceptions/{exceptionId}/approve": {
+      "post": {
+        "operationId": "CommercialOffersAdminController_approve",
+        "parameters": [
+          {
+            "name": "exceptionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "A different person approves the exception",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/admin/kiorly-offers/commercial/{id}/exceptions/{exceptionId}/accept": {
+      "post": {
+        "operationId": "CommercialOffersAdminController_accept",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exceptionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "The requester records the acceptance with the approved exception (used once)",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/api/v1/commercial-offers/mine": {
+      "get": {
+        "operationId": "CommercialOffersProviderController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Offers addressed to me, with their decisions",
+        "tags": [
+          "provider"
+        ]
+      }
+    },
+    "/api/v1/commercial-offers/{id}/accept": {
+      "post": {
+        "operationId": "CommercialOffersProviderController_accept",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Accept an open offer (evidence stored; Idempotency-Key optional)",
+        "tags": [
+          "provider"
+        ]
+      }
+    },
+    "/api/v1/commercial-offers/{id}/reject": {
+      "post": {
+        "operationId": "CommercialOffersProviderController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Reject an open offer: the current terms stay",
+        "tags": [
+          "provider"
+        ]
+      }
     }
   },
   "info": {

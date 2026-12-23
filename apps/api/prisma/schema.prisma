@@ -1057,6 +1057,80 @@ model DemoMarker {
   @@index([dataClass, tableName])
 }
 
+/// ADR-212 rule 2 (D-G): a versioned commercial offer (price or material term change) from Kiorly to ONE provider contract. Immutable once created except for its status,
+/// which only moves DRAFT to SENT to ACCEPTED, REJECTED, EXPIRED or WITHDRAWN (DB trigger). An offer applies to a contract only when an ACCEPT decision row exists.
+/// Not the marketing `offers` document (site-plans/offers.service.ts): that one never touches a contract.
+model CommercialOffer {
+  id              String                     @id // cof_<id>
+  contractRef     String
+  version         Int
+  kind            String                     @default("PRICE_CHANGE") // PRICE_CHANGE | TERMS_CHANGE | BASELINE
+  status          String                     @default("DRAFT") // DRAFT SENT ACCEPTED REJECTED EXPIRED WITHDRAWN
+  counterpartySub String // the provider user who may decide
+  terms           Json // priceChange, changes, renewalConditions (normalised)
+  termsHash       String
+  effectiveFrom   DateTime
+  renewalDate     DateTime?
+  expiresAt       DateTime?
+  supersedesId    String?
+  createdBy       String
+  createdAt       DateTime                   @default(now())
+  sentBy          String?
+  sentAt          DateTime?
+  closedAt        DateTime?
+  closeReason     String?
+  decision        CommercialOfferDecision?
+  exceptions      CommercialOfferException[]
+
+  @@unique([contractRef, version])
+  @@index([counterpartySub, status])
+}
+
+/// One decision per offer (unique offerId), never edited or deleted. `evidenceHash` binds offer id, version, terms hash, actor, channel, session hash and time.
+model CommercialOfferDecision {
+  id           String          @id // cod_<id>
+  offerId      String          @unique
+  decision     String // ACCEPT | REJECT
+  decidedBy    String
+  channel      String // PORTAL | SIGNED_API | ADMIN_EXCEPTION | BASELINE_BACKFILL
+  sessionHash  String?
+  termsHash    String
+  evidenceHash String
+  exceptionId  String?
+  note         String?
+  decidedAt    DateTime        @default(now())
+  offer        CommercialOffer @relation(fields: [offerId], references: [id], onDelete: Restrict)
+}
+
+/// Audited admin override: Kiorly records an acceptance on behalf of the provider (written consent reference required). Needs a DIFFERENT second approver, expires, is used once.
+model CommercialOfferException {
+  id             String          @id // coe_<id>
+  offerId        String
+  kind           String          @default("ADMIN_ACCEPT")
+  requestedBy    String
+  reason         String
+  evidenceRef    String
+  expiresAt      DateTime
+  createdAt      DateTime        @default(now())
+  secondApprover String?
+  approvedAt     DateTime?
+  usedAt         DateTime?
+  offer          CommercialOffer @relation(fields: [offerId], references: [id], onDelete: Restrict)
+
+  @@index([offerId])
+}
+
+/// Replay store for the write endpoints of the offers API: the first result of (scope, Idempotency-Key) is returned again; a different payload under the same key is a 409.
+model CommercialOfferIdempotency {
+  scope       String
+  key         String
+  requestHash String
+  response    Json
+  createdAt   DateTime @default(now())
+
+  @@id([scope, key])
+}
+
 /// Link between a Kiorly patient account and a patient record at one dental clinic (Kiorly Dental). Created when the patient types the one-time code the clinic gave them.
 /// Kiorly stores the reference only, never dental records. Revoking sets revokedAt; the clinic is told so it can drop the link on its side too.
 model DentalLink {
