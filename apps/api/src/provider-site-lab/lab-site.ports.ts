@@ -96,6 +96,8 @@ export interface LabSiteStore {
   updateOrder(orderId: string, expectedVersion: number, patch: Partial<Omit<LabSiteOrderRecord, 'orderId' | 'siteId' | 'version' | 'createdAt'>>): Promise<LabSiteOrderRecord>;
   listOrdersByOwner(siteId: string, ownerSub: string): Promise<LabSiteOrderRecord[]>;
   listOpenOrders(limit: number): Promise<LabSiteOrderRecord[]>;
+  /** Newest first. For the staff worklist. */
+  listOrdersBySite(siteId: string, limit: number): Promise<LabSiteOrderRecord[]>;
 }
 
 export interface SiteFacts { siteServes: boolean; canonicalHost: string | null; hostOrigin: 'INCLUDED' | 'CUSTOM'; slug: string; locale: string }

@@ -51,5 +51,5 @@ export class MemorySitesRepo implements SitesRepo {
   async markRegistryApplied(siteId: string, revisionId: string, v: number) { const l = this.live.get(siteId); if (l && l.revisionId === revisionId) { l.appliedPublicationVersion = v; } }
   async listUnapplied(limit: number) { return [...this.live.values()].filter((l) => l.appliedPublicationVersion === null).slice(0, limit).map((l) => this.c(l)); }
   async addEvent(e: SiteEvent) { this.events.push({ ...this.c(e), createdAt: this.clock().toISOString() }); }
-  async listEvents(siteId: string, limit: number) { return this.events.filter((e) => e.siteId === siteId).slice(-limit).reverse().map((e) => this.c(e)); }
+  async listEvents(siteId: string, limit: number) { return this.events.filter((e) => e.siteId === siteId && !e.event.startsWith('request.') && !e.event.startsWith('measure.')).slice(-limit).reverse().map((e) => this.c(e)); }
 }

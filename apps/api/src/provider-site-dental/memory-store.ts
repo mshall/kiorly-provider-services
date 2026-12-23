@@ -21,6 +21,7 @@ export class MemoryDentalStore implements DentalSiteStore {
     const cur = this.requests.get(id); if (!cur || cur.version !== expectedVersion) throw new DentalStoreConflict(id);
     const next = { ...cur, ...structuredClone(patch), version: cur.version + 1 } as SiteRequestRecord; this.requests.set(id, next); return structuredClone(next);
   }
+  async listBySite(siteId: string, limit: number) { return [...this.requests.values()].filter((r) => r.siteId === siteId).reverse().slice(0, limit).map((r) => structuredClone(r)); }
   async listOpen(limit: number) { return [...this.requests.values()].filter((r) => !['DECLINED', 'EXPIRED', 'CANCELLED'].includes(r.journey.request)).slice(0, limit).map((r) => structuredClone(r)); }
   async putAsset(a: MediaAsset) { this.assets.set(`${a.organizationId}|${a.assetId}`, structuredClone(a)); }
   async getAsset(org: string, id: string) { const a = this.assets.get(`${org}|${id}`); return a ? structuredClone(a) : null; }

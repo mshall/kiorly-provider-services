@@ -1,5 +1,5 @@
 import { DIRECT_SOURCE, ProviderSiteBookingService, SiteBookingError } from '../provider-site-booking/provider-site-booking-public';
-import { applyEvent, expireIfDue, newJourney, type Axis, type CallContext, type Compensation, type I18nText, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
+import { applyEvent, expireIfDue, newJourney, StaffWorklistError, type StaffAction, type StaffRequestRow, type Axis, type CallContext, type Compensation, type I18nText, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
 import {
   HOLD_TTL_MS, MAX_SLOT_OPTIONS, QUOTE_TTL_MS, REF_RE, URGENT_NOTICE, actorKeyOf, checkSchedule, decodeSlotRef, depositOnCancel, encodeSlotRef, findSlots, mediaDecision, phoneHash, validContact,
   type MediaAsset,
@@ -366,6 +366,44 @@ export class DentalSiteService {
 
   // ───────────── events from the payment provider and the practice (idempotent, order-independent) ─────────────
   /** Provider callback. Replays are ignored, a lower sequence is stale, a payment after the request ended is returned in full exactly once. */
+  // ───────────── staff worklist (V6-B03). The caller has already authorised the staff member for this organisation and branch. ─────────────
+  async staffList(siteId: string, organizationId: string, limit: number): Promise<StaffRequestRow[]> {
+    const rows = (await this.d.store.listBySite(siteId, limit)).filter((r) => r.organizationId === organizationId);
+    return Promise.all(rows.map((r) => this.staffRow(r)));
+  }
+  async staffGet(siteId: string, organizationId: string, requestId: string): Promise<StaffRequestRow | null> {
+    const r = await this.d.store.getRequest(siteId, requestId);
+    return r && r.organizationId === organizationId ? this.staffRow(r) : null;
+  }
+  private async staffRow(rec: SiteRequestRecord): Promise<StaffRequestRow> {
+    let r = rec; let stale = false;
+    try { r = await this.syncExpiry(rec); } catch { stale = true; }
+    const j = r.journey; const urgent = r.kind === 'URGENT_REQUEST'; const waiting = j.request === 'RECEIVED' || j.request === 'UNDER_REVIEW';
+    const unpaid = ['PENDING', 'AUTHORIZED', 'FAILED'].includes(j.payment);
+    const actions: StaffAction[] = stale ? [] : waiting
+      ? [...(j.request === 'RECEIVED' ? ['START_REVIEW' as const] : []), ...(!urgent && r.appointmentRef && !unpaid ? ['CONFIRM' as const] : []), 'DECLINE']
+      : j.request === 'CONFIRMED' && j.fulfillment === 'NOT_STARTED' ? ['CANCEL'] : [];
+    return { requestId: r.requestId, correlationId: r.correlationId, siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId, product: 'DENTAL', kind: r.kind, request: j.request, payment: j.payment, fulfillment: j.fulfillment, startsAt: r.startsAt, holdExpiresAt: waiting ? j.reservation.expiresAt : null, createdAt: r.createdAt, updatedAt: r.updatedAt, actions, note: stale ? 'MAY_BE_STALE' : waiting && unpaid ? 'DEPOSIT_UNPAID' : null };
+  }
+  async staffAct(siteId: string, organizationId: string, requestId: string, action: StaffAction): Promise<void> {
+    const row = await this.staffGet(siteId, organizationId, requestId);
+    if (!row) throw new StaffWorklistError('REQUEST_NOT_FOUND');
+    if (!row.actions.includes(action)) throw new StaffWorklistError('INVALID_TRANSITION');
+    const r = (await this.d.store.getRequest(siteId, requestId))!;
+    const scope = { siteId, organizationId, branchId: r.branchId };
+    const to = ({ START_REVIEW: 'UNDER_REVIEW', CONFIRM: 'CONFIRMED', DECLINE: 'DECLINED', CANCEL: 'CANCELLED' } as const)[action];
+    // The practice calendar is confirmed BEFORE the patient is told so; it is released AFTER the request is closed, so a concurrent read cannot revive it.
+    if (action === 'CONFIRM') await this.d.backend.confirm((await this.target(scope)).t, r.appointmentRef!);
+    const s = await this.step(siteId, requestId, { eventId: `${requestId}:staff:${to}`, axis: 'request', to });
+    if (s.outcome !== 'APPLIED') throw new StaffWorklistError('INVALID_TRANSITION');
+    if ((action === 'DECLINE' || action === 'CANCEL') && r.appointmentRef) {
+      await this.d.backend.cancel((await this.target(scope)).t, r.appointmentRef, action === 'DECLINE' ? 'PRACTICE_DECLINED' : 'PRACTICE_CANCELLED');
+      await this.siteBooking.releaseBooking(r.appointmentRef).catch(() => undefined);
+      // The practice ended it, so any deposit goes back in full (never the patient cut-off rule).
+      await this.runCompensations(s.rec, s.compensations.filter((c) => c.kind !== 'RELEASE_RESERVATION'), 'DECLINE');
+    }
+  }
+
   async onPaymentEvent(e: { eventId: string; requestId: string; siteId: string; status: 'CAPTURED' | 'FAILED'; seq: number }): Promise<{ outcome: string }> {
     const r0 = await this.d.store.getRequest(e.siteId, e.requestId); if (!r0) return { outcome: 'UNKNOWN_REQUEST' };
     const s = await this.step(e.siteId, e.requestId, { eventId: e.eventId, axis: 'payment', to: e.status === 'CAPTURED' ? 'PAID' : 'FAILED', seq: e.seq });

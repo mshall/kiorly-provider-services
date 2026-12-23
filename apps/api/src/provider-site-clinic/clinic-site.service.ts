@@ -1,5 +1,5 @@
 import { ProviderSiteBookingService, SiteBookingError, type AttributionInput } from '../provider-site-booking/provider-site-booking-public';
-import { newJourney, type CallContext, type Compensation, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
+import { applyEvent, newJourney, StaffWorklistError, type StaffAction, type StaffRequestRow, type CallContext, type Compensation, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
 import {
   CLINIC_PRODUCT, MAX_SLOT_OPTIONS, PAGE_SIZE, QUOTE_TTL_MS, actorKeyOf, availableActions, decideClaim, decideTransfer, deriveAxes, earliestOptions, emptyReason, followUpDecision, guestSessionHash,
   isGuestSub, normaliseWindow, parseRef, phoneHash, priceVisit, refOf, slotIsAbsent, syncJourney, usableSlots, validContact, validateDeposit, GUEST_PREFIX,
@@ -340,6 +340,50 @@ export class ClinicSiteService {
       if (c.kind === 'RELEASE_RESERVATION') await this.siteBooking.releaseBooking(rec.bookingId);
       else if (c.kind === 'REFUND_REQUIRED') await this.d.backend.refundDeposit(rec.bookingId, c.reason);
       // WITHDRAW_RELEASE: released documents belong to the patient's own vault; the Clinic withdraws them there. Nothing is copied by the site, so nothing to withdraw here.
+    }
+  }
+
+  // ───────────── staff worklist (V6-B03). The caller has already authorised the staff member for this organisation and branch. ─────────────
+  async staffList(siteId: string, organizationId: string, limit: number): Promise<StaffRequestRow[]> {
+    const rows = (await this.d.store.listBySite(siteId, limit)).filter((r) => r.organizationId === organizationId);
+    return Promise.all(rows.map((r) => this.staffRow(r)));
+  }
+  async staffGet(siteId: string, organizationId: string, requestId: string): Promise<StaffRequestRow | null> {
+    const r = await this.d.store.getBooking(siteId, requestId);
+    return r && r.organizationId === organizationId ? this.staffRow(r) : null;
+  }
+  /** The same refresh the patient's status read uses, so both see one state. */
+  private async staffRow(rec: SiteBookingRecord): Promise<StaffRequestRow> {
+    let r = rec; let snap: BookingSnapshot | null = null;
+    try { const cur = await this.refresh(rec); r = cur.rec; snap = cur.snap; } catch { /* booking system unreachable: show the stored state, offer nothing */ }
+    const j = r.journey; const open = !TERMINAL.includes(j.request);
+    const held = snap?.status === 'HELD' && open;
+    const unpaid = r.quotedDepositRequired && snap?.depositStatus !== 'PAID';
+    const actions: StaffAction[] = !held ? [] : [...(j.request === 'RECEIVED' ? ['START_REVIEW' as const] : []), ...(unpaid ? [] : ['CONFIRM' as const]), 'DECLINE'];
+    const note = !snap ? 'MAY_BE_STALE' : held && unpaid ? 'DEPOSIT_UNPAID' : snap.status === 'PENDING_CLINIC' ? 'AWAITING_CLINIC' : snap.status === 'CONFIRMED' && open ? 'CANCEL_IN_CLINIC' : null;
+    return { requestId: r.requestId, correlationId: r.correlationId, siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId, product: 'CLINIC', kind: 'APPOINTMENT', request: j.request, payment: j.payment, fulfillment: j.fulfillment, startsAt: r.startsAt, holdExpiresAt: held ? j.reservation.expiresAt : null, createdAt: r.createdAt, updatedAt: r.updatedAt, actions, note };
+  }
+  /** CONFIRM and DECLINE go through the existing booking system; a confirmed visit is cancelled in the Clinic calendar (the booking system has no clinic-side cancel for us to call). */
+  async staffAct(siteId: string, organizationId: string, requestId: string, action: StaffAction): Promise<void> {
+    const row = await this.staffGet(siteId, organizationId, requestId);
+    if (!row) throw new StaffWorklistError('REQUEST_NOT_FOUND');
+    if (!row.actions.includes(action)) throw new StaffWorklistError('INVALID_TRANSITION');
+    const r = (await this.d.store.getBooking(siteId, requestId))!;
+    if (action === 'CONFIRM') {
+      const snap = await this.d.backend.confirm({ sub: r.ownerSub, bookingId: r.bookingId, consent: true }); // the patient consented when sending the request
+      await this.refresh(r, snap);
+      return;
+    }
+    const to = action === 'START_REVIEW' ? 'UNDER_REVIEW' : 'DECLINED';
+    const ev = applyEvent(r.journey, { eventId: `${requestId}:staff:${to}`, axis: 'request', to, seq: r.journey.seq.request + 1, at: iso(this.d.now()), correlationId: r.correlationId });
+    if (ev.outcome !== 'APPLIED') throw new StaffWorklistError('INVALID_TRANSITION');
+    let next: SiteBookingRecord;
+    try { next = await this.d.store.updateBooking(requestId, r.version, { journey: ev.state }); }
+    catch (e) { if (e instanceof StoreConflict) throw new StaffWorklistError('CONCURRENT_UPDATE'); throw e; }
+    if (action === 'DECLINE') {
+      // Journey first, so a patient read in between never turns the decline into "cancelled". A failed release lapses with the hold.
+      await this.d.backend.releaseHold(next.ownerSub, next.bookingId).catch(() => undefined);
+      await this.runCompensations(next, ev.compensations);
     }
   }
 

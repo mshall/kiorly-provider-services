@@ -121,6 +121,7 @@ export class MemoryLabStore implements LabSiteStore {
   async findOrderByQuote(quoteId: string) { return [...this.orders.values()].find((x) => x.quoteId === quoteId) ?? null; }
   async updateOrder(id: string, v: number, patch: Parameters<LabSiteStore['updateOrder']>[2]) { const r = this.orders.get(id); if (!r || r.version !== v) throw new LabStoreConflict(id); const n = { ...r, ...patch, version: v + 1, updatedAt: new Date().toISOString() }; this.orders.set(id, n); return n; }
   async listOrdersByOwner(siteId: string, sub: string) { return [...this.orders.values()].filter((r) => r.siteId === siteId && r.ownerSub === sub); }
+  async listOrdersBySite(siteId: string, limit: number) { return [...this.orders.values()].filter((r) => r.siteId === siteId).reverse().slice(0, limit); }
   async listOpenOrders(limit: number) { return [...this.orders.values()].filter((r) => isOpenJourney(r.journey)).slice(0, limit); }
 }
 
