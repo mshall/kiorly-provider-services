@@ -4,6 +4,7 @@ import { degradedCalls } from '../marketplace-bridge/degraded-handle';
 import { BRIDGED_HANDLES } from '../marketplace-bridge/marketplace-handles';
 import { assertPortTransportConfig } from '@kiorly/platform/service-ports/service-ports-public';
 import { FLAG_SNAPSHOT_CONSUMER, ProviderFlagSnapshotModule } from '../provider-flag-snapshot/provider-flag-snapshot.module';
+import { flagShadowStats } from '@kiorly/platform/control-plane/flag-decision-overlay';
 import type { FlagSnapshotConsumer } from '../provider-flag-snapshot/flag-snapshot-consumer';
 
 /**
@@ -21,6 +22,7 @@ export class ProviderHealthController {
       remotePorts: assertPortTransportConfig(),
       degradedHandles: Object.keys(BRIDGED_HANDLES), degradedCallsSinceStart: degradedCalls(),
       flagSnapshot: this.flagSnapshots?.meta() ?? null,
+      flagShadow: flagShadowStats.view(),
       note: 'degraded handles answer 503 MARKETPLACE_HANDLE_UNAVAILABLE until the marketplace serves them over a signed port',
     };
   }
