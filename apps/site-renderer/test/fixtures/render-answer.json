@@ -1,0 +1,29 @@
+{
+  "kind": "RENDER",
+  "seo": {
+    "canonical": "https://dr-sample.sites.example/en",
+    "alternates": [
+      { "hreflang": "ar", "href": "https://dr-sample.sites.example/ar" },
+      { "hreflang": "en", "href": "https://dr-sample.sites.example/en" },
+      { "hreflang": "x-default", "href": "https://dr-sample.sites.example/ar" }
+    ],
+    "robotsMeta": "noindex,nofollow",
+    "locale": "en",
+    "title": "Sample Clinic",
+    "description": "A published snapshot fixture",
+    "og": { "url": "https://dr-sample.sites.example/en", "title": "Sample Clinic", "description": "fixture", "image": null, "locale": "en_US", "localeAlternates": ["ar_EG"], "siteName": "Sample Clinic" },
+    "jsonLd": [{ "@type": "MedicalClinic", "name": "Sample Clinic" }]
+  },
+  "content": {
+    "name": { "ar": "عيادة تجريبية", "en": "Sample Clinic" },
+    "palette": { "primary": "#1D4ED8", "accent": "#0F766E", "surface": "#FFFFFF", "text": "#0F172A" },
+    "radius": "MD",
+    "pages": [
+      { "slug": "", "titleI18n": { "ar": "الرئيسية", "en": "Home" }, "sections": [
+        { "type": "HERO", "titleI18n": { "ar": "أهلا بكم", "en": "Welcome" } },
+        { "type": "SERVICES", "titleI18n": { "ar": "الخدمات", "en": "Services" }, "items": [{ "ar": "كشف", "en": "Check-up" }] }
+      ] }
+    ],
+    "contact": { "phone": "+201000000001", "whatsapp": null, "email": null, "mapUrl": null }
+  }
+}
