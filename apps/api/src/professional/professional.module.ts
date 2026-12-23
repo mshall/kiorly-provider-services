@@ -19,7 +19,7 @@ import { ProfessionalWorkspaceService } from './workspace.service';
 @Module({
   imports: [RelationshipsModule],
   controllers: [ProfessionalSelfController, ProfessionalOrganizationController, ProfessionalProductController, ProfessionalPublicController, ProfessionalOpsController],
-  providers: [{ provide: SVC.professionalCalendar, useExisting: ProfessionalCalendarService }, ProfessionalAccessService, ProfessionalCalendarService, ProfessionalFinanceService, ProfessionalProfileService, ProfessionalWorkspaceService, BookingCalendarService, SurgicalCalendarService, ReviewGuardService, ExternalCalendarService, ProfessionalOrganizationService, ProfessionalInboxService],
+  providers: [{ provide: SVC.professionalCalendar, useExisting: ProfessionalCalendarService }, { provide: SVC.surgicalSchedule, useExisting: SurgicalCalendarService }, { provide: SVC.reviewGuard, useExisting: ReviewGuardService }, ProfessionalAccessService, ProfessionalCalendarService, ProfessionalFinanceService, ProfessionalProfileService, ProfessionalWorkspaceService, BookingCalendarService, SurgicalCalendarService, ReviewGuardService, ExternalCalendarService, ProfessionalOrganizationService, ProfessionalInboxService],
   exports: [SVC.professionalCalendar, ProfessionalCalendarService, ProfessionalFinanceService, ProfessionalWorkspaceService],
 })
 export class ProfessionalModule {}

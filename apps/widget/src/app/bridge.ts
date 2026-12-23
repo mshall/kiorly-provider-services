@@ -9,7 +9,8 @@ export interface Bridge { parentOrigin: string | null; init: ToWidget | null; se
  * parent origin comes from `location.ancestorOrigins` or the referrer: it is only a CLAIM until the server checks it against the allow-list when the session is created.
  * Outgoing messages always use that exact origin as targetOrigin, never `*`.
  */
-export async function connect(po: string | null, self: string, sandbox: boolean, timeoutMs = 1500): Promise<Bridge> {
+type WidgetLocale = 'ar' | 'en' | 'fr' | 'es';
+export async function connect(po: string | null, self: string, sandbox: boolean, allowedLocales: readonly WidgetLocale[] = ['ar', 'en'], timeoutMs = 1500): Promise<Bridge> {
   const framed = window.parent !== window;
   let parentOrigin: string | null = null;
   let init: ToWidget | null = null;
@@ -18,7 +19,7 @@ export async function connect(po: string | null, self: string, sandbox: boolean,
   if (framed && claimed) {
     const got = new Promise<ToWidget | null>((resolve) => {
       const onMsg = (e: MessageEvent) => {
-        const m = parseToWidget(acceptFrom(e, claimed, window.parent));
+        const m = parseToWidget(acceptFrom(e, claimed, window.parent), allowedLocales);
         if (!m) return;
         window.removeEventListener('message', onMsg); resolve(m);
       };

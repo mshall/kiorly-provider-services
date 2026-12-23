@@ -372,8 +372,6 @@ model CmsContentDocument {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   versions           CmsContentVersion[]
-  staging            CmsPublishStaging[]
-  publishRuns        CmsPublishRun[]
 
   @@unique([type, slug, market])
   @@index([status, updatedAt])
@@ -406,49 +404,6 @@ model CmsContentVersion {
 
   @@unique([documentId, version])
   @@index([documentId, status])
-}
-
-/// Durable CMS publish pipeline runs (CLOSE-024): idempotent per document version, lease for multi-instance workers.
-model CmsPublishRun {
-  id             String             @id // cmsr_<id>
-  documentId     String
-  version        Int
-  idempotencyKey String             @unique
-  status         String             @default("QUEUED") // QUEUED | PUBLISHING | STAGED | CACHE_PURGED | VERIFIED | FAILED
-  leaseHolder    String?
-  leaseUntil     DateTime?
-  lastError      String?
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-  document       CmsContentDocument @relation(fields: [documentId], references: [id])
-
-  @@index([status, updatedAt])
-  @@index([documentId, version])
-}
-
-/// Static publish staging store consumed by the SEO / public-site pipeline (flag-gated activation).
-model CmsPublishStaging {
-  id          String    @id // cmss_<id>
-  documentId  String
-  version     Int
-  contentKey  String    @unique // surface/type/market/slug/locale
-  locale      String
-  surface     String
-  type        String
-  market      String
-  slug        String
-  payload     Json
-  checksum    String
-  publishedAt DateTime  @default(now())
-  expiresAt   DateTime?
-  publishedBy String
-  verifiedAt  DateTime?
-  verifiedBy  String?
-  document    CmsContentDocument @relation(fields: [documentId], references: [id])
-
-  @@index([surface, market, type])
-  @@index([documentId, version])
-  @@index([expiresAt])
 }
 
 /// One attempt to collect (a net-from-payout deduction, a saved-method charge, an invoice issue, an invoice payment). Idempotent on its key; retries are new rows with the next attemptNo.
@@ -978,25 +933,9 @@ model CorporateLead {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  history CorporateLeadHistory[]
 
   @@index([status, createdAt])
   @@index([source, status])
-}
-
-/// Append-only history of a lead (trigger).
-model CorporateLeadHistory {
-  id         String   @id @default(cuid())
-  leadId     String
-  fromStatus String?
-  toStatus   String
-  actor      String
-  note       String?
-  at         DateTime @default(now())
-
-  lead CorporateLead @relation(fields: [leadId], references: [id])
-
-  @@index([leadId, at])
 }
 
 /// Kiorly for Business Customer Success Center: CS ownership and CS-recorded commercial dates per Business organisation. `orgRef` is the product's own
@@ -1041,6 +980,20 @@ model DataRequest {
   completedAt DateTime?
 
   @@index([sub])
+}
+
+/// Durable marker of seeded DEMO / dummy rows (side table: no change to any business table, no FK so a marker survives and is cleaned with the row).
+/// `tableName` is the Prisma table, `rowId` the row's key (single-column id, or "a:b" for a composite key). Written by the demo seed (src/common/demo-data.ts)
+/// and read ONLY by `npm run demo-data:remove`, which deletes exactly the marked rows and never selects by id pattern. dataClass: DEMO (removable).
+model DemoMarker {
+  tableName String
+  rowId     String
+  dataClass String   @default("DEMO")
+  batch     String   @default("seed-demo")
+  createdAt DateTime @default(now())
+
+  @@id([tableName, rowId])
+  @@index([dataClass, tableName])
 }
 
 /// Link between a Kiorly patient account and a patient record at one dental clinic (Kiorly Dental). Created when the patient types the one-time code the clinic gave them.
@@ -1389,35 +1342,6 @@ model FollowUpReminder {
   @@index([sub, status, dueAt])
 }
 
-/// Append-only. One decision per booking and policy version (unique). Corrections insert a new row with supersedesId; old rows stay. Holds no personal data.
-model GrowthAttributionDecision {
-  id                   String   @id @default(cuid())
-  market               String   @default("EG")
-  bookingId            String
-  origin               String // PROVIDER_LED | MARKETPLACE | UNATTRIBUTED
-  reasonCode           String
-  policyVersionId      String
-  inputsHash           String
-  evidenceTouchIds     String[]
-  firstTouchId         String?
-  lastTouchId          String?
-  lastNonDirectTouchId String?
-  winningTouchId       String? // the touch that decided the origin (null for channel-only and no-evidence decisions)
-  bookingSnapshot      Json? // booking subset the function saw (ids, createdAt, channel, hasValidLt, precedence): enough to replay; no personal data
-  supersedesId         String?
-  actor                String? // set only on a correction (a human or system actor)
-  note                 String? // correction reason; never patient data
-  createdAt            DateTime @default(now())
-
-  policyVersion GrowthConfigVersion @relation(fields: [policyVersionId], references: [id])
-
-  // unique (bookingId, policyVersionId) WHERE supersedesId IS NULL and unique (supersedesId) WHERE NOT NULL: partial indexes in migration 20261128120000
-  @@index([bookingId, policyVersionId])
-  @@index([bookingId])
-  @@index([market, createdAt])
-  @@index([supersedesId])
-}
-
 /// A campaign PLAN (never an ad-platform object, AD-1). Money fields are minor units. status: DRAFT PENDING_APPROVAL SCHEDULED ACTIVE PAUSED COMPLETED ARCHIVED.
 model GrowthCampaign {
   id                  String    @id @default(cuid())
@@ -1455,12 +1379,8 @@ model GrowthCampaign {
   completedAt         DateTime?
   archivedAt          DateTime?
 
-  creatives    GrowthCampaignCreative[]
   approvals    GrowthCampaignApproval[]
-  history      GrowthCampaignStatusHistory[]
-  budgetDaily  GrowthCampaignBudgetDaily[]
   /// GRW-P4-D: the partnership programs this campaign (channel PARTNER) approves.
-  partnerships PartnershipProgram[]
 
   @@unique([market, key])
   @@unique([market, utmCampaign])
@@ -1489,51 +1409,6 @@ model GrowthCampaignApproval {
   @@index([decision, requestedAt])
 }
 
-model GrowthCampaignBudgetDaily {
-  campaignId         String
-  day                DateTime @db.Date
-  plannedMinor       Int      @default(0)
-  approvedSpendMinor Int      @default(0)
-  pendingSpendMinor  Int      @default(0)
-  utilisationBp      Int      @default(0)
-  updatedAt          DateTime @updatedAt
-
-  campaign GrowthCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-
-  @@id([campaignId, day])
-}
-
-model GrowthCampaignCreative {
-  id         String   @id @default(cuid())
-  campaignId String
-  kind       String // IMAGE VIDEO COPY LANDING LINK
-  assetRef   String // S3 key under growth/creatives/<market>/<campaignId>/ or an https URL on the policy allowlist
-  locale     String   @default("ar")
-  status     String   @default("DRAFT") // DRAFT APPROVED RETIRED
-  checksum   String?
-  createdBy  String
-  createdAt  DateTime @default(now())
-
-  campaign GrowthCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-
-  @@index([campaignId])
-}
-
-/// Append-only (trigger): every transition of every campaign.
-model GrowthCampaignStatusHistory {
-  id         String   @id @default(cuid())
-  campaignId String
-  from       String
-  to         String
-  actor      String // ops sub, or system:scheduler / system:budget
-  reasonCode String
-  at         DateTime @default(now())
-
-  campaign GrowthCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-
-  @@index([campaignId, at])
-}
-
 /// Immutable versioned growth configuration (ARCH section 16). Rows are never edited after leaving DRAFT; rollback = a new version copying an older payload.
 /// scopeId is '' for GLOBAL scope so the unique key works. One ACTIVE row per (kind, scope, scopeId): partial unique index in the migration.
 model GrowthConfigVersion {
@@ -1557,7 +1432,6 @@ model GrowthConfigVersion {
   supersedesId  String?
   announcement  String? // provider-facing text, required for ATTRIBUTION_POLICY changes
 
-  decisions GrowthAttributionDecision[]
 
   @@unique([kind, scope, scopeId, version])
   @@index([kind, scope, scopeId, status])
@@ -1621,7 +1495,6 @@ model GrowthProviderProspect {
   reEngagedAt                 DateTime?
   onboardingHandoffAt         DateTime?
 
-  history GrowthProviderProspectHistory[]
 
   @@index([stage, market, updatedAt])
   @@index([ownerSub, stage])
@@ -1629,20 +1502,6 @@ model GrowthProviderProspect {
   @@index([source, stage])
   @@index([importBatchRef])
   @@index([displayName])
-}
-
-model GrowthProviderProspectHistory {
-  id        String   @id @default(cuid())
-  prospectId String
-  fromStage String?
-  toStage   String
-  actor     String
-  note      String?
-  at        DateTime @default(now())
-
-  prospect GrowthProviderProspect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
-
-  @@index([prospectId, at])
 }
 
 /// Kiorly revenue facts (GRW-P1-J, KX-32 section 04): one row per commission charge event from the Clinic. Never GBV, never deposits or promotional credits.
@@ -2596,8 +2455,6 @@ model Lead {
   escalatedAt        DateTime? // the escalation to super admins was sent for the current clock
   createdAt          DateTime               @default(now())
   updatedAt          DateTime               @updatedAt
-  events             LeadEvent[]
-  onboardingRequest  LeadOnboardingRequest?
 
   @@index([status, createdAt])
   @@index([providerType])
@@ -2609,84 +2466,6 @@ model Lead {
   @@index([emailHash])
   @@index([isTest])
   @@index([createdAt])
-}
-
-/// Secure delivery of the one-time enrolment code of an approved CONNECTED draft (founder decision 28 Nov 2026): a single-use link (random token, ONLY its hash is stored) that the lead opens,
-/// then proves the phone with a one-time code, then sees the enrolment code ONCE. The code is kept AES-256-GCM sealed (`codeEnc`) until it is revealed or the link expires (24 h), then the column is set to NULL.
-model LeadEnrolmentReveal {
-  id           String                @id // ler_<id>
-  requestId    String
-  leadId       String
-  enrolmentId  String // the PartnerEnrolment sealed in this link (id only)
-  tokenHash    String                @unique // sha256 of the link token: the token itself is never stored, logged or audited
-  codeEnc      String? // sealed enrolment code; NULL once revealed, expired, revoked or locked
-  status       String                @default("ACTIVE") // ACTIVE | REVEALED | EXPIRED | REVOKED | LOCKED
-  expiresAt    DateTime
-  linkChannel  String? // EMAIL | WHATSAPP | SMS (the channel that accepted the link message)
-  linkSentAt   DateTime?
-  otpHash      String? // sha256(tokenHash:otp) of the phone code; never the code
-  otpExpiresAt DateTime?
-  otpSentAt    DateTime?
-  otpSends     Int                   @default(0)
-  otpFails     Int                   @default(0) // wrong attempts on the current phone code
-  failsTotal   Int                   @default(0)
-  revealedAt   DateTime?
-  createdBy    String
-  createdAt    DateTime              @default(now())
-  request      LeadOnboardingRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
-
-  @@index([requestId, status])
-  @@index([expiresAt])
-}
-
-/// Audit trail of one lead: CREATED | STATUS | ASSIGN | NOTE | TAG | DUPLICATE | NOTIFY. `data` never holds contact details.
-model LeadEvent {
-  id        String   @id // le_<id>
-  leadId    String
-  kind      String
-  actor     String // ops sub, or "public"
-  actorName String?
-  data      Json     @default("{}")
-  createdAt DateTime @default(now())
-  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
-
-  @@index([leadId, createdAt])
-}
-
-/// DRAFT onboarding request created when a join request becomes WON (founder decision 28 Nov 2026). Exactly one per lead (unique leadId = the idempotency key).
-/// It carries NO contact data (only the lead reference). It never creates an organisation, an enrolment code or a Passport identity: an ops_admin or super_admin reviews and submits it,
-/// and a DIFFERENT super_admin approves it (the same two-person rule as Partner onboarding). Deleted with its lead (test data removal).
-model LeadOnboardingRequest {
-  id                String                @id // lor_<id>
-  leadId            String                @unique
-  status            String                @default("DRAFT") // DRAFT | SUBMITTED | APPROVED | REJECTED | CANCELLED
-  kind              String? // CLINIC | NURSE | PHARMACY | LAB (null when no product fits the provider type: the reviewer chooses)
-  legalName         String
-  providerType      String
-  mode              String // STANDALONE | CONNECTED
-  modules           String[]
-  market            String
-  contactRef        String // the lead reference KL-XXXXXXXX: the only link to the contact, which is read through the lead (decrypted, audited)
-  assigneeSub       String?
-  assigneeName      String?
-  note              String? // ops note, no personal data
-  isTest            Boolean               @default(false)
-  createdBy         String // ops sub or "system:lead-won"
-  submittedBy       String?
-  submittedAt       DateTime?
-  decidedBy         String?
-  decidedAt         DateTime?
-  decisionNote      String?
-  enrolmentId       String? // the PartnerEnrolment created when a CONNECTED draft is approved (id only: the code itself is never stored)
-  enrolmentIssuedAt DateTime?
-  enrolmentIssuedBy String?
-  createdAt         DateTime              @default(now())
-  updatedAt         DateTime              @updatedAt
-  lead              Lead                  @relation(fields: [leadId], references: [id], onDelete: Cascade)
-  reveals           LeadEnrolmentReveal[]
-
-  @@index([status, createdAt])
-  @@index([assigneeSub])
 }
 
 model LedgerEntry {
@@ -3322,74 +3101,6 @@ model PartnerRegistration {
   updatedAt         DateTime @updatedAt
 
   @@index([kind, active])
-}
-
-model PartnershipCode {
-  id             String    @id
-  programId      String
-  codeHash       String    @unique
-  label          String
-  maxRedemptions Int
-  redeemedCount  Int       @default(0)
-  expiresAt      DateTime?
-  status         String    @default("ACTIVE") // ACTIVE REVOKED
-  createdBy      String
-  createdAt      DateTime  @default(now())
-
-  program PartnershipProgram @relation(fields: [programId], references: [id])
-
-  @@index([programId, status])
-}
-
-/// Append-only (trigger, maintenance bypass for erasure). One per person and program. The trigger enforces the program budget, the code limit and that the lot was issued for this program's campaign.
-model PartnershipCodeRedemption {
-  id             String   @id
-  programId      String
-  codeId         String
-  subHash        String
-  lotId          String   @unique
-  amountMinor    Int
-  idempotencyKey String   @unique
-  createdAt      DateTime @default(now())
-
-  program PartnershipProgram @relation(fields: [programId], references: [id])
-
-  @@unique([programId, subHash])
-  @@index([programId, createdAt])
-}
-
-/// A time-boxed, budgeted partner offer. Approval goes through the linked GrowthCampaign (channel PARTNER); the budget cap is a database trigger.
-model PartnershipProgram {
-  id                 String    @id
-  market             String    @default("EG")
-  key                String
-  /// Opaque partner reference (an ops-side label), never a person or a contact.
-  partnerRef         String
-  kind               String // CODE_DISCOUNT CO_PROMO CARD_OFFER
-  rules              Json      @default("{}")
-  status             String    @default("DRAFT") // DRAFT ACTIVE PAUSED ENDED
-  startsAt           DateTime?
-  endsAt             DateTime?
-  fundingMode        String    @default("PLATFORM_MARKETING") // PLATFORM_MARKETING PARTNER_FUNDED (the second cannot be activated: NEEDS_HUMAN)
-  budgetMinor        Int       @default(0)
-  perRedemptionMinor Int       @default(0)
-  currency           String    @default("EGP")
-  campaignId         String?
-  /// Reference of the counsel-approved legal text; a placeholder until counsel supplies it.
-  legalTextRef       String?
-  createdBy          String
-  activatedBy        String?
-  activatedAt        DateTime?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-
-  campaign    GrowthCampaign?             @relation(fields: [campaignId], references: [id], onDelete: Restrict)
-  codes       PartnershipCode[]
-  redemptions PartnershipCodeRedemption[]
-
-  @@unique([market, key])
-  @@index([status, endsAt])
-  @@index([campaignId])
 }
 
 /// A scan of an IDENTITY_SHARE token by a provider with no grant yet: waits for the patient's decision. The provider polls it by id.
@@ -5371,50 +5082,10 @@ model RewardLedgerEntry {
   /// Rev 2.6: the refund a REFUND_CREDIT lot was issued for (the only ISSUE linked to a payment path, safety rule S7).
   refundId       String?
 
-  lot RewardLot @relation(fields: [lotId], references: [id])
 
   @@index([lotId, createdAt])
   @@index([bookingId])
   @@index([refundId])
-}
-
-/// A bundle of reward value. `status` is a cache; the truth is RewardLedgerEntry.
-model RewardLot {
-  id                  String    @id @default(cuid())
-  market              String    @default("EG")
-  sub                 String
-  kind                String // REFERRER REFEREE REPEAT PROMO CORPORATE LOYALTY
-  mode                String // CREDIT COUPON
-  currency            String    @default("EGP")
-  amountMinor         Int
-  couponCodeHash      String?
-  status              String    @default("ACTIVE") // ACTIVE HELD EXHAUSTED EXPIRED REVERSED
-  ruleVersionId       String
-  relationshipId      String?
-  campaignId          String?
-  expiresAt           DateTime
-  createdAt           DateTime  @default(now())
-  /// Rev 2.6 (migration 20261203096000): who OWNS the credit (family: the owner; `sub` stays the person it was issued for), the household, the funding label, the spend scope, the verified qualifying visit.
-  ownerSub            String?
-  householdId         String?
-  /// PLATFORM_MARKETING | PLATFORM_SERVICE_RECOVERY | PATIENT_REFUND (the patient's own refunded money: never a marketing expense, never revenue)
-  funding             String    @default("PLATFORM_MARKETING")
-  scope               Json      @default("{}")
-  qualifyingBookingId String?
-  /// GRW-P2-B2 (migration 20261217090000): the sealed coupon code lives here only until the patient has seen it once; afterwards only `couponCodeHash` stays.
-  couponCodeSealed    String?
-  couponRevealedAt    DateTime?
-  issuedBy            String    @default("system")
-  reasonCode          String?
-
-  entries RewardLedgerEntry[]
-
-  @@index([sub, status])
-  @@index([expiresAt, status])
-  @@index([relationshipId])
-  @@index([campaignId])
-  @@index([ownerSub])
-  @@index([householdId])
 }
 
 /// KXMOP12: SAFETY_ALERT_RAISED feed with the 60 s delivery SLO (KX-09 §08). Free text never appears here (the event has none).

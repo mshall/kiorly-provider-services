@@ -13,7 +13,7 @@ const script = document.currentScript as HTMLScriptElement | null;
 let base: string | null = null;
 try { base = script && script.src ? new URL(script.src).origin : null; } catch { base = null; }
 
-const TITLE: Record<string, string> = { ar: 'احجز موعدك', en: 'Book an appointment' };
+const TITLE: Record<string, string> = { ar: 'احجز موعدك', en: 'Book an appointment', fr: 'Prendre rendez-vous', es: 'Reservar una cita' };
 const attr = (el: Element, k: string) => el.getAttribute('data-' + k) || undefined;
 
 function mount(el: HTMLElement, o: Opts) {
@@ -24,7 +24,7 @@ function mount(el: HTMLElement, o: Opts) {
   const f = document.createElement('iframe');
   f.setAttribute('data-kx', '');
   f.src = base + '/v1/embed/' + encodeURIComponent(o.org) + '?' + q.join('&');
-  f.title = TITLE[o.locale === 'en' ? 'en' : 'ar'];
+  f.title = TITLE[o.locale === 'en' ? 'en' : o.locale === 'fr' ? 'fr' : o.locale === 'es' ? 'es' : 'ar'];
   f.loading = 'lazy';
   f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms');
   f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');

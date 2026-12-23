@@ -1,6 +1,6 @@
 import { SVC } from '@kiorly/platform/common/ports/service-handles';
 import { Global, Module } from '@nestjs/common';
-import { KiorlyModule } from '../kiorly/kiorly-public';
+import { KiorlyModule } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { WaitlistController } from './waitlist.controller';
 import { WaitlistService } from './waitlist.service';
 import { WaitlistWebhookRoutes } from './waitlist-webhook.routes';

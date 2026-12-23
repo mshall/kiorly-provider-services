@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { KiorlyClient } from '../kiorly/kiorly-public';
+import { KiorlyClient } from '@kiorly/platform/kiorly-link/kiorly-public';
 import type { Entity } from './lib/mapper';
 
 /** Quarantine blob store. Local FS by default; the S3 adapter (SSE, private bucket, lifecycle) is wired in the provider go-live pass (ADR-036 pipeline). */

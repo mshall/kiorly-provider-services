@@ -10,6 +10,8 @@ import { WidgetPolicyService } from './widget-policy.service';
 import { WidgetRegistrationService } from './widget-registration.service';
 import { snippetsFor } from './widget-snippets';
 import { widgetCfg } from './widget.config';
+import { embedDraft, sandboxDraft } from '../i18n/provider-copy';
+import { readProviderLocaleSupport, resolveWidgetLocale, selectableProviderLocales, type ProviderLocale } from '../i18n/provider-locale';
 
 /** Escape for HTML text and attribute values. */
 const h = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -17,10 +19,17 @@ const h = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 const jsonScript = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 const TOKEN = /^[A-Za-z0-9._~-]{1,512}$/; const SLUGISH = /^[A-Za-z0-9_-]{1,80}$/; const SPEC = /^[a-z0-9_-]{1,40}$/; const REFC = /^[A-Za-z0-9_-]{1,80}$/;
 
+/**
+ * Embed shell copy. en/ar are the approved source; fr/es are MACHINE_DRAFT from the provider catalogue (../i18n/provider-copy.ts) and are
+ * selectable ONLY when the launch-locked platform.i18n_fr / platform.i18n_es flags evaluate ON (the boot.locales handshake is the whole set).
+ */
 const TEXT: Record<'ar' | 'en', Record<string, string>> = {
-  en: { denied: 'This booking form cannot be shown on this website.', missing: 'This booking form could not be found.', off: 'Online booking is paused right now.', embedded: 'This booking form must be embedded in a page.', nojs: 'Online booking needs JavaScript.', title: 'Book an appointment', unavailable: 'Online booking is not available right now.' },
-  ar: { denied: 'لا يمكن عرض نموذج الحجز هذا على هذا الموقع.', missing: 'لم نعثر على نموذج الحجز هذا.', off: 'الحجز الإلكتروني متوقف مؤقتًا.', embedded: 'يجب تضمين نموذج الحجز هذا داخل صفحة.', nojs: 'الحجز الإلكتروني يحتاج إلى JavaScript.', title: 'احجز موعدك', unavailable: 'الحجز الإلكتروني غير متاح الآن.' },
+  en: { denied: 'This booking form cannot be shown on this website.', missing: 'This booking form could not be found.', off: 'Online booking is paused right now.', embedded: 'This booking form must be embedded in a page.', nojs: 'Online booking needs JavaScript.', title: 'Book an appointment', unavailable: 'Online booking is not available right now.', callbackClose: 'You can close this window.' },
+  ar: { denied: 'لا يمكن عرض نموذج الحجز هذا على هذا الموقع.', missing: 'لم نعثر على نموذج الحجز هذا.', off: 'الحجز الإلكتروني متوقف مؤقتًا.', embedded: 'يجب تضمين نموذج الحجز هذا داخل صفحة.', nojs: 'الحجز الإلكتروني يحتاج إلى JavaScript.', title: 'احجز موعدك', unavailable: 'الحجز الإلكتروني غير متاح الآن.', callbackClose: 'يمكنك إغلاق هذه النافذة.' },
 };
+const draftText = (locale: 'fr' | 'es'): Record<string, string> => Object.fromEntries(Object.keys(TEXT.en).map((k) => [k, embedDraft(k, locale) ?? TEXT.en[k]!]));
+const UI_TEXT: Record<ProviderLocale, Record<string, string>> = { en: TEXT.en, ar: TEXT.ar, fr: draftText('fr'), es: draftText('es') };
+const SANDBOX_DRAFT = (locale: 'fr' | 'es'): Record<string, string> => Object.fromEntries(['h', 'p', 'live', 'snip', 'rolling', 'pinned', 'ifr', 'ao'].map((k) => [k, sandboxDraft(k, locale) ?? '']));
 
 /**
  * Express handlers of the widget host (GRW-P1-G). Mounted at the host root by WidgetMounter (the Nest routes live under /api/v1). Every document carries an exact CSP:
@@ -46,17 +55,22 @@ export class EmbedHandlers {
     if (ancestors === "'none'") res.set('X-Frame-Options', 'DENY');
     if (widgetCfg().host) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
-  private page(res: Response, status: number, lang: 'ar' | 'en', key: string, code: string, extra: Record<string, unknown> = {}) {
-    const tx = TEXT[lang];
+  private page(res: Response, status: number, lang: ProviderLocale, key: string, code: string, extra: Record<string, unknown> = {}) {
+    const tx = UI_TEXT[lang];
     this.secure(res, "'none'");
     if (res.req.headers.accept?.includes('application/json') && !res.req.headers.accept.includes('text/html')) { res.status(status).json({ code, message: tx[key], ...extra }); return; }
     res.status(status).type('html').send(`<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${h(tx.title!)}</title></head><body><p role="alert" data-code="${h(code)}">${h(tx[key]!)}</p></body></html>`);
   }
-  private lang(req: Request): 'ar' | 'en' {
-    const q = String(req.query.locale ?? '');
-    if (q === 'ar' || q === 'en') return q;
-    return /^\s*ar/i.test(String(req.headers['accept-language'] ?? '')) ? 'ar' : 'en';
+  /**
+   * Resolves the embed language against the launch-locked locale flags (fail closed). With platform.i18n_fr / platform.i18n_es OFF the
+   * selectable set is ar/en, so `?locale=fr`, `?locale=es` and a French/Spanish Accept-Language all fall back to the approved English
+   * source, exactly as before. No flag is ever flipped here.
+   */
+  private async localeOf(req: Request): Promise<{ lang: ProviderLocale; locales: ProviderLocale[] }> {
+    const support = await readProviderLocaleSupport(this.flags, { market: DEFAULT_MARKET });
+    return { lang: resolveWidgetLocale({ explicit: req.query.locale, acceptLanguage: req.headers['accept-language'] }, support), locales: selectableProviderLocales(support) };
   }
+  private async lang(req: Request): Promise<ProviderLocale> { return (await this.localeOf(req)).lang; }
   private async enabled(): Promise<{ key: string; scope: string } | null> {
     const r = await this.flags.evaluate('growth.widgets', { market: DEFAULT_MARKET });
     return r.effective ? null : { key: 'growth.widgets', scope: r.scope ?? 'GLOBAL' };
@@ -66,7 +80,7 @@ export class EmbedHandlers {
   // ---- GET /v1/embed/:orgSlug -------------------------------------------------------------------------------------------------------------------
   shell = async (req: Request, res: Response): Promise<void> => {
     try {
-      const lang = this.lang(req);
+      const { lang, locales } = await this.localeOf(req);
       if (!this.hostOk(req)) { res.status(404).type('text/plain').send('Not found'); return; }
       const off = await this.enabled();
       if (off) { this.page(res, 403, lang, 'off', 'FEATURE_DISABLED', off); return; }
@@ -87,12 +101,12 @@ export class EmbedHandlers {
       const one = (v: unknown, re: RegExp) => (typeof v === 'string' && re.test(v) ? v : null);
       const brand = resolveBrand({ color: typeof q.color === 'string' ? q.color : undefined, radius: typeof q.radius === 'string' ? q.radius : undefined, logo: typeof q.logo === 'string' ? q.logo : undefined });
       const boot = {
-        org: reg.orgSlug ?? reg.orgRef, locale: lang, brand, doctor: one(q.doctor, SLUGISH), specialty: one(q.specialty, SPEC), po: originOfUrl(typeof q.po === 'string' ? q.po : null), sandbox,
+        org: reg.orgSlug ?? reg.orgRef, locale: lang, locales, brand, doctor: one(q.doctor, SLUGISH), specialty: one(q.specialty, SPEC), po: originOfUrl(typeof q.po === 'string' ? q.po : null), sandbox,
         lt: one(q.lt, TOKEN), ref: one(q.ref, REFC), authority: widgetCfg().oidcAuthority, clientId: widgetCfg().oidcClientId, self, version: this.assets.sdkFile().manifest.version, tz: marketTimezone(DEFAULT_MARKET),
       };
       const a = this.assets.appFiles();
       this.secure(res, frameAncestorsOf(ancestors));
-      res.status(200).type('html').send(`<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${h(TEXT[lang].title!)}</title>${a.css ? `<link rel="stylesheet" href="/v1/embed/assets/${a.css}">` : ''}<script type="application/json" id="kx-boot">${jsonScript(boot)}</script><script type="module" src="/v1/embed/assets/${a.main}"></script></head><body><div id="root"></div><noscript>${h(TEXT[lang].nojs!)}</noscript></body></html>`);
+      res.status(200).type('html').send(`<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${h(UI_TEXT[lang].title!)}</title>${a.css ? `<link rel="stylesheet" href="/v1/embed/assets/${a.css}">` : ''}<script type="application/json" id="kx-boot">${jsonScript(boot)}</script><script type="module" src="/v1/embed/assets/${a.main}"></script></head><body><div id="root"></div><noscript>${h(UI_TEXT[lang].nojs!)}</noscript></body></html>`);
     } catch (e) { this.fail(res, e); }
   };
 
@@ -106,13 +120,13 @@ export class EmbedHandlers {
     } catch (e) { this.fail(res, e); }
   };
 
-  callback = (req: Request, res: Response): void => {
+  callback = async (req: Request, res: Response): Promise<void> => {
     try {
       if (!this.hostOk(req)) { res.status(404).end(); return; }
       if (!this.assets.ready()) { this.notBuilt(res); return; }
-      const lang = this.lang(req);
+      const lang = await this.lang(req);
       this.secure(res, "'none'", { 'Referrer-Policy': 'no-referrer' });
-      res.status(200).type('html').send(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${h(TEXT[lang].title!)}</title></head><body><p id="msg" hidden>${lang === 'ar' ? 'يمكنك إغلاق هذه النافذة.' : 'You can close this window.'}</p><script src="/v1/embed/assets/${this.assets.appFiles().callback}"></script></body></html>`);
+      res.status(200).type('html').send(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${h(UI_TEXT[lang].title!)}</title></head><body><p id="msg" hidden>${h(UI_TEXT[lang].callbackClose!)}</p><script src="/v1/embed/assets/${this.assets.appFiles().callback}"></script></body></html>`);
     } catch (e) { this.fail(res, e); }
   };
 
@@ -148,7 +162,7 @@ export class EmbedHandlers {
   // ---- sandbox demo page for providers ---------------------------------------------------------------------------------------------------------
   sandbox = async (req: Request, res: Response): Promise<void> => {
     try {
-      const lang = this.lang(req);
+      const lang = await this.lang(req);
       if (!this.hostOk(req) || !widgetCfg().sandbox) { res.status(404).type('text/plain').send('Not found'); return; }
       const off = await this.enabled();
       if (off) { this.page(res, 403, lang, 'off', 'FEATURE_DISABLED', off); return; }
@@ -163,7 +177,9 @@ export class EmbedHandlers {
       this.secure(res, "'none'");
       const T = lang === 'ar'
         ? { h: 'صفحة تجربة الحجز', p: 'هذه صفحة تجريبية على مضيف الأداة نفسه. الحجز هنا حقيقي لكن عبر مزوّدات تجريبية. للنشر على موقعك أضف أصل موقعك ضمن «مواقع مسموح بها» في إعدادات النمو بعيادتك.', live: 'الأداة', snip: 'مقتطفات التضمين', rolling: 'السكربت (أحدث إصدار)', pinned: 'السكربت (مثبّت مع SRI)', ifr: 'إطار iframe بسيط (بدون SDK)', ao: 'عدد المواقع المسموح بها' }
-        : { h: 'Booking widget sandbox', p: 'A demo page on the widget host itself. Bookings are real but use test providers. To publish on your site, add your site origin under "Allowed sites" in your clinic Growth settings.', live: 'Live widget', snip: 'Embed snippets', rolling: 'Script (latest version)', pinned: 'Script (pinned with SRI)', ifr: 'Plain iframe (no SDK)', ao: 'Allowed sites configured' };
+        : lang === 'fr' || lang === 'es'
+          ? SANDBOX_DRAFT(lang)
+          : { h: 'Booking widget sandbox', p: 'A demo page on the widget host itself. Bookings are real but use test providers. To publish on your site, add your site origin under "Allowed sites" in your clinic Growth settings.', live: 'Live widget', snip: 'Embed snippets', rolling: 'Script (latest version)', pinned: 'Script (pinned with SRI)', ifr: 'Plain iframe (no SDK)', ao: 'Allowed sites configured' };
       res.status(200).type('html').send(`<!doctype html><html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${h(T.h)}</title>${a.css ? `<link rel="stylesheet" href="/v1/embed/assets/${a.css}">` : ''}</head><body><main class="kx wide"><h1>${h(T.h)}</h1><p class="muted">${h(T.p)}</p><p class="muted">${h(T.ao)}: ${origins}</p><h2>${h(T.live)}</h2><div data-kx-widget data-sandbox data-org="${h(reg.orgSlug ?? reg.orgRef)}" data-locale="${lang}"${doctor ? ` data-doctor="${h(doctor)}"` : ''}></div><h2>${h(T.snip)}</h2><h3>${h(T.rolling)}</h3><pre dir="ltr" class="card code">${h(sn.script)}</pre><h3>${h(T.pinned)}</h3><pre dir="ltr" class="card code">${h(sn.scriptPinned ?? '')}</pre><h3>${h(T.ifr)}</h3><pre dir="ltr" class="card code">${h(sn.iframe)}</pre></main><script src="/v1/sdk.js" async></script></body></html>`);
     } catch (e) { this.fail(res, e); }
   };

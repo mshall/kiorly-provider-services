@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit, Inject } from '@nestjs/common';
 import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
-import { KiorlyClient, KiorlyHttpError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { unavailable } from '@kiorly/platform/common/errors';
 import { PartnerRegistry } from '@kiorly/platform/partners/partners-public';
 import { LabClient } from './lab.client';

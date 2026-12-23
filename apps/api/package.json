@@ -9,6 +9,9 @@
     "typecheck": "prisma generate && NODE_OPTIONS='--max-old-space-size=8192' tsc --noEmit -p tsconfig.json",
     "test:unit": "NODE_OPTIONS='--experimental-vm-modules --max-old-space-size=8192' jest --selectProjects unit",
     "test:integration": "NODE_OPTIONS='--experimental-vm-modules --max-old-space-size=12288' jest --selectProjects integration --runInBand --forceExit",
+    "db:seed:demo:deployed": "DEMO_SEED_ALLOWED=true ts-node --transpile-only prisma/demo/seed-deployed.ts",
+    "demo-data:remove": "ts-node --transpile-only scripts/demo-data-remove.ts",
+    "openapi:export": "nest build && node dist/openapi-export.js",
     "prisma:generate": "prisma generate"
   },
   "dependencies": {

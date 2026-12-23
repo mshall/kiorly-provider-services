@@ -3,8 +3,8 @@ import { badRequest, conflict, forbidden, notFound } from '@kiorly/platform/comm
 import { newId } from '@kiorly/platform/common/ids';
 import type { AuthUser } from '@kiorly/platform/common/auth';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
-import { allowed, liveOffers, overlaps, parseOfferInput, previewOffer, TRANSITIONS, type Offer, type OfferAction, type OfferEvent, type OfferStatus, type PublicOffer } from './offers';
-import type { PublicPlansResponse } from './site-plans.catalog';
+import { allowed, liveOffers, overlaps, parseOfferInput, previewOffer, TRANSITIONS, type Offer, type OfferAction, type OfferEvent, type OfferStatus, type PublicOffer } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
+import type { PublicPlansResponse } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 
 const KEY = 'offers';
 const MAX_OFFERS = 500;

@@ -1,7 +1,11 @@
+export type WidgetLocale = 'ar' | 'en' | 'fr' | 'es';
 export interface Boot {
   /** Organisation (clinic) slug of the embed URL. */
   org: string;
-  locale: 'ar' | 'en';
+  /** Resolved by the embed server against platform.i18n_fr / platform.i18n_es: fr/es only when the launch-locked gate is ON. */
+  locale: WidgetLocale;
+  /** Languages selectable under the gate right now. With the gate OFF this is always ['ar', 'en']. */
+  locales: WidgetLocale[];
   brand: { accent: string; onAccent: string; accentText: string; radius: number; logo: boolean };
   doctor: string | null;
   specialty: string | null;
@@ -22,7 +26,8 @@ export interface ProviderCard { id: string; nameEn: string | null; nameAr: strin
 export interface WidgetConfig {
   org: { id: string; slug: string; nameEn: string | null; nameAr: string | null; logoUrl: string | null };
   providers: ProviderCard[];
-  specialties: { code: string; en: string; ar: string }[];
+  /** fr/es labels are MACHINE_DRAFT and are present only when the launch-locked language gate is ON. */
+  specialties: { code: string; en: string; ar: string; fr?: string; es?: string }[];
   patientUrl: string;
   scope: { doctor: string | null; specialty: string | null };
 }

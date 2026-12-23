@@ -15,7 +15,7 @@ const ADMIN = `${PG}/postgres`;
 const DBURL = `${PG}/${DB}?schema=public`;
 Object.assign(process.env, {
   NODE_ENV: 'development', SITE_ENVIRONMENT: 'development', JOBS_ENABLED: 'false', PSP_MODE: 'sandbox-fake', KIORLY_TIMEOUT_MS: '2000', DATABASE_URL: DBURL, TEST_DATABASE_URL: DBURL /* the API test harness (createCtx) empties THIS database, not a per-run jest one */, PORT: String(API),
-  OIDC_ISSUER: `http://localhost:${IDP}`, WEB_BASE_URL: 'http://localhost:5180', STORAGE_LOCAL_DIR: '.data/e2e-widget-vault',
+  OIDC_AUDIENCE: 'kiorly-api' /* the audience the harness signs for and the API verifies */, OIDC_ISSUER: `http://localhost:${IDP}`, WEB_BASE_URL: 'http://localhost:5180', STORAGE_LOCAL_DIR: '.data/e2e-widget-vault',
   PROVIDER_SITES_ENABLED: 'true' /* CLINIC_LINK bookings answer to the provider-sites switch (default OFF); the hermetic widget API turns it on for itself */,
   WIDGET_DEV_ORIGINS: `http://localhost:${SITES}`, WIDGET_RATE_SLOTS_PER_MIN: '500', WIDGET_RATE_BOOKING_PER_MIN: '100', WIDGET_RATE_CONFIRM_PER_MIN: '200', WIDGET_RATE_CONFIG_PER_MIN: '500', WIDGET_RATE_SESSION_PER_MIN: '500',
 });

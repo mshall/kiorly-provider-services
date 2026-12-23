@@ -12,10 +12,10 @@ import { MARKETPLACE_OWNED_ACCESS, MARKETPLACE_OWNED_READS } from '@kiorly/platf
 import { signControlPlaneRequest, signWebhook } from '@kiorly/contracts';
 import { AppModule } from '../src/app.module';
 import { setupApp } from '../src/app.setup';
-import { KiorlyClient } from '../src/kiorly/kiorly-public';
+import { KiorlyClient } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { CatalogService } from '../src/catalog/catalog-public';
 import { FakeKiorly } from './fake-kiorly';
-import { FakePassportMaprReader } from './fake-passport-mapr-reader';
+import { FakePassportMaprReader } from '@kiorly/platform/test-kit/fake-passport-mapr-reader';
 import { fakeMarketplaceAccess, fakeMarketplaceAvailability, fakeMarketplaceReads, fakeMarketplaceRecordsRelay } from './fake-marketplace';
 
 /** The provider's integration harness: the generic part (database, identity key, reset, tokens) comes from @kiorly/platform/test-kit; this file adds what is the provider's own. */

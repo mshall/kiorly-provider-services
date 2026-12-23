@@ -62,7 +62,9 @@ describe('handoff (D06): opaque, single-use, bound, path-safe', () => {
   it('the URL carries only the reference; the store holds only a hash', () => {
     const r = issue(); if (!r.ok) throw new Error('x');
     expect(r.url).toMatch(/^https:\/\/app\.test\.kiorly\.com\/h\/ho_[A-Za-z0-9_-]{22}$/);
-    expect(r.url).not.toMatch(/s1|PAY|confirm|pat-1|\?/);
+    // The ref is random base64url, so it can contain 's1' by chance (flaky). Check the deterministic part only; the regex above already pins the ref to an opaque token.
+    expect(r.url.replace(r.ref, '')).not.toMatch(/s1|PAY|confirm|pat-1|\?/);
+    expect(r.url).toBe(`https://app.test.kiorly.com/h/${r.ref}`);
     expect(r.record.refHash).toBe(handoffHash(r.ref)); expect(r.record.refHash).not.toContain(r.ref);
     expect(r.record.expiresAt.getTime() - NOW.getTime()).toBe(HANDOFF_TTL_S * 1000);
   });

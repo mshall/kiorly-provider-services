@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ApiError, badRequest, notFound } from '@kiorly/platform/common/errors';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
-import { KiorlyClient } from '../kiorly/kiorly-public';
+import { KiorlyClient } from '@kiorly/platform/kiorly-link/kiorly-public';
 
 /**
  * GRW-P2-C (contracts 1.12.0): a Clinic provider asks Kiorly ops to update a verified public profile field. The event carries only the request reference, the

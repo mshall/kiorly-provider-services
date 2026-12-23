@@ -6,7 +6,7 @@ import { PartnerHttpError } from '@kiorly/platform/common/partner-http';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { consentTokenFor } from '@kiorly/platform/common/lab-order-token';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
-import { KiorlyClient, KiorlyHttpError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import type { LabOrder } from '@kiorly/prisma-client';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { LabClient } from './lab.client';

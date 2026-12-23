@@ -7,6 +7,10 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review: a draft that becomes ready runs every required job (draft PRs skip the expensive ones, see HEAVY below).
+    types: [opened, synchronize, reopened, ready_for_review]
+  # On demand full validation of any branch (incl. a draft): Actions > ci > Run workflow. Every job runs.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,12 +42,17 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: "26" }
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }   # data-ownership-check now reads @kiorly/platform/model-databases.json (needs vendor)
       - run: node scripts/tree-gate.mjs
+      - run: node scripts/bridge-register.mjs   # V20.1 section 06: every bridge to the marketplace is registered with owner, reason, removal, expiry
+      - run: node scripts/data-ownership-check.mjs   # V20.1 section 07: no undeclared write to a model another service owns
+      - run: node --test scripts/ci-docs-only-polarity.test.mjs   # AH-V3: aggregate docs-only polarity
 
   # No duplicated code across repositories (founder rule): no tracked file here is byte-identical to a marketplace file, and the schema is exactly the one derived
   # from the marketplace schema at the commit @kiorly/platform was extracted from.
@@ -56,7 +65,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/prepare
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
-      - run: node scripts/duplicate-guard.mjs
+      # Ratcheting no-copies gate (founder approval 23 Dec 2026, option B; scripts/ratchet/README.md): identity-aware baseline, ceiling can only decrease.
+      - name: Fetch the PR base (own repository only; the baseline may not grow against it)
+        if: github.event_name == 'pull_request'
+        run: git fetch --no-tags --depth=1 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+      - name: duplicate guard (ratchet) + report
+        env:
+          RATCHET_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/duplicate-guard.mjs --report reports/no-copies-ratchet.md   # the report is also appended to the job summary
+      - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: no-copies-ratchet-report, path: reports/no-copies-ratchet.md, if-no-files-found: ignore }
       - run: node scripts/derive-schema.mjs --check
 
   typecheck:
@@ -114,6 +134,64 @@ jobs:
         env:
           SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
 
+  # The whole integration suite (every spec under apps/api/test) against a private Postgres 16 service container: the test kit creates and migrates its own throwaway database
+  # per run on port 5433 (KX_TEST_ADMIN_URL), so nothing here touches any other database. Public repository: standard runners, no cost.
+  integration:
+    needs: changes
+    # HEAVY job: skipped on draft pull requests; ci-required FAILS for a draft with code changes, so a draft can never merge on skipped jobs.
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      KX_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5433/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: npx prisma generate
+        working-directory: apps/api
+      - run: npm run test:integration -w apps/api
+
+  # The widget browser suite (embed host, SDK, popup sign-in with a Passport stand-in, origin allow-list, axe): server.cts boots the real provider API on :4393 with its own
+  # throw-away database in the Postgres service, a Passport stand-in on :4394 and the provider test sites on :4392. Public repository: standard runners, no cost.
+  widget-e2e:
+    needs: changes
+    # HEAVY job: skipped on draft pull requests; ci-required FAILS for a draft with code changes, so a draft can never merge on skipped jobs.
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-24.04 # ubuntu-latest can 403 on the Playwright --with-deps apt feeds
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: npx prisma generate
+        working-directory: apps/api
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/widget
+      - run: npm run build -w apps/widget
+      - name: booking widget (embed, SDK, popup sign-in with the stand-in Passport, origin allow-list, a11y)
+        run: npx playwright test -c playwright.config.ts
+        working-directory: apps/widget
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with: { name: playwright-traces, path: apps/widget/test-results, retention-days: 7 }
+
   gitleaks:
     permissions: { contents: read, pull-requests: read } # the called workflow asks for pull-requests: read; a caller that grants less fails at startup
     uses: ./.github/workflows/gitleaks.yml
@@ -122,11 +200,18 @@ jobs:
   ci-required:
     name: ci-required
     if: always()
-    needs: [changes, tree-gate, no-copies, typecheck, unit, build-and-boot-smoke, gitleaks]
+    needs: [changes, tree-gate, no-copies, typecheck, unit, integration, widget-e2e, build-and-boot-smoke, gitleaks]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Draft pull request with code changes cannot be green
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true && needs.changes.outputs.code == 'true'
+        run: |
+          echo "::error::Draft PR: integration and widget-e2e are skipped on drafts. Mark the PR ready for review, or run ci via workflow_dispatch, to run every required job."
+          exit 1
       - uses: mshall/kiorly-workspace/.github/actions/aggregate@88d1e5c71857eff6a2c2fd537da72728a1a9774f
         with:
           needs: ${{ toJSON(needs) }}
-          docs-only: ${{ needs.changes.outputs.code != 'true' }}
+          # Fail-safe (AH-V3): docs-only only when `changes` succeeded and code is exactly 'false'.
+          # An empty output or a failed/cancelled/skipped `changes` job means full verification is required.
+          docs-only: ${{ needs.changes.result == 'success' && needs.changes.outputs.code == 'false' }}

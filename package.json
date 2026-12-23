@@ -13,7 +13,8 @@
     "test:unit": "npm run test:unit -w apps/api",
     "lint:tree": "node scripts/tree-gate.mjs",
     "setup": "node scripts/bootstrap.mjs && npm install --no-audit --no-fund && node scripts/bootstrap.mjs --prisma-client",
-    "derive:schema": "node scripts/derive-schema.mjs"
+    "derive:schema": "node scripts/derive-schema.mjs",
+    "demo-data:remove": "npm run demo-data:remove -w apps/api --"
   },
   "engines": {
     "node": ">=26",
@@ -25,6 +26,7 @@
     "@kiorly/patient-identity": "file:vendor/kiorly-patient-identity",
     "@kiorly/pay-contract": "file:vendor/kiorly-pay-contract",
     "@kiorly/platform": "file:vendor/kiorly-platform",
-    "@kiorly/prisma-client": "file:vendor/kiorly-prisma-client"
+    "@kiorly/prisma-client": "file:vendor/kiorly-prisma-client",
+    "@kiorly/ui-components": "file:vendor/kiorly-ui-components"
   }
 }

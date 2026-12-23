@@ -1,6 +1,6 @@
 import { createCtx, TestCtx } from './harness';
 import { SitePlansService } from '../src/site-plans/site-plans.service';
-import { DEFAULT_CONTENT } from '../src/site-plans/site-plans.catalog';
+import { DEFAULT_CONTENT } from '@kiorly/platform/site-plans-lib/site-plans-lib-public';
 
 const ADMIN = '/api/v1/admin/kiorly-plans';
 const PUBLIC = '/api/v1/public/plans';

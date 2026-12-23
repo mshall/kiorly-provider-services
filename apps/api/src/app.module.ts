@@ -3,7 +3,9 @@ import { ContentI18nModule } from '@kiorly/platform/content-i18n/content-i18n-pu
 import { ServicePortsModule, OwnerClientsModule, assertPortTransportConfig } from '@kiorly/platform/service-ports/service-ports-public';
 import { ProviderPortsModule } from './provider-ports/provider-ports-public';
 import { MarketplaceBridgeModule } from './marketplace-bridge/marketplace-bridge.module';
+import { OpsStaffModule } from './ops-staff/ops-staff.module';
 import { ProviderHealthModule } from './provider-runtime/provider-health';
+import { ProviderFlagSnapshotModule } from './provider-flag-snapshot/provider-flag-snapshot.module';
 import { AddressModule } from '@kiorly/platform/address/address-public';
 import { HomeCareModule } from './homecare/homecare-public';
 import { AuthModule } from '@kiorly/platform/auth/auth-public';
@@ -19,12 +21,13 @@ import { MessagingModule } from '@kiorly/platform/messaging/messaging-public';
 import { ProviderSignalsModule } from './provider-signals/provider-signals-public';
 import { ChannelConfigModule } from '@kiorly/platform/channel-config/channel-config-public';
 import { ProvidersModule } from '@kiorly/platform/providers/providers-public';
-import { KiorlyModule } from './kiorly/kiorly-public';
+import { KiorlyModule } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { CommsModule } from '@kiorly/platform/comms/comms-public';
 import { OnboardingImportModule } from './onboarding-import/onboarding-import-public';
 import { PartnersModule } from '@kiorly/platform/partners/partners-public';
 import { PartnerOnboardingModule } from './partner-onboarding/partner-onboarding-public';
 import { ProviderApplicationsModule } from './provider-applications/provider-applications-public';
+import { ControlCenterEmergencyModule } from '@kiorly/platform/ops/ops-public';
 import { ProviderOpsModule } from './provider-ops/provider-ops-public';
 import { ProviderProvisioningModule } from './provider-provisioning/provider-provisioning-public';
 import { SitePlansModule } from './site-plans/site-plans-public';
@@ -39,12 +42,18 @@ import { PassportModule } from '@kiorly/platform/passport/passport-public';
 import { RelationshipsModule } from '@kiorly/platform/relationships/relationships-public';
 import { OrganizationRegistryModule } from '@kiorly/platform/organization-registry/organization-registry-public';
 import { PatientModule } from '@kiorly/platform/patient/patient-public';
+import { PatientDsarModule } from '@kiorly/platform/patient/patient-dsar.module';
 import { PayModule } from '@kiorly/platform/pay/pay-public';
+import { PatientPayModule } from '@kiorly/platform/patient-pay/patient-pay-public';
+import { FinanceDocumentsModule } from '@kiorly/platform/finance-documents/finance-documents-public';
 import { ProviderDomainsModule, ProviderSubdomainsModule } from './provider-domains/provider-domains-public';
 import { ProviderSitesModule } from './provider-sites/provider-sites-public';
 import { ProviderSiteNursingModule } from './provider-site-nursing/provider-site-nursing-public';
 import { ProviderEntitlementsModule } from './provider-entitlements/provider-entitlements-public';
 import { ProviderSiteSeoModule } from './provider-site-seo/provider-site-seo-public';
+import { ProviderSiteJourneyModule } from './provider-site-journey/provider-site-journey-public';
+import { ProviderSitePageModule } from './provider-site-page/provider-site-page-public';
+import { ProviderSiteDiscoveryModule } from './provider-site-discovery/provider-site-discovery-public';
 import { ProviderSiteBookingModule } from './provider-site-booking/provider-site-booking-public';
 import { ProviderSiteLabModule } from './provider-site-lab/provider-site-lab-public';
 import { ProviderSiteRadiologyModule } from './provider-site-radiology/provider-site-radiology-public';
@@ -61,14 +70,15 @@ import { ApplicantPortalModule } from './applicant-portal/applicant-portal-publi
 import { ReliabilityModule } from '@kiorly/platform/reliability/reliability-public';
 import { WebhooksModule } from '@kiorly/platform/webhooks/webhooks.module';
 import { ProviderRegistryModule } from './provider-registry/provider-registry-public';
+import { ProviderOwnedHandlesModule } from './provider-registry/provider-owned-handles.module';
 import { WebhookRoutingModule } from '@kiorly/platform/common/ports/webhook-routes';
 
 /** The provider service root. Order matters for APP_GUARD (auth before flag guard). Marketplace-zone modules are not part of this repository: the marketplace is reached through the signed HTTP ports only. */
 @Module({
   imports: [
     // service plumbing: provider health first (public route), the signed ports (this service serves booking and provider-directory; it calls the marketplace and the platform), the bridge to marketplace-owned handles
-    ProviderHealthModule, ServicePortsModule, ProviderPortsModule, MarketplaceBridgeModule,
+    ProviderHealthModule, ProviderFlagSnapshotModule, ServicePortsModule, ProviderPortsModule, MarketplaceBridgeModule, OpsStaffModule,
     ...(assertPortTransportConfig().length ? [OwnerClientsModule.register(process.env)] : []), // signed HTTP clients, only when a port is remote
-    PrismaModule, ContentI18nModule, WebhookRoutingModule, ProviderRegistryModule, OutboxModule, MessagingModule, ChannelConfigModule, ProvidersModule, MarketModule, PolicyModule, AuthModule, ControlPlaneModule, KiorlyModule, PatientModule, AddressModule, CatalogModule, EngagementModule, PayModule, CommissionsModule, BookingModule, ApplicantPortalModule, ReliabilityModule, WebhooksModule, CommsModule, OnboardingImportModule, PartnerOnboardingModule, ProviderApplicationsModule, ProviderOpsModule, ProviderProvisioningModule, SitePlansModule, PassportModule, WaitlistModule, ProviderSignalsModule, PharmacyModule, LabModule, ImagingModule, DentalCareModule, VerticalsModule, PartnersModule, TelemedicineModule, HomeCareModule, WidgetModule, OnboardingKpisModule, ProviderSuccessModule, HealthModule, ProfessionalModule, RelationshipsModule, OrganizationRegistryModule, ProviderDomainsModule, ProviderSubdomainsModule, ProviderSitesModule, ProviderEntitlementsModule, ProviderSiteSeoModule, ProviderSiteBookingModule, ProviderSiteDentalModule, ProviderSiteNursingModule, ProviderSiteRadiologyModule, ProviderSiteClinicModule, ProviderSiteLabModule, ProviderSitePharmacyModule],
+    PrismaModule, ContentI18nModule, WebhookRoutingModule, ProviderRegistryModule, ProviderOwnedHandlesModule, OutboxModule, MessagingModule, ChannelConfigModule, ProvidersModule, MarketModule, PolicyModule, AuthModule, ControlCenterEmergencyModule, ControlPlaneModule, KiorlyModule, PatientModule, PatientDsarModule, AddressModule, CatalogModule, EngagementModule, PayModule, PatientPayModule, FinanceDocumentsModule, CommissionsModule, BookingModule, ApplicantPortalModule, ReliabilityModule, WebhooksModule, CommsModule, OnboardingImportModule, PartnerOnboardingModule, ProviderApplicationsModule, ProviderOpsModule, ProviderProvisioningModule, SitePlansModule, PassportModule, WaitlistModule, ProviderSignalsModule, PharmacyModule, LabModule, ImagingModule, DentalCareModule, VerticalsModule, PartnersModule, TelemedicineModule, HomeCareModule, WidgetModule, OnboardingKpisModule, ProviderSuccessModule, HealthModule, ProfessionalModule, RelationshipsModule, OrganizationRegistryModule, ProviderDomainsModule, ProviderSubdomainsModule, ProviderSitesModule, ProviderEntitlementsModule, ProviderSiteSeoModule, ProviderSitePageModule, ProviderSiteDiscoveryModule, ProviderSiteBookingModule, ProviderSiteDentalModule, ProviderSiteNursingModule, ProviderSiteRadiologyModule, ProviderSiteClinicModule, ProviderSiteLabModule, ProviderSitePharmacyModule, ProviderSiteJourneyModule],
 })
 export class AppModule {}

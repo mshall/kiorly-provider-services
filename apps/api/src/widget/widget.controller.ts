@@ -17,6 +17,8 @@ import { WidgetPolicyService } from './widget-policy.service';
 import { WidgetRegistrationService } from './widget-registration.service';
 import { issueWidgetToken } from './widget-token';
 import { widgetCfg } from './widget.config';
+import { specialtyDraft } from '../i18n/provider-copy';
+import { readProviderLocaleSupport } from '../i18n/provider-locale';
 
 const OBJ = { schema: { type: 'object', additionalProperties: true } } as const;
 
@@ -67,7 +69,7 @@ export class WidgetController {
   @Public() @Get('config')
   @ApiOperation({ summary: 'GRW-P1-G widget data: clinic, bookable doctors with visit types and fees (IN_CLINIC only), specialties. Needs X-KX-Widget' })
   @ApiOkResponse({ description: 'Widget configuration', ...OBJ })
-  async config(@Req() req: any, @Query('doctor') doctor?: string, @Query('specialty') specialty?: string) {
+  async config(@Req() req: any, @Query('doctor') doctor?: string, @Query('specialty') specialty?: string, @Query('locale') _locale?: string) {
     const w = req.widget as { org: string } | undefined;
     if (!w) throw new ApiError(401, 'WIDGET_TOKEN_INVALID', 'Widget session is required');
     const providers = await this.prisma.provider.findMany({ where: { clinicId: w.org, status: 'LIVE' }, orderBy: [{ nameEn: 'asc' }], take: 60 });
@@ -80,6 +82,15 @@ export class WidgetController {
     const picked = providers.filter((p) => (!doctorId || p.id === doctorId) && (!specialty || p.specialty === specialty));
     const raw: any = providers[0]?.raw ?? {};
     const specs = await this.catalog.specialties();
+    // fr/es specialty labels are MACHINE_DRAFT and are added only when the launch-locked platform.i18n_fr / platform.i18n_es flags evaluate ON.
+    const support = await readProviderLocaleSupport(this.flags, { market: DEFAULT_MARKET });
+    const localisedSpecs = support['fr']?.selectable || support['es']?.selectable
+      ? specs.map((s: any) => ({
+        ...s,
+        ...(support['fr']?.selectable && specialtyDraft(s.code, 'fr') ? { fr: specialtyDraft(s.code, 'fr') } : {}),
+        ...(support['es']?.selectable && specialtyDraft(s.code, 'es') ? { es: specialtyDraft(s.code, 'es') } : {}),
+      }))
+      : specs;
     return {
       org: { id: w.org, slug: (req.widget as any).orgSlug, nameEn: providers[0]?.clinicNameEn ?? raw.clinic?.nameEn ?? null, nameAr: providers[0]?.clinicNameAr ?? raw.clinic?.nameAr ?? null, logoUrl: typeof raw.clinic?.logoUrl === 'string' && /^https:\/\//.test(raw.clinic.logoUrl) ? raw.clinic.logoUrl : null },
       providers: picked.map((p) => {
@@ -87,7 +98,7 @@ export class WidgetController {
         const fees = (prov.fees ?? []).filter((f: any) => this.catalog.feeLocation(p, f) !== 'HOME').map((f: any) => ({ typeId: f.appointmentTypeId, nameEn: f.nameEn ?? null, nameAr: f.nameAr ?? null, amountMinor: Math.round(Number(f.amount) * 100), currency: f.currency ?? p.currency }));
         return { id: p.id, nameEn: p.nameEn, nameAr: p.nameAr, specialty: p.specialty, titleEn: prov.titleEn ?? null, titleAr: prov.titleAr ?? null, photoUrl: typeof (prov.photoUrl ?? null) === 'string' && /^https:\/\//.test(prov.photoUrl) ? prov.photoUrl : null, rating: { average: p.ratingAvg, count: p.ratingCount }, acceptsDeposit: p.acceptsDeposit, fees };
       }).filter((p) => p.fees.length > 0),
-      specialties: specs.filter((s: any) => picked.some((p) => p.specialty === s.code)),
+      specialties: localisedSpecs.filter((s: any) => picked.some((p) => p.specialty === s.code)),
       patientUrl: widgetCfg().patientUrl,
       scope: { doctor: doctorId ?? null, specialty: specialty ?? null },
     };

@@ -8,12 +8,14 @@ import { ApiError, badRequest, conflict, forbidden, notFound, unavailable, unpro
 import { newId } from '@kiorly/platform/common/ids';
 import { CatalogService } from '../catalog/catalog-public';
 import { passportScaleOn } from '@kiorly/platform/common/passport-scale-flags';
+import { isPortRemote } from '@kiorly/platform/service-ports/service-ports-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { providerSitesOn, PROVIDER_SITES_VAR } from '../provider-sites/provider-sites-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
 import { MarketService } from '@kiorly/platform/market/market-public';
-import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
+import { ReviewInviteService } from './review-invite.service';
 import { PatientService } from '@kiorly/platform/patient/patient-public';
 import { PayService } from '@kiorly/platform/pay/pay-public';
 import { BOOKING_GROWTH, REWARDS_PORT, SPONSORED_DISCOUNT_PORT, type BookingGrowthContext, type BookingGrowthPort, type RewardsPort, type SponsoredDiscountPort } from '@kiorly/platform/common/ports/growth.port';
@@ -67,6 +69,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     private readonly pay: PayService,
     private readonly engagement: EngagementService,
     private readonly outbox: OutboxService,
+    private readonly reviewInvite: ReviewInviteService,
     private readonly markets: MarketService,
     private readonly addresses: AddressService,
     @Inject(BOOKING_GROWTH) private readonly growth: BookingGrowthPort,
@@ -229,7 +232,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     const p = await this.prisma.provider.findUnique({ where: { id: i.providerId } });
     if (!p) throw notFound('PROVIDER_NOT_FOUND', 'Provider not found');
     await this.markets.assertLive(p.market);
-    if (passportScaleOn('LAUNCH') && (i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') {
+    // SAFETY: the launch gate state (PAUSED, KILL ...) belongs to the marketplace. When the marketplace handles are remote this service never decides on its OWN env switch (a provider process that missed
+    // PASSPORT_LAUNCH_READINESS_ENABLED would otherwise skip the gate and book into a paused market): the handle is always asked, and an unreachable marketplace refuses (typed 503), never opens.
+    if ((passportScaleOn('LAUNCH') || isPortRemote('service-handle-marketplace' as never, process.env)) && (i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') {
       const city = p.governorate?.toLowerCase() || undefined;
       await this.launchGate?.assertAllowed({ country: p.market, governorate: city, city, area: normalizeDistrict(p.area) ?? undefined, specialty: p.specialty?.toLowerCase() || undefined, providerType: (p.profession ?? 'PHYSICIAN').toLowerCase() }, 'NEW_MARKETPLACE_BOOKING');
     }
@@ -746,7 +751,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
           if (b.depositStatus === 'PAID') { await this.pay.releaseForBooking(b.id, 'COMPLETED'); await this.prisma.bookingIntent.update({ where: { id: b.id }, data: { depositStatus: 'RELEASED' } }); }
           // KXMHV08: a care plan asks for a review after the FIRST completed visit and at plan end, not after every visit
           const skipInvite = !!b.carePlanId && (await this.prisma.bookingIntent.count({ where: { carePlanId: b.carePlanId, status: 'COMPLETED' } })) > 1;
-          if (!skipInvite) await this.engagement.scheduleReviewInvite({ id: b.id, sub: b.sub }, params);
+          if (!skipInvite) await this.reviewInvite.request(this.prisma, b, params); // one writer: the marketplace trust service (DEFECT-13)
           if (b.serviceLocation === 'HOME') await this.emitHome(b, 'FINISHED');
           break;
         }
@@ -882,6 +887,20 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Nightly: non-terminal intents idle > 24 h (and unresolved uncertain calls) are re-read via GET /bookings/:ref (KX-09 §05). */
+  /**
+   * Marketplace manual attribution correction, provider half (platform handle command booking.applyAttributionCorrection, business key attr-correct:<decisionId>).
+   * The row lock and the update run in THIS service's own transaction; the marketplace serialises corrections of one booking on its side and writes the decision,
+   * audit and outbox rows. Replaying the same command writes the same values.
+   */
+  async applyAttributionCorrection(bookingId: string, origin: string, decisionId: string): Promise<{ updated: boolean }> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "BookingIntent" WHERE "id" = ${bookingId} FOR UPDATE`;
+      if (!rows.length) return { updated: false };
+      await tx.bookingIntent.update({ where: { id: bookingId }, data: { acquisitionOrigin: origin, attributionDecisionId: decisionId } });
+      return { updated: true };
+    });
+  }
+
   async reconcileNightly(now = new Date()) {
     const cutoff = new Date(now.getTime() - 24 * 3600_000);
     const rows = await this.prisma.bookingIntent.findMany({

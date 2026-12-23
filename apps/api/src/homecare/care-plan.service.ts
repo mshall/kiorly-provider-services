@@ -6,10 +6,11 @@ import { badRequest, conflict, forbidden, notFound, unavailable } from '@kiorly/
 import { newId } from '@kiorly/platform/common/ids';
 import { AddressService } from '@kiorly/platform/address/address-public';
 import { BookingService } from '../booking/booking-public';
+import { ReviewInviteService } from '../booking/review-invite.service';
 import { CatalogService } from '../catalog/catalog-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
-import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '../kiorly/kiorly-public';
+import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { PatientService } from '@kiorly/platform/patient/patient-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 
@@ -20,7 +21,7 @@ import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
  */
 @Injectable()
 export class CarePlanService {
-  constructor(private readonly prisma: PrismaService, private readonly kiorly: KiorlyClient, private readonly flags: FlagsService, private readonly catalog: CatalogService, private readonly addresses: AddressService, private readonly patients: PatientService, private readonly booking: BookingService, private readonly engagement: EngagementService, @Optional() @Inject(PRODUCT_GROWTH) private readonly growth?: ProductGrowthPort) {} // GRW-P4-B2/P4-A: product decision (optional: absent = exactly as before)
+  constructor(private readonly prisma: PrismaService, private readonly kiorly: KiorlyClient, private readonly flags: FlagsService, private readonly catalog: CatalogService, private readonly addresses: AddressService, private readonly patients: PatientService, private readonly booking: BookingService, private readonly engagement: EngagementService, private readonly reviewInvite: ReviewInviteService, @Optional() @Inject(PRODUCT_GROWTH) private readonly growth?: ProductGrowthPort) {} // GRW-P4-B2/P4-A: product decision (optional: absent = exactly as before)
 
   /** Visit plans: where the visits happen and the service (fee entry) for that location; IN_CLINIC is for physiotherapy at the clinic. */
   private async target(p: Awaited<ReturnType<CatalogService['getRow']>>, location: 'HOME' | 'IN_CLINIC', typeId?: string) {
@@ -124,7 +125,10 @@ export class CarePlanService {
     for (const appt of data.cancelledAppointmentIds ?? []) await this.booking.applyEvent({ type: 'CANCELLED_BY_CLINIC', data: { appointmentId: appt, cancelledBy: 'CLINIC', depositRefundable: true } });
     // KXMHV08: review at plan end (the first completed visit already got its invitation)
     const last = await this.prisma.bookingIntent.findFirst({ where: { carePlanId: plan.id, status: 'COMPLETED' }, orderBy: { startsAt: 'desc' } });
-    if (last) await this.engagement.scheduleReviewInvite({ id: last.id, sub: last.sub }, { doctor: '', time: last.startsAt.toISOString() }).catch(() => undefined);
+    if (last) {
+      const doc = await this.prisma.provider.findUnique({ where: { id: last.providerId }, select: { nameAr: true, nameEn: true } });
+      await this.reviewInvite.request(this.prisma, last, { doctor: doc?.nameAr ?? doc?.nameEn ?? '', time: last.startsAt.toISOString() }).catch(() => undefined);
+    }
     return 'APPLIED';
   }
 }
