@@ -3,7 +3,9 @@
 // Scans apps/api/src (not specs, not the generated prisma wrapper) for `<prisma|tx|db|client>.<model>.<create|update|upsert|delete...>(`.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-const md = JSON.parse(readFileSync('apps/api/boundaries/generated/model-databases.json', 'utf8'));
+import { createRequire } from 'node:module';
+// The generated model->database ownership map is published once by @kiorly/platform (dist/model-databases.json via the './*.json' export).
+const md = JSON.parse(readFileSync(createRequire(import.meta.url).resolve('@kiorly/platform/model-databases.json'), 'utf8'));
 const reg = JSON.parse(readFileSync('docs/DATA_OWNERSHIP.json', 'utf8'));
 const low = Object.fromEntries(Object.keys(md).map((k) => [k[0].toLowerCase() + k.slice(1), k]));
 const declared = new Set(reg.exceptions.map((e) => e.model));
