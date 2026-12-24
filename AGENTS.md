@@ -26,3 +26,4 @@ Public repository: no secrets (see `.env.example` for names only), no real data.
 - A pending decision blocks only its dependent workstream; independent work continues.
 - Register statuses: Approved, Pending Approval, In Progress, Implemented, Verified, Closed, Blocked. Founder approval alone never means implemented; closing needs measurable evidence and independent verification.
 - Never expose root credentials, MFA codes or unrestricted admin sessions to agents.
+- **Global Agent Operating Policy v1.0 (GAOP, founder P0 policy, 24 Dec 2026):** follow `_docs/governance/GLOBAL_AGENT_OPERATING_POLICY.md` in `mshall/kiorly-clinic` (https://github.com/mshall/kiorly-clinic/blob/main/_docs/governance/GLOBAL_AGENT_OPERATING_POLICY.md). Linked by version, never copied; if unreachable, use its 12 rules in section 2.

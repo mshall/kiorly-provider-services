@@ -57,7 +57,7 @@ jobs:
   release:
     needs: build-push
     if: inputs.release
-    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@main
+    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@188aee2a10a7c64911640b0588e8249472aed59a
     with:
       tags: platform-provider=${{ needs.build-push.outputs.tag }}
       smoke_urls: https://api.test.kiorly.com/api/v1/health/ready
