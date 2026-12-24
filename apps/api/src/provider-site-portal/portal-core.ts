@@ -1,6 +1,8 @@
 /** V6 B04 pure rules: which products can be linked, the server-side return path of a ticket, and the switches. Contract: docs/PROVIDER_SITE_PATIENT_VIEW.md. */
 export const PORTAL_LINK_VAR = 'PROVIDER_SITE_PORTAL_LINK_ENABLED';
 export const portalLinkOn = (env: NodeJS.ProcessEnv = process.env): boolean => env[PORTAL_LINK_VAR] === 'true';
+/** A link can only complete with the switch on AND a controlled https origin to point at (the same shape the V5-F handoff accepts). */
+export const portalLinkReady = (env: NodeJS.ProcessEnv = process.env): boolean => portalLinkOn(env) && /^https:\/\/[a-z0-9.-]+$/.test(env.PROVIDER_SITE_PLATFORM_ORIGIN ?? '');
 
 /** Only products whose claim rule needs a VERIFIED phone and that sit behind no founder-gated Passport portal flag. */
 export const PORTAL_PRODUCTS = ['CLINIC', 'LAB'] as const;

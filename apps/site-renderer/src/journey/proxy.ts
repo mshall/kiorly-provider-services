@@ -8,7 +8,7 @@ export const JOURNEY_BODY_LIMIT = 32 * 1024;
 const PRODUCT = "(?:clinic|pharmacy|lab|dental|radiology|nursing)";
 const ID = "[A-Za-z0-9_-]{4,80}";
 const GET = new RegExp(`^(?:|/${PRODUCT}/requests/${ID})$`);
-const POST = new RegExp(`^(?:/session|/${PRODUCT}/(?:catalog|service|availability|quote|requests|requests/${ID}/cancel))$`);
+const POST = new RegExp(`^(?:/session|/${PRODUCT}/(?:catalog|service|availability|quote|requests|requests/${ID}/(?:cancel|portal-link)))$`);
 
 export const isJourneyPath = (url: string): boolean => url === JOURNEY_PATH || url.startsWith(`${JOURNEY_PATH}/`) || url.startsWith(`${JOURNEY_PATH}?`);
 /** 0 when the method and path are one of the journey routes, else the status to refuse with. */

@@ -325,3 +325,89 @@ describe("client address handed upstream", () => {
     expect(await sentAddress(xff, peer)).toBe(expected);
   });
 });
+
+const LINK = `https://app.test.kiorly.example/h/ho_${"a".repeat(22)}`;
+const assign = vi.fn();
+/** jsdom cannot navigate, so the script gets a window whose `location.assign` is observed. */
+const runObserved = (script: string) => new Function("window", script)({ document, sessionStorage: window.sessionStorage, crypto: window.crypto, fetch: window.fetch, location: { assign } });
+const caps = (extra: Record<string, unknown>) => ({ "": { body: { products: [{ product: "clinic", open: true }], market: "EG", ...extra } } });
+
+async function toSent(over: Record<string, Answer | Answer[]>, product: Product = "clinic") {
+  api(product, over);
+  runObserved(load("en"));
+  await click(JOURNEY_STRINGS.en[`cta_${product}`]);
+  await click(product === "clinic" ? "Visit" : (ITEMS[product].name as { en: string }).en);
+  await until(() => journey().querySelector(".ps-times button"));
+  (journey().querySelector(".ps-times button") as HTMLButtonElement).click();
+  await until(() => document.getElementById("ps-phone"));
+}
+const posted = () => sent.filter((s) => s.path.endsWith("/requests") && s.method === "POST");
+
+describe("save to my account (B04)", () => {
+  beforeEach(() => { sent = []; assign.mockClear(); window.sessionStorage.clear(); });
+
+  it("saves a request: asks for the link with the guest session, follows it, keeps nothing", async () => {
+    await toSent({ ...caps({ accountLink: ["clinic", "lab"] }), "/clinic/requests/req_0001/portal-link": { body: { url: LINK, expiresAt: soon() } } });
+    fill(); submit();
+    await click(JOURNEY_STRINGS.en.save);
+    await until(() => assign.mock.calls.length);
+    expect(assign).toHaveBeenCalledWith(LINK);
+    const call = sent.find((s) => s.path === "/clinic/requests/req_0001/portal-link")!;
+    expect([call.method, call.body, call.headers["x-kiorly-guest-session"]]).toEqual(["POST", undefined, "gs-1"]);
+    expect(JSON.stringify(window.sessionStorage)).not.toContain("ho_");
+    expect(document.body.innerHTML).not.toContain("ho_");
+  });
+
+  it("offers nothing unless the server says linking can complete for that product", async () => {
+    for (const extra of [{}, { accountLink: ["lab"] }, { accountLink: ["dental"] }]) {
+      sent = []; window.sessionStorage.clear();
+      await toSent(caps(extra));
+      fill(); submit();
+      await until(() => journey().textContent!.includes(JOURNEY_STRINGS.en.sent));
+      expect(byText(JOURNEY_STRINGS.en.save)).toBeUndefined();
+    }
+  });
+
+  it("does not follow a link of any other shape, and stops offering when the server refuses", async () => {
+    await toSent({ ...caps({ accountLink: ["clinic"] }), "/clinic/requests/req_0001/portal-link": [{ body: { url: "https://evil.example/x" } }, { status: 403, body: { code: "FEATURE_DISABLED" } }] });
+    fill(); submit();
+    await click(JOURNEY_STRINGS.en.save);
+    await until(() => journey().querySelector(".ps-save [role=alert]"));
+    await click(JOURNEY_STRINGS.en.save);
+    await until(() => journey().querySelector(".ps-save")!.textContent!.includes(JOURNEY_STRINGS.en.saveUnavailable));
+    expect(byText(JOURNEY_STRINGS.en.save)!.disabled).toBe(true);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("sends the phone in international form only", async () => {
+    for (const [typed, expected] of [["+20 (100) 000-0009", "+201000000009"], ["00971 50 000 0000", "+971500000000"], ["+\u0662\u0660 100 000 0009", "+201000000009"]]) {
+      sent = []; window.sessionStorage.clear();
+      await toSent(caps({}));
+      fill("Test Person", typed!); submit();
+      await until(() => posted().length);
+      expect((posted()[0]!.body!.contact as { phone: string }).phone).toBe(expected);
+    }
+  });
+
+  it("converts an Egyptian mobile on an Egyptian site only after the patient sends again", async () => {
+    await toSent(caps({}));
+    fill("Test Person", "0100 000 0009"); submit();
+    const input = document.getElementById("ps-phone") as HTMLInputElement;
+    expect(input.value).toBe("+201000000009");
+    expect(document.getElementById("ps-phone-e")!.textContent).toBe(JOURNEY_STRINGS.en.phoneCheck);
+    expect(posted()).toEqual([]);
+    submit();
+    await until(() => posted().length);
+  });
+
+  it("rejects ambiguous numbers, and national numbers where the market does not settle the country", async () => {
+    for (const [typed, market] of [["0100 000 0009", "AE"], ["1000000009", "EG"], ["02 2345 6789", "EG"], ["+20 (0) 100 000 0009", "EG"], ["+20 0100 000 0009", "EG"], ["+0100 000 0009", "EG"], ["phone", "EG"]]) {
+      sent = []; window.sessionStorage.clear();
+      await toSent(caps({ market }));
+      fill("Test Person", typed!); submit();
+      expect(document.getElementById("ps-phone-e")!.textContent, typed).toBe(JOURNEY_STRINGS.en.errPhone);
+      expect((document.getElementById("ps-phone") as HTMLInputElement).value).toBe(typed);
+      expect(posted()).toEqual([]);
+    }
+  });
+});

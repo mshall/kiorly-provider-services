@@ -4,7 +4,7 @@ import { ApiError } from '@kiorly/platform/common/errors';
 import type { RateLimiter } from '@kiorly/platform/common/rate-limit';
 import type { Resolution } from '../provider-domains/provider-domains-public';
 import type { IssueOutcome } from '../provider-site-booking/provider-site-booking-public';
-import { isPortalProduct, portalLinkOn, ticketPath } from '../provider-site-portal/portal-core';
+import { PORTAL_PRODUCTS, isPortalProduct, portalLinkReady, ticketPath } from '../provider-site-portal/portal-core';
 import { AdapterError, type AdapterGateway, type Operation, type ProductKey, type PublicProjection, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
 import { parseAvailability, parseCancel, parseCatalog, parseDetail, parseIdempotencyKey, parseQuote, parseRequest, parseRequestId, type Parsed } from './journey-input';
 import type { JourneyLimits } from './journey-limits';
@@ -33,6 +33,7 @@ export interface JourneyDeps {
 }
 export interface Caller { headers: Headers; ip: string | undefined }
 type Scope = { siteId: string; organizationId: string; branchId: string | null };
+type SiteScope = Scope & { market: string };
 
 const closed = (code: string, message = 'This is not available online right now'): ApiError => new ApiError(503, code, message, { closed: true });
 const notFound = (): ApiError => new ApiError(404, 'REQUEST_NOT_FOUND', 'Request not found');
@@ -62,13 +63,13 @@ export class ProviderSiteJourneyService {
     if (!r.ok) throw new ApiError(429, 'GROWTH_RATE_LIMITED', 'Too many requests, try again later', { retryAfterSec: r.retryAfterSec });
   }
 
-  private async site(c: Caller, bucket: string, perIp: number): Promise<Scope> {
+  private async site(c: Caller, bucket: string, perIp: number): Promise<SiteScope> {
     // The address limit comes before any lookup, so a flood cannot reach the registry.
     await this.hit(`ip-${bucket}`, this.d.clientHash(c.ip), perIp);
     const r = await this.d.resolve(c.headers);
     // only the canonical host serves; an alias, an unknown host and an unsigned caller get the same closed answer
     if (r.kind !== 'SERVE' || r.action !== 'RENDER') throw new ApiError(404, 'SITE_NOT_AVAILABLE', 'This site is not available');
-    return { siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId };
+    return { siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId, market: r.market };
   }
 
   private product(slug: string): ProductKey {
@@ -99,7 +100,7 @@ export class ProviderSiteJourneyService {
 
   private async call<T>(scope: Scope, product: ProductKey, op: Operation, locale: string, subjectId: string | null, input: unknown, idempotencyKey?: string): Promise<T> {
     try {
-      return await this.d.gateway.call<T>({ ...scope, product, source: 'DIRECT' }, op, { locale, actor: { kind: 'GUEST', ...(subjectId ? { subjectId } : {}) }, ...(idempotencyKey ? { idempotencyKey } : {}) }, input);
+      return await this.d.gateway.call<T>({ siteId: scope.siteId, organizationId: scope.organizationId, branchId: scope.branchId, product, source: 'DIRECT' }, op, { locale, actor: { kind: 'GUEST', ...(subjectId ? { subjectId } : {}) }, ...(idempotencyKey ? { idempotencyKey } : {}) }, input);
     } catch (e) {
       const out = e instanceof AdapterError ? publicError(e) : closed('TEMPORARILY_UNAVAILABLE');
       if (out.getStatus() >= 500) this.log.warn(`journey closed product=${product} op=${op} code=${out.code}`);
@@ -111,7 +112,9 @@ export class ProviderSiteJourneyService {
     const scope = await this.site(c, 'read', this.d.limits().readPerMinIp);
     const p = await this.projection(scope.siteId);
     if (!p) throw new ApiError(404, 'SITE_NOT_AVAILABLE', 'This site is not available');
-    return { defaultLocale: p.defaultLocale, locales: p.locales, products: p.products.map((x) => ({ product: x.product.toLowerCase(), open: x.moduleRefs.includes(JOURNEY_MODULES[x.product]) && this.d.gateway.has(x.product) })) };
+    // V6 B04: named only when a link could complete, so the page never offers an action that would fail
+    const accountLink = portalLinkReady() && this.d.issueTicket ? PORTAL_PRODUCTS.filter((x) => this.d.gateway.has(x)).map((x) => x.toLowerCase()) : [];
+    return { defaultLocale: p.defaultLocale, locales: p.locales, market: scope.market, ...(accountLink.length ? { accountLink } : {}), products: p.products.map((x) => ({ product: x.product.toLowerCase(), open: x.moduleRefs.includes(JOURNEY_MODULES[x.product]) && this.d.gateway.has(x.product) })) };
   }
 
   async session(c: Caller) {
@@ -190,7 +193,7 @@ export class ProviderSiteJourneyService {
 
   /** V6 B04: a ticket only the session that made the request can ask for; it is useless without a Passport account whose verified phone matches (docs/PROVIDER_SITE_PATIENT_VIEW.md). */
   async portalLink(c: Caller, slug: string, id: string) {
-    if (!portalLinkOn()) throw new ApiError(403, 'FEATURE_DISABLED', 'Linking site requests is not enabled in this environment');
+    if (!portalLinkReady()) throw new ApiError(403, 'FEATURE_DISABLED', 'Linking site requests is not enabled in this environment');
     const scope = await this.site(c, 'portal-link', this.d.limits().cancelPerMinIp);
     const product = this.product(slug);
     const sub = this.guest(c, scope);

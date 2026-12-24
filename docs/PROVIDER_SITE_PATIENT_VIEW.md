@@ -41,11 +41,19 @@ Base `/api/v1/public/provider-sites` (already routed to provider-services; no in
 | `POST portal/links` body `{ticket}` | signed-in patient (bearer) | `{linked: true}` |
 | `GET portal/requests` | signed-in patient (bearer) | `{items:[{product, reference, site, createdAt, available, request?, payment?, fulfillment?, release?, updatedAt?, startsAt?, endsAt?}]}`, newest 20 per product |
 
+## On the provider page (`apps/site-renderer`)
+
+| Rule | Behaviour |
+|---|---|
+| Offered only when it can complete | `GET journey` names `accountLink` only with the switch on and a controlled https `PROVIDER_SITE_PLATFORM_ORIGIN`; the page shows the button only for a product named there, after a request and on its status view |
+| The link | followed at once with `location.assign`, only if it has the `/h/ho_...` https shape; never shown, stored or logged. The page does not know the platform origin, so the host is trusted from provider-services |
+| Phone entry | international form (`+` or `00`); Arabic digits and separators are normalised. `(0)`, a national number, or `+200...` is refused |
+| One certain conversion | an Egyptian mobile (`01[0125]` and 8 digits) on a site of the `EG` market is rewritten to `+20...`; the patient sees it and must send again. No other market is converted |
+
 ## Limits and not built
 
-- The page button that calls `portal-link` belongs to the renderer (`apps/site-renderer`); it is not part of this change.
 - Pharmacy is not linkable: its receipt claim is by possession of a code only, so a leaked link would be enough. It needs a phone-matched rule first.
-- The phone on the request must be in international form (`+20...`). A national form (`010...`) does not match, so linking is refused (fail closed).
+- The API compares phone numbers exactly and guesses no country. A request sent with a national form cannot be linked (fail closed); the page collects international form.
 - A patient who closed the tab **without** linking cannot recover the request online. Recovery by verified phone alone would let a recycled or shared number read another person's request; it needs a founder decision.
 - After a claim the original tab no longer shows the request (existing rule): the portal does.
 - A claim moves every request of that guest session on that site and product (existing `claimGuest` rule).
