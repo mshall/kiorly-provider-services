@@ -1,5 +1,5 @@
 import { DEFAULT_MARKET } from '@kiorly/platform/market/market-core-public';
-import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
+import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 import { Body, Controller, Get, HttpCode, Post, Query, Req, Inject } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
@@ -41,7 +41,7 @@ export class WidgetController {
     private readonly policy: WidgetPolicyService,
     private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
-    @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads
+    @Inject(SVC.growthOwner) private readonly growthOwner: ServiceHandles['growthOwner']
   ) {}
 
   @Public() @Post('session') @HttpCode(200)
@@ -76,7 +76,7 @@ export class WidgetController {
     let doctorId: string | undefined;
     if (doctor) {
       doctorId = providers.find((p) => p.id === doctor)?.id;
-      if (!doctorId) { const s = await this.marketOwned.growthSlug.findFirst({ where: { entityType: 'DOCTOR', slug: String(doctor).slice(0, 80) }, select: { entityId: true } }); doctorId = providers.find((p) => p.id === s?.entityId)?.id; }
+      if (!doctorId) { const ds = await this.growthOwner.slugSnapshot({ entityType: 'DOCTOR', slug: String(doctor).slice(0, 80) }); const s = ds?.items?.find((r) => r.entityType === 'DOCTOR' && r.slug === String(doctor).slice(0, 80)); doctorId = providers.find((p) => p.id === s?.entityId)?.id; }
       if (!doctorId) throw notFound('WIDGET_DOCTOR_NOT_FOUND', 'This doctor is not available in this widget');
     }
     const picked = providers.filter((p) => (!doctorId || p.id === doctorId) && (!specialty || p.specialty === specialty));
