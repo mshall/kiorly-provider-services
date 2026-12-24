@@ -24,7 +24,7 @@ npm run test:unit
 npm run build
 ```
 
-Integration suites need Postgres 16: `TEST_DATABASE_URL=postgresql://.../<empty database> npm run test:integration -w apps/api`
+Integration suites need Postgres 18 (the newest engine RDS offers): `TEST_DATABASE_URL=postgresql://.../<empty database> npm run test:integration -w apps/api`
 (or a Postgres at `127.0.0.1:5433`, one private database per run). The marketplace is replaced by test doubles
 (`apps/api/test/fake-marketplace.ts`); the harness itself comes from `@kiorly/platform/test-kit`.
 

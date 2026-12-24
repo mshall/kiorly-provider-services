@@ -112,7 +112,7 @@ jobs:
         working-directory: apps/api
       - run: npm run test:unit
 
-  # Own process, own database (Postgres 16 service container), own config: build, apply the baseline migrations, boot, health, onboarding read/write, signed port call.
+  # Own process, own database (Postgres 18 service container), own config: build, apply the baseline migrations, boot, health, onboarding read/write, signed port call.
   build-and-boot-smoke:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -120,7 +120,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: provider_smoke
@@ -142,7 +142,7 @@ jobs:
         env:
           SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
 
-  # The whole integration suite (every spec under apps/api/test) against a private Postgres 16 service container: the test kit creates and migrates its own throwaway database
+  # The whole integration suite (every spec under apps/api/test) against a private Postgres 18 service container: the test kit creates and migrates its own throwaway database
   # per run on port 5433 (KX_TEST_ADMIN_URL), so nothing here touches any other database. Public repository: standard runners, no cost.
   integration:
     needs: changes
@@ -152,7 +152,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports: ["5433:5432"]
@@ -178,7 +178,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports: ["5433:5432"]
