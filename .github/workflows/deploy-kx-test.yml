@@ -137,7 +137,7 @@ jobs:
     needs: [build-push, migrate]
     # the migration step is optional (skipped = off); a failed or cancelled step stops the release
     if: inputs.release && always() && needs.build-push.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
-    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@188aee2a10a7c64911640b0588e8249472aed59a
+    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@9ecb475350001bd7ea97e1eee60c5d5cb6b6e4be
     with:
       tags: platform-provider=${{ needs.build-push.outputs.tag }}
       smoke_urls: https://api.test.kiorly.com/api/v1/health/ready
