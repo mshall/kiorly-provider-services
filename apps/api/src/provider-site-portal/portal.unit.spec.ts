@@ -17,8 +17,8 @@ const sl = (h: number) => refOf({ kind: 'SLOT', providerId: 'p1', typeId: 't1', 
 const PHONE = '+201000000001';
 const owner: Patient = { sub: 'sub-owner', phone: PHONE, phoneVerified: true, ip: '10.0.0.9' };
 
-beforeAll(() => { process.env[PORTAL_LINK_VAR] = 'true'; });
-afterAll(() => { delete process.env[PORTAL_LINK_VAR]; });
+beforeAll(() => { process.env[PORTAL_LINK_VAR] = 'true'; process.env.PROVIDER_SITE_PLATFORM_ORIGIN = 'https://app.test.kiorly.example'; });
+afterAll(() => { delete process.env[PORTAL_LINK_VAR]; delete process.env.PROVIDER_SITE_PLATFORM_ORIGIN; });
 
 function setup() {
   const env = build();
@@ -164,5 +164,24 @@ describe('provider-site patient view and portal handoff (B04)', () => {
     expect(readTicketPath(ticketPath('LAB', 'ord_1')!)).toEqual({ product: 'LAB', requestId: 'ord_1' });
     for (const p of ['/patient', '/patient/appointments/x', '/patient/site-requests/dental/x', '/patient/site-requests/clinic/a/b']) expect(readTicketPath(p)).toBeNull();
     expect(ticketPath('CLINIC', '../x')).toBeNull();
+  });
+});
+
+describe('the page is told about linking only when it can complete (B04b)', () => {
+  const ORIGIN = 'PROVIDER_SITE_PLATFORM_ORIGIN';
+  const before = process.env[ORIGIN];
+  afterAll(() => { if (before === undefined) delete process.env[ORIGIN]; else process.env[ORIGIN] = before; process.env[PORTAL_LINK_VAR] = 'true'; });
+
+  it('needs the switch and a controlled https origin; names only linkable products with an adapter', async () => {
+    const t = setup();
+    const caps = () => t.journey.capabilities(t.who()) as Promise<{ accountLink?: string[] }>;
+    for (const [on, origin] of [['false', 'https://app.test.kiorly.example'], ['true', ''], ['true', 'http://app.test.kiorly.example'], ['true', 'https://app.test.kiorly.example/path']]) {
+      process.env[PORTAL_LINK_VAR] = on; process.env[ORIGIN] = origin;
+      expect(await caps()).not.toHaveProperty('accountLink');
+      expect(await fail(t.journey.portalLink(t.who(await t.session()), 'clinic', 'csr_x'))).toEqual([403, 'FEATURE_DISABLED']);
+    }
+    process.env[PORTAL_LINK_VAR] = 'true'; process.env[ORIGIN] = 'https://app.test.kiorly.example';
+    // the fixture gateway has the Clinic adapter only
+    expect((await caps()).accountLink).toEqual(['clinic']);
   });
 });

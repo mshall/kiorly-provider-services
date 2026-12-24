@@ -83,6 +83,26 @@ export function journeyClient(win: Window & typeof globalThis): void {
   const idle = (): void => { live.textContent = ""; panel.removeAttribute("aria-busy"); };
   const contactLink = (): HTMLElement | null => (cfg.contact ? el("a", { href: "#contact", class: "ps-link" }, t.useContact!) : null);
 
+  /** Set from the capabilities answer: products whose request can be saved to a Kiorly account right now, and the site's market. Never stored. */
+  let linkable: string[] = [];
+  let market = "";
+  /**
+   * The request is matched to an account by its phone number, so it is collected in international form. No country is guessed: only an Egyptian mobile typed
+   * on a site of the Egyptian market is converted, and then the patient sees the result and sends again.
+   */
+  const phoneOf = (raw: string): { phone: string; typed: boolean } | null => {
+    const s = raw
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+      .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+      .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+      .trim();
+    if (!/^\+?[0-9 ().-]+$/.test(s) || /\(\s*0\s*\)/.test(s)) return null; // "+20 (0) 10..." has two readings
+    const d = s.replace(/[ ().-]/g, "").replace(/^00/, "+");
+    if (/^\+[1-9][0-9]{7,14}$/.test(d)) return /^\+200/.test(d) ? null : { phone: d, typed: true };
+    if (market === "EG" && /^01[0125][0-9]{8}$/.test(d)) return { phone: "+2" + d, typed: false };
+    return null;
+  };
+
   // ───────── API ─────────
   interface Fail { status: number; code: string; closed: boolean; retryAfter?: number }
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Any> => {
@@ -335,9 +355,11 @@ export function journeyClient(win: Window & typeof globalThis): void {
       e.preventDefault();
       if (sending) return;
       const n = name.value.trim();
-      const ph = phone.value.trim();
+      const read = phoneOf(phone.value);
+      const ph = read?.phone ?? "";
       const okName = mark(name, nameError, n.length >= 2 && !/[<>]/.test(n) ? "" : t.errName!);
-      const okPhone = mark(phone, phoneError, /^\+?[0-9 ()-]{7,24}$/.test(ph) && ph.replace(/\D/g, "").length >= 7 ? "" : t.errPhone!);
+      const okPhone = mark(phone, phoneError, !read ? t.errPhone! : read.typed ? "" : t.phoneCheck!);
+      if (read && !read.typed) phone.value = read.phone;
       const okConsent = mark(consent, consentError, consent.checked ? "" : t.errConsent!);
       if (!(okName && okPhone && okConsent)) { (!okName ? name : !okPhone ? phone : consent).focus(); return; }
       sending = true;
@@ -398,7 +420,31 @@ export function journeyClient(win: Window & typeof globalThis): void {
         row(t.expected!, a.expectedResponse ? el("span", { dir: "auto" }, String(a.expectedResponse)) : null),
         row(t.lapses!, a.paymentRequired ? when(a.reservationExpiresAt) : "")),
       a.paymentRequired ? el("p", { class: "ps-warning" }, t.payNotTaken!) : null,
-      button(t.status!, () => status(p.product, a.requestId)), contactLink());
+      button(t.status!, () => status(p.product, a.requestId)), saveAction(p.product, a.requestId), contactLink());
+  };
+
+  // ───────── save to a Kiorly account ─────────
+  /** The link is single-use and short-lived: it is followed at once and never shown, stored or logged. */
+  const saveAction = (product: string, id: string): HTMLElement | null => {
+    if (!linkable.includes(product)) return null;
+    const outcome = el("div");
+    const go = async (b: HTMLButtonElement): Promise<void> => {
+      b.disabled = true;
+      outcome.replaceChildren();
+      try {
+        const a = await call("POST", `/${product}/requests/${encodeURIComponent(id)}/portal-link`, undefined, await guest());
+        if (!/^https:\/\/[a-z0-9.-]+\/h\/ho_[A-Za-z0-9_-]{22}$/.test(String(a.url))) throw { status: 0, code: "BAD_ANSWER", closed: false } satisfies Fail;
+        win.location.assign(a.url);
+      } catch (e) {
+        const f = e as Fail;
+        b.disabled = f.status === 403 || f.status === 404;
+        if (f.code === "GUEST_SESSION_INVALID") dropSession();
+        const alert = alertBox(b.disabled || f.code === "GUEST_SESSION_INVALID" ? t.saveUnavailable! : problem(f));
+        outcome.replaceChildren(alert);
+        alert.focus();
+      }
+    };
+    return el("div", { class: "ps-save" }, el("p", {}, t.saveHint!), button(t.save!, (b) => void go(b), "ps-btn ps-secondary"), outcome);
   };
 
   // ───────── status and cancel ─────────
@@ -426,6 +472,7 @@ export function journeyClient(win: Window & typeof globalThis): void {
       v.payment === "PENDING" ? el("p", { class: "ps-warning" }, t.payNotTaken!) : null,
       button(t.refresh!, () => status(product, v.requestId)),
       open ? button(t.cancel!, () => confirmCancel(product, v), "ps-btn ps-secondary") : null,
+      saveAction(product, v.requestId),
       contactLink());
   };
   const confirmCancel = (product: string, v: Any): void => {
@@ -482,6 +529,8 @@ export function journeyClient(win: Window & typeof globalThis): void {
       menu.replaceChildren(box);
       return;
     }
+    linkable = Array.isArray(caps.accountLink) ? caps.accountLink.filter((x: Any) => x === "clinic" || x === "lab") : [];
+    market = typeof caps.market === "string" ? caps.market : "";
     const products: Any[] = (Array.isArray(caps.products) ? caps.products : []).filter((x: Any) => typeof t["cta_" + x.product] === "string");
     if (!products.length && !load().requests.length) { if (!pending) root.setAttribute("hidden", ""); return; }
     root.removeAttribute("hidden");

@@ -28,7 +28,7 @@ Base `/api/v1/public/provider-sites/journey`. The page calls it through the same
 
 | Method and path | Headers | Body |
 |---|---|---|
-| `GET /` | | none. Answers `{defaultLocale, locales, products:[{product, open}]}` |
+| `GET /` | | none. Answers `{defaultLocale, locales, market, accountLink?, products:[{product, open}]}`; `accountLink` lists the products whose request can be saved to an account now |
 | `POST /session` | | none. Answers `{guestSession, expiresAt}` |
 | `POST /:product/catalog` | | `{locale?, search?, category?, cursor?}` |
 | `POST /:product/service` | | `{locale?, ref}` |
@@ -36,6 +36,7 @@ Base `/api/v1/public/provider-sites/journey`. The page calls it through the same
 | `POST /:product/quote` | session | `{locale?, serviceRefs, resourceRef?}`; pharmacy may use `lines:[{ref,qty}]`, `scheduledFor`; nursing `district, visits?, perWeek?, durationMinutes?`; radiology `branchId?` |
 | `POST /:product/requests` | session, `Idempotency-Key` | `{locale?, quoteId, consent: true, contact:{name, phone}}`; radiology adds `slotRef, startsAt`; nursing adds `careNeed, preferredFrom, preferredTo` |
 | `GET /:product/requests/:requestId` | session | none |
+| `POST /:product/requests/:requestId/portal-link` | session | none. Answers `{url, expiresAt}`; see PROVIDER_SITE_PATIENT_VIEW.md |
 | `POST /:product/requests/:requestId/cancel` | session, `Idempotency-Key` | `{locale?, reason?}` with `reason` in `CHANGED_PLANS`, `BOOKED_ELSEWHERE`, `OTHER` |
 
 - Session header: `x-kiorly-guest-session`. Keep it in page memory or session storage, never in a URL. Valid 7 days, for this site only.
