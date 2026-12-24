@@ -86,6 +86,7 @@ jobs:
         # guard-manifest-refresh workflow keeps it current. The live mode stays available locally (omit --manifest).
         run: node scripts/duplicate-guard.mjs --manifest scripts/ratchet/marketplace-manifest.json --report reports/no-copies-ratchet.md   # the report is also appended to the job summary
       - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
+      - run: bash scripts/g02-network-audit.test.sh   # G02 network audit matches request URLs only (a file name that contains the Marketplace name is not a contact)
       - run: node --test scripts/guard-manifest-wiring.test.mjs   # AH-D4: the step reads the committed manifest, refresh workflow stays manifest-only
       - run: node scripts/duplicate-manifest.test.mjs   # AH-D4 parity: manifest mode == live mode on every fixture, fail closed on a tampered or stale manifest (offline)
       # R7 (W288): handle-based access to a table another zone owns (MARKETPLACE_OWNED_READS / MARKETPLACE_OWNED_ACCESS). Shrink-only ratchet like the step above: a new site, a higher count, a
