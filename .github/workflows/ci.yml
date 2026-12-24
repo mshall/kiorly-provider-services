@@ -53,6 +53,7 @@ jobs:
       - run: node scripts/bridge-register.mjs   # V20.1 section 06: every bridge to the marketplace is registered with owner, reason, removal, expiry
       - run: node scripts/data-ownership-check.mjs   # V20.1 section 07: no undeclared write to a model another service owns
       - run: node --test scripts/ci-docs-only-polarity.test.mjs   # AH-V3: aggregate docs-only polarity
+      - run: node --test scripts/launch-guard-wiring.test.mjs   # V20 G19: deploy workflows run the launch guard before credentials
 
   # No duplicated code across repositories (founder rule): no tracked file here is byte-identical to a marketplace file, and the schema is exactly the one derived
   # from the marketplace schema at the commit @kiorly/platform was extracted from.
