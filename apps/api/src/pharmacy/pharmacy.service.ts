@@ -259,7 +259,10 @@ export class PharmacyService implements OnModuleInit {
 
   async submit(orderId: string) {
     const o = await this.prisma.pharmacyOrder.findUniqueOrThrow({ where: { id: orderId } });
-    if (o.status !== 'PAID') return o.status;
+    if (o.status !== 'PAID') {
+      if (o.status === 'REJECTED') await this.statusNotice(o); // V6 B17: the outbox retry of a failed notify step; deduplicated, nothing else is repeated
+      return o.status;
+    }
     let rx: Record<string, unknown> | undefined;
     if (o.prescriptionRecordId) { const r = await this.records.prescriptionForOrder(o.sub, o.prescriptionRecordId, o.pharmacyId).catch(() => null); if (!r) return this.reject(o, 'RX_NO_LONGER_SHARED'); const pr = r.prescriber as { name?: string; licenceNo?: string; licenceVerified?: boolean; profession?: string; facility?: { id?: string; name?: string } } | undefined;
       rx = { recordRef: r.id, verificationToken: r.verificationToken, issuedAt: r.signedAt, source: 'KIORLY_VAULT', ...(r.validUntil && { validUntil: r.validUntil }), ...(pr?.name && { prescriberName: pr.name }), ...(pr?.licenceNo && { prescriberLicenceNo: pr.licenceNo }), ...(pr && { prescriber: { name: pr.name, licenceNo: pr.licenceNo, licenceVerified: pr.licenceVerified, profession: pr.profession, facility: pr.facility } }), ...(r.lines && { lines: r.lines }) }; }
@@ -303,9 +306,17 @@ export class PharmacyService implements OnModuleInit {
 
   private async reject(o: PharmacyOrder, reason: string, from: string[] = IN_FLIGHT) {
     if (await this.moveAndRefund(o, from, 'REJECTED', { rejectionReason: reason.slice(0, 120) })) { // full automatic refund (KPMKT02)
-      await this.engagement.notify(o.sub, { kind: 'PHARMACY_ORDER_REJECTED', dedupeKey: `PHARMACY_ORDER_REJECTED:${o.id}` });
+      await this.statusNotice({ ...o, status: 'REJECTED' });
     }
     return 'REJECTED';
+  }
+
+  /** The one patient notice of an order status, deduplicated per order, so sending it again after a fault is safe. */
+  private async statusNotice(o: PharmacyOrder, refundMinor = (o.settlement as { refund?: { totalMinor?: number } } | null)?.refund?.totalMinor ?? 0) {
+    const kinds = { READY: 'PHARMACY_ORDER_READY', OUT_FOR_DELIVERY: 'PHARMACY_ORDER_OUT_FOR_DELIVERY', DISPENSED: 'PHARMACY_ORDER_DISPENSED', PARTIALLY_FULFILLED: 'PHARMACY_ORDER_PARTIAL_REFUND', REJECTED: 'PHARMACY_ORDER_REJECTED' } as const;
+    const kind = kinds[o.status as keyof typeof kinds];
+    if (!kind) return;
+    await this.engagement.notify(o.sub, { kind, ...(kind === 'PHARMACY_ORDER_PARTIAL_REFUND' ? { params: { amount: `${(refundMinor / 100).toFixed(2)} ${o.currency}` } } : {}), dedupeKey: `${kind}:${o.id}` });
   }
 
   /** OrderReady / DispenseCompleted / OrderRejected (kiorly-contracts v2-draft). Pharmacist sign-off is mandatory (KPRX06). */
@@ -317,14 +328,18 @@ export class PharmacyService implements OnModuleInit {
       await this.prisma.auditLog.create({ data: { actor: 'pharmacy', action: 'pharmacy.event_from_other_registration', resource: 'PharmacyOrder', resourceId: o.id, metadata: { type, from: ctx.registrationId, owner: o.registrationId } } });
       return 'IGNORED';
     }
-    if (FINAL.has(o.status)) return 'IGNORED';
+    if (FINAL.has(o.status)) {
+      // V6 B17: the event is redelivered because the notify step failed after the status had moved. Send that notice (deduplicated); change nothing.
+      if ((type === 'OrderRejected' || type === 'DispenseCompleted') && ['REJECTED', 'DISPENSED', 'PARTIALLY_FULFILLED'].includes(o.status)) await this.statusNotice(o);
+      return 'IGNORED';
+    }
     if ((type === 'OrderReady' || type === 'DispenseCompleted') && !data.pharmacistSignoff?.userId) {
       await this.prisma.auditLog.create({ data: { actor: 'pharmacy', action: 'pharmacy.event_without_signoff', resource: 'PharmacyOrder', resourceId: o.id, metadata: { type } } });
       return 'IGNORED';
     }
     if (type === 'OrderRejected') { await this.reject(o, String(data.reasonCode ?? data.reason ?? 'PHARMACY_REJECTED')); return 'APPLIED'; }
     if (type === 'OrderReady') {
-      if (await this.move(o, ['PAID', 'SUBMITTED'], 'READY', { readyAt: new Date(data.readyAt ?? Date.now()), ...(o.rxStatus === 'PENDING' ? { rxStatus: 'VALID' } : {}) })) await this.engagement.notify(o.sub, { kind: 'PHARMACY_ORDER_READY', dedupeKey: `PHARMACY_ORDER_READY:${o.id}` });
+      if ((await this.move(o, ['PAID', 'SUBMITTED'], 'READY', { readyAt: new Date(data.readyAt ?? Date.now()), ...(o.rxStatus === 'PENDING' ? { rxStatus: 'VALID' } : {}) })) || o.status === 'READY') await this.statusNotice({ ...o, status: 'READY' });
       return 'APPLIED';
     }
     if (type === 'OrderOutForDelivery') { // 1.8.0: READY -> OUT_FOR_DELIVERY, DELIVERY orders only; DispenseCompleted still completes the order
@@ -332,8 +347,8 @@ export class PharmacyService implements OnModuleInit {
         await this.prisma.auditLog.create({ data: { actor: 'pharmacy', action: 'pharmacy.out_for_delivery_on_pickup_order', resource: 'PharmacyOrder', resourceId: o.id, metadata: { type } } });
         return 'IGNORED';
       }
-      if (await this.move(o, ['PAID', 'SUBMITTED', 'READY'], 'OUT_FOR_DELIVERY', { outForDeliveryAt: new Date(data.outForDeliveryAt ?? Date.now()), ...(o.rxStatus === 'PENDING' ? { rxStatus: 'VALID' } : {}) })) {
-        await this.engagement.notify(o.sub, { kind: 'PHARMACY_ORDER_OUT_FOR_DELIVERY', dedupeKey: `PHARMACY_ORDER_OUT_FOR_DELIVERY:${o.id}` });
+      if ((await this.move(o, ['PAID', 'SUBMITTED', 'READY'], 'OUT_FOR_DELIVERY', { outForDeliveryAt: new Date(data.outForDeliveryAt ?? Date.now()), ...(o.rxStatus === 'PENDING' ? { rxStatus: 'VALID' } : {}) })) || o.status === 'OUT_FOR_DELIVERY') {
+        await this.statusNotice({ ...o, status: 'OUT_FOR_DELIVERY' });
       }
       return 'APPLIED';
     }
@@ -350,7 +365,7 @@ export class PharmacyService implements OnModuleInit {
       const fee = orderFeeMinor(o.subtotalMinor, o.rateSnapshot, o.takeRateBps); // take on fulfilled goods value, rate snapshotted at order time (COM-2: default or the partner's own rate)
       if (await this.move(o, IN_FLIGHT, 'DISPENSED', { dispensedAt: new Date(data.dispensedAt ?? Date.now()), platformFeeMinor: fee })) {
         if (o.paymentId) await this.pay.releaseOrder(o.paymentId, { feeMinor: fee });
-        await this.engagement.notify(o.sub, { kind: 'PHARMACY_ORDER_DISPENSED', dedupeKey: `PHARMACY_ORDER_DISPENSED:${o.id}` });
+        await this.statusNotice({ ...o, status: 'DISPENSED' });
       }
       return 'APPLIED';
     }
@@ -380,10 +395,7 @@ export class PharmacyService implements OnModuleInit {
       await tx.auditLog.create({ data: { actor, action: 'pharmacy.partial_settled', resource: 'PharmacyOrder', resourceId: o.id, metadata: { refundTotalMinor: calc.refundTotalMinor, goodsRefundMinor: calc.goodsRefundMinor, deliveryFeeRefundMinor: calc.deliveryFeeRefundMinor, fulfilledMinor: calc.fulfilledGoodsMinor, policySource: pol.source } } });
       return true;
     });
-    if (refunded) {
-      if (calc.refundTotalMinor > 0) await this.engagement.notify(o.sub, { kind: 'PHARMACY_ORDER_PARTIAL_REFUND', params: { amount: `${(calc.refundTotalMinor / 100).toFixed(2)} ${o.currency}` }, dedupeKey: `PHARMACY_ORDER_PARTIAL_REFUND:${o.id}` });
-      else await this.engagement.notify(o.sub, { kind: 'PHARMACY_ORDER_DISPENSED', dedupeKey: `PHARMACY_ORDER_DISPENSED:${o.id}` });
-    }
+    if (refunded) await this.statusNotice({ ...o, status: calc.refundTotalMinor > 0 ? 'PARTIALLY_FULFILLED' : 'DISPENSED' }, calc.refundTotalMinor);
     return calc;
   }
 
