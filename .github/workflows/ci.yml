@@ -80,7 +80,7 @@ jobs:
       - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
       - run: node --test scripts/guard-manifest-wiring.test.mjs   # AH-D4: the step reads the committed manifest, refresh workflow stays manifest-only
       - run: node scripts/duplicate-manifest.test.mjs   # AH-D4 parity: manifest mode == live mode on every fixture, fail closed on a tampered or stale manifest (offline)
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with: { name: no-copies-ratchet-report, path: reports/no-copies-ratchet.md, if-no-files-found: ignore }
       - run: node scripts/derive-schema.mjs --check
@@ -195,7 +195,7 @@ jobs:
       - name: booking widget (embed, SDK, popup sign-in with the stand-in Passport, origin allow-list, a11y)
         run: npx playwright test -c playwright.config.ts
         working-directory: apps/widget
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: playwright-traces, path: apps/widget/test-results, retention-days: 7 }
 

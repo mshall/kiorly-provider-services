@@ -39,7 +39,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: meta
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
@@ -68,11 +68,11 @@ jobs:
         run: aws ecr describe-images --repository-name kx-test/platform --image-ids "imageTag=$TAG" --query 'imageDetails[0].imageTags' --output text
       - uses: aws-actions/amazon-ecr-login@v2
         if: inputs.image_tag == ''
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
         if: inputs.image_tag == ''
       - name: Build and push the provider service image
         if: inputs.image_tag == ''
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile
