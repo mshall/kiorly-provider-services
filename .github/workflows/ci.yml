@@ -180,6 +180,12 @@ jobs:
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
       - run: npx prisma generate
         working-directory: apps/api
+      # W286: a real login + SELECT 1 inside a bounded deadline, with the target and every distinct error on failure (the service health check only proves the socket is open),
+      # and a refusal of an admin URL that disagrees with the address the test kit connects the tests to. Same file the suite's globalSetup uses.
+      - run: node scripts/pg-ready.cjs --server-diagnostics
+      - run: node --test scripts/pg-ready.test.mjs scripts/path-sequencer.test.mjs
+      # The suite runs as INTEGRATION_SHARDS (default 4) sequential jest processes in path order, not one process for ~107 files: see apps/api/scripts/test-integration.mjs. Every shard runs
+      # (one pass reports every failure); a [diag] reporter prints the event-loop stall, GC pause, heap and Postgres sessions of any connection-class failure.
       - run: npm run test:integration -w apps/api
       - run: node --test scripts/partner-registry-backfill.test.mjs   # F-01 / D10 backfill against the throwaway Postgres service (idempotence, conflicts, dry-run)
         env:

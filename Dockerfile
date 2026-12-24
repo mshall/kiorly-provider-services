@@ -8,6 +8,7 @@ COPY package.json package-lock.json libs.lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/widget/package.json apps/widget/package.json
 COPY scripts/bootstrap.mjs scripts/bootstrap.mjs
+COPY scripts/platform-artifact-install.mjs scripts/platform-artifact-install.mjs
 COPY apps/api/prisma/schema.prisma apps/api/prisma/schema.prisma
 RUN node scripts/bootstrap.mjs && npm ci --no-audit --no-fund && node scripts/bootstrap.mjs --prisma-client
 COPY . .
