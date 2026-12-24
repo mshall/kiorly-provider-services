@@ -21,6 +21,7 @@ import { INTAKE_REPLAY_LEDGER, PrismaIntakeReplayStore, StoreBackedIntakeReplayL
 import { ProviderApplicationsService } from '../provider-applications/provider-applications-public';
 import { adviceForConnection, enterprisePolicyAdvice as buildEnterprisePolicyAdvice } from './provider-policy-advice';
 import { analysePartnerDocument } from './document-intelligence';
+import { DocumentIntelService } from '../document-intel/document-intel-public';
 import { guidedBodies } from './guided-onboarding';
 import { governmentRegistryGate, governmentRegistryPanel } from './government-registry-gate';
 import { dentalConnectHandshake, radiologyPassportHandshake } from './radiology-handshake';
@@ -74,6 +75,7 @@ const maskNumber = (n: string) => (n.length > 6 ? `${n.slice(0, 4)}…${n.slice(
 @Injectable()
 export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
   private sweepTimer?: NodeJS.Timeout;
+  private purgeTimer?: NodeJS.Timeout;
   private readonly log = new Logger('partner-onboarding');
   /** Replay ledger of the intake: owned by this service (own database), reached only through this port. */
   private readonly replay: IntakeReplayLedger;
@@ -87,21 +89,29 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     private readonly markets: MarketService,
     @Optional() @Inject(ProvidersService) private readonly providers?: ProvidersService,
     @Optional() @Inject(ProviderApplicationsService) private readonly applications?: ProviderApplicationsService,
-    @Optional() @Inject(INTAKE_REPLAY_LEDGER) ledger?: IntakeReplayLedger
+    @Optional() @Inject(INTAKE_REPLAY_LEDGER) ledger?: IntakeReplayLedger,
+    @Optional() @Inject(DocumentIntelService) private readonly docIntelSvc?: DocumentIntelService
   ) {
     this.replay = ledger ?? new StoreBackedIntakeReplayLedger(new PrismaIntakeReplayStore(prisma));
     limiter = process.env.RATE_LIMIT_STORE === 'memory' ? new SlidingWindowLimiter() : new PgRateLimiter(prisma as any);
   }
   onModuleInit() {
+    // W346 retention: delete read values past their retention date (idempotent; metadata stays)
+    if (cfg().jobsEnabled && this.docIntelSvc) { const di = this.docIntelSvc; this.purgeTimer = setInterval(() => void di.purgeExpired().catch((e) => this.log.warn(`document value purge failed: ${e.message}`)), 60 * 60_000); this.purgeTimer.unref(); }
     if (!cfg().jobsEnabled || !(limiter instanceof PgRateLimiter)) return;
     const pg = limiter;
     this.sweepTimer = setInterval(() => void pg.sweep().catch((e) => this.log.warn(`rate-limit sweep failed: ${e.message}`)), 10 * 60_000);
     this.sweepTimer.unref();
     void this.replay.sweep().catch(() => undefined);
   }
-  onModuleDestroy() { if (this.sweepTimer) clearInterval(this.sweepTimer); }
+  onModuleDestroy() { if (this.sweepTimer) clearInterval(this.sweepTimer); if (this.purgeTimer) clearInterval(this.purgeTimer); }
 
   private audit(actor: string, action: string, id: string, metadata?: object) { return this.prisma.auditLog.create({ data: { actor, action: `partner_onboarding.${action}`, resource: 'PartnerConnection', resourceId: id, metadata: metadata as any } }); }
+  /** Document intelligence is optional only so older constructions of this service keep working; without it every read answers UNAVAILABLE. */
+  private get docIntel(): Pick<DocumentIntelService, 'requireEngine' | 'analyse' | 'get' | 'review' | 'queue'> {
+    if (this.docIntelSvc) return this.docIntelSvc;
+    return { requireEngine: async () => { throw conflict('DOC_INTEL_UNAVAILABLE', 'Automatic document reading is not available right now; review the document by hand', { reason: 'NO_ENGINE_CONFIGURED' }); } } as never;
+  }
   private async row(id: string) { const r = await this.prisma.partnerConnection.findUnique({ where: { id } }); if (!r) throw notFound('PARTNER_CONNECTION_NOT_FOUND', 'Connection request not found'); return r; }
   private input(r: Awaited<ReturnType<PartnerOnboardingService['row']>>): StepInput {
     return { kind: r.kind as ConnKind, status: r.status, checks: (r.checks ?? {}) as ChecksDoc, human: (r.human ?? {}) as HumanDoc, requestedBy: r.requestedBy, approvedBy: r.approvedBy, hasRegistration: !!r.registrationId };
@@ -399,29 +409,34 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * E09 document intelligence (fixture). Stores the last advice on readiness.documentIntelligence.
-   * Never marks documents/licence HUMAN steps done — decisionRequired is always true.
+   * E09 document intelligence (W346). Resolution order: the LOCAL engine (the document is read inside this service; nothing leaves it), then the FIXTURE only
+   * outside production and only when asked for; with neither the answer is an explicit 409 DOC_INTEL_UNAVAILABLE, never an invented result. For a LOCAL read
+   * `documentRef` is the id of an uploaded applicant document of THIS connection's organisation. Whatever the engine, the answer is a reading, not a verification:
+   * authenticity, identity, credential status and approval are reported as not assessed, and a person decides (`decisionRequired` is always true).
    */
-  async analyseDocument(actor: string, id: string, i: { documentRef: string; mimeType: string; byteLength: number; label?: string }) {
-    // N-1: the only reader today is the engine FIXTURE (it never opens the file). OFF by flag, and refused unless fixture mode is configured on purpose.
+  async analyseDocument(actor: string, id: string, i: { documentRef: string; mimeType?: string; byteLength?: number; label?: string }) {
     const r0 = await this.row(id);
     await this.flags.assertEnabled('kiorly.onboarding_document_intelligence', { market: r0.market });
-    if (process.env.KX_DOC_INTEL_MODE !== 'fixture') throw conflict('DOC_INTEL_NOT_CONFIGURED', 'No document-reading provider is configured; review the document by hand');
-    const r = r0;
-    if (['LIVE', 'REJECTED'].includes(r.status)) throw conflict('CONNECTION_LOCKED', 'This connection can no longer change', { status: r.status });
-    if (!i.documentRef?.trim() || i.byteLength == null || i.byteLength < 0) throw badRequest('INVALID_DOCUMENT', 'documentRef and byteLength are required');
-    const advice = analysePartnerDocument({
-      documentRef: i.documentRef.trim(),
-      mimeType: (i.mimeType || 'application/octet-stream').trim(),
-      byteLength: Number(i.byteLength),
-      label: i.label,
-    });
-    const stored = { ...advice, provenance: 'FIXTURE' as const };
+    if (['LIVE', 'REJECTED'].includes(r0.status)) throw conflict('CONNECTION_LOCKED', 'This connection can no longer change', { status: r0.status });
+    if (!i.documentRef?.trim()) throw badRequest('INVALID_DOCUMENT', 'documentRef is required');
+    const engine = await this.docIntel.requireEngine();
+    if (engine.info.mode !== 'FIXTURE') return { ...(await this.docIntel.analyse(actor, r0, i.documentRef.trim(), engine)), connectionId: id };
+    // FIXTURE (development and test only): the engines fixture, labelled FIXTURE in provenance and notice; it never opens the file
+    if (i.byteLength == null || i.byteLength < 0) throw badRequest('INVALID_DOCUMENT', 'documentRef and byteLength are required');
+    const advice = analysePartnerDocument({ documentRef: i.documentRef.trim(), mimeType: (i.mimeType || 'application/octet-stream').trim(), byteLength: Number(i.byteLength), label: i.label });
+    const stored = { ...advice, provenance: 'FIXTURE' as const, notice: 'docIntel.notice.fixture' };
     // OB-13: Kiorly-only record; the partner-writable readiness snapshot is never touched
-    const u = await this.prisma.partnerConnection.update({ where: { id }, data: { verification: { ...kiorlyRecord(r), documentIntelligence: stored } as any } });
-    await this.audit(actor, 'document_intelligence', id, { recommendation: advice.recommendation, quality: advice.quality, classification: advice.classification });
+    const u = await this.prisma.partnerConnection.update({ where: { id }, data: { verification: { ...kiorlyRecord(r0), documentIntelligence: stored } as any } });
+    await this.audit(actor, 'document_intelligence', id, { recommendation: advice.recommendation, quality: advice.quality, classification: advice.classification, mode: 'FIXTURE' });
     return { ...stored, connectionId: id, view: this.view(u) };
   }
+  /** The stored read of one document (values decrypted for the ops caller). */
+  async documentRead(id: string, documentId: string) { return this.docIntel.get(await this.row(id), documentId); }
+  /** A person confirms, corrects or rejects a read. Corrections need a value and a reason; the machine value is kept. */
+  async reviewDocumentRead(actor: string, id: string, documentId: string, decisions: Array<{ action: 'CONFIRM' | 'CORRECT' | 'REJECT_UNREADABLE'; field?: string; value?: string; reason?: string }>) {
+    return this.docIntel.review(actor, await this.row(id), documentId, decisions as never);
+  }
+  documentReviewQueue() { return this.docIntel.queue(); }
 
   /** Mode D seed: multi-vertical / enterprise policy advice without creating a second engine. */
   async enterprisePolicyAdvice(i: { verticals: ConnKind[]; organizationType: string; operatingMode?: string }) {

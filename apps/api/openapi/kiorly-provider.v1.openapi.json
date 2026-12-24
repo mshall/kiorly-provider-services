@@ -15846,6 +15846,32 @@
         ]
       }
     },
+    "/api/v1/admin/onboarding/partners/document-review-queue": {
+      "get": {
+        "operationId": "PartnerOnboardingController_docQueue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "summary": "OP: connections with read documents waiting for a person (metadata only)",
+        "tags": [
+          "ops-onboarding"
+        ]
+      }
+    },
     "/api/v1/admin/onboarding/partners/{id}": {
       "get": {
         "operationId": "PartnerOnboardingController_get",
@@ -16096,13 +16122,103 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "description": "DocumentAnalyseResult: fixture analysis with advisory: true, decisionRequired and nextActions"
+                  "description": "advisory: true, decisionRequired: true, statement (what was not assessed), source (LOCAL or FIXTURE), analysis and review"
                 }
               }
             }
           }
         },
-        "summary": "OP: E09 document-intelligence fixture (advisory only; never verifies a credential)",
+        "summary": "OP: read one uploaded document with the local engine (extraction only: authenticity, identity, credential status and approval are NOT assessed; a person decides). 409 DOC_INTEL_UNAVAILABLE when no engine is available.",
+        "tags": [
+          "ops-onboarding"
+        ]
+      }
+    },
+    "/api/v1/admin/onboarding/partners/{id}/document-intelligence/{documentId}": {
+      "get": {
+        "operationId": "PartnerOnboardingController_docRead",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "OP: the stored read of one document (machine values beside any human corrections)",
+        "tags": [
+          "ops-onboarding"
+        ]
+      }
+    },
+    "/api/v1/admin/onboarding/partners/{id}/document-intelligence/{documentId}/review": {
+      "post": {
+        "operationId": "PartnerOnboardingController_docReview",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentReviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "OP: confirm, correct (value and reason required) or reject a read; the machine value is never overwritten",
         "tags": [
           "ops-onboarding"
         ]
@@ -39349,9 +39465,58 @@
           }
         },
         "required": [
-          "documentRef",
-          "mimeType",
-          "byteLength"
+          "documentRef"
+        ]
+      },
+      "DocumentReviewDecision": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "CONFIRM",
+              "CORRECT",
+              "REJECT_UNREADABLE"
+            ]
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "full_name",
+              "business_name",
+              "document_number",
+              "issue_date",
+              "expiry_date",
+              "issuing_authority",
+              "total"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "DocumentReviewBody": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentReviewDecision"
+            }
+          }
+        },
+        "required": [
+          "decisions"
         ]
       },
       "WhatsappOptInBody": {

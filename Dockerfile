@@ -28,6 +28,9 @@ RUN npm prune --omit=dev
 FROM node:26-bookworm-slim AS run
 ENV NODE_ENV=production PORT=4020
 WORKDIR /app
+# W346 document intelligence: the LOCAL reading engine (Tesseract with the Arabic, English, French and Spanish packs, and poppler for PDFs) runs inside this image, so applicant documents are read in
+# the service's own host and never sent anywhere. Open-source, no licence fee. Without these packages the engine reports itself unavailable and the API answers 409 DOC_INTEL_UNAVAILABLE.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-spa poppler-utils && rm -rf /var/lib/apt/lists/*
 COPY --from=prune /app/package.json ./package.json
 COPY --from=prune /app/node_modules ./node_modules
 COPY --from=prune /app/vendor ./vendor

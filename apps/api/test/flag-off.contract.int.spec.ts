@@ -74,7 +74,7 @@ describe('flag-OFF contract per Kiorly flag', () => {
     'kiorly.provider_success': () => c.http().get('/api/v1/admin/provider-success').set(admin), // OB-36: dashboard and evaluation
     'kiorly.provider_success_nudges': () => c.http().get('/api/v1/health/live'), // OB-36: OFF sends no reminder (behaviour, tested in test/provider-success.int.spec.ts), never a 403
     'kiorly.patient_feedback': () => c.http().get(`/api/v1/feedback/services/booking/${doneBooking}`).set(auth), // 1.64.0: the review form
-    'kiorly.onboarding_document_intelligence': async () => { // N-1: the fixture document reader (409 DOC_INTEL_NOT_CONFIGURED when ON without fixture mode)
+    'kiorly.onboarding_document_intelligence': async () => { // N-1: the fixture document reader (409 DOC_INTEL_UNAVAILABLE when ON and no engine is available)
       await c.prisma.partnerConnection.upsert({ where: { id: 'pc_flagoff_doc' }, create: { id: 'pc_flagoff_doc', kind: 'CLINIC', orgRef: 'org_flagoff_doc', name: 'Flag-off clinic', statusTokenHash: 'x', status: 'IN_REVIEW' }, update: {} });
       return c.http().post('/api/v1/admin/onboarding/partners/pc_flagoff_doc/document-intelligence').set(admin).send({ documentRef: 'd', mimeType: 'application/pdf', byteLength: 1 });
     },
