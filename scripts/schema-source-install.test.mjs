@@ -68,3 +68,10 @@ test('derive-schema --check passes with the marketplace blocked when artifacts.s
   const r = spawnSync(process.execPath, ['scripts/derive-schema.mjs', '--check'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' } });
   assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /--check: OK \d+ models .*\(pinned schema-source asset\)/); assert.doesNotMatch(r.stderr + r.stdout, /blocked\.invalid|kiorly-marketplace\.git/);
 });
+
+// The image's dependency layer runs `node scripts/bootstrap.mjs` after copying only a few files: every sibling module bootstrap imports (and what those import) must be copied there (W313 found this once).
+test('the Dockerfile dependency layer copies every script bootstrap.mjs needs', () => {
+  const docker = fs.readFileSync(path.join(ROOT, 'Dockerfile'), 'utf8'); const seen = new Set(); const q = ['scripts/bootstrap.mjs'];
+  while (q.length) { const f = q.pop(); if (seen.has(f)) continue; seen.add(f); for (const m of fs.readFileSync(path.join(ROOT, f), 'utf8').matchAll(/from '(\.\/[^']+\.mjs)'/g)) q.push(path.posix.join('scripts', m[1].slice(2))); }
+  for (const f of seen) assert.match(docker, new RegExp(`^COPY ${f.replace(/[.]/g, '\\.')} ${f.replace(/[.]/g, '\\.')}$`, 'm'), `${f} is not copied into the dependency layer`);
+});
