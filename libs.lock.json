@@ -93,6 +93,14 @@
     "ref": "3daa3ac6e96bbd49ca428c907f3541ca6e328d7f",
     "version": "0.2.0"
   },
+  "artifacts": {
+    "platform": {
+      "version": "0.2.0",
+      "url": "https://github.com/mshall/kiorly-backend-components/releases/download/platform-v0.2.0/kiorly-platform-0.2.0.tgz",
+      "sha256": "6c9496919a943a406751f86273a2ea408d6d61c2d2a9badaba37fd8643ae8729",
+      "source": "3daa3ac6e96bbd49ca428c907f3541ca6e328d7f"
+    }
+  },
   "prismaClient": {
     "schema": "apps/api/prisma/schema.prisma"
   }
