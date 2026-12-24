@@ -55,7 +55,7 @@ jobs:
         run: echo "tag=$(bash scripts/resolve-provider-tag.sh "$IMAGE_TAG" "$RELEASE" "$(git rev-parse --short=8 HEAD)" "$MIGRATE")" >> "$GITHUB_OUTPUT"
       - name: Launch block (fail closed, V20 G19/G20; guard bundle pinned to a Clinic main SHA, no copy in this repository)
         env:
-          LAUNCH_BLOCK_PIN: c526a788e5cb7ebf92ed84fc895189c70dd14183
+          LAUNCH_BLOCK_PIN: c40758acbba876097f00aef6136803206416dc23
           GUARD_RESOURCES: ${{ env.KX_ECR_REGISTRY }}
         run: |
           set -euo pipefail
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Launch block (fail closed, V20 G19/G20; guard bundle pinned to a Clinic main SHA, no copy in this repository)
         env:
-          LAUNCH_BLOCK_PIN: c526a788e5cb7ebf92ed84fc895189c70dd14183
+          LAUNCH_BLOCK_PIN: c40758acbba876097f00aef6136803206416dc23
           GUARD_RESOURCES: ${{ env.KX_ECR_REGISTRY }}
         run: |
           set -euo pipefail
