@@ -36,3 +36,8 @@ Errors: 404 `DOCUMENT_NOT_FOUND` (also for another organisation's document), 409
 
 ## Known limits (measured on synthetic pages, see the team's benchmark note)
 Arabic-Indic digits and heavily degraded Arabic labels are read poorly: those fields come back with low confidence or flags and route to manual review. Blurred pages are detected and sent back for replacement. Classification wording is tuned on synthetic pages and is not validated on real documents. HEIC is not read.
+
+## Private object storage for applicant documents (platform 0.10.0)
+Applicant documents (written by the applicant portal, read by document intelligence) sit behind the `STORAGE` token, provided by `platform.storageAdapter()` in both modules. Default `STORAGE_MODE` (unset, `fs` or local) keeps the encrypted local vault: nothing changes until the environment is set. With `STORAGE_MODE=s3` the S3-compatible blob store is used; bytes are encrypted with the application key before they reach the provider, on top of server-side encryption, and an incomplete configuration fails closed (`NEEDS_HUMAN`, never a local fallback).
+Environment names (no values here): `STORAGE_MODE=s3`, `OBJECT_STORE_BUCKET`, `OBJECT_STORE_REGION`, `OBJECT_STORE_SSE=kms`, `OBJECT_STORE_SSE_KMS_KEY_ID`, `OBJECT_STORE_KEY_PREFIX=applicant-portal`; optional `OBJECT_STORE_PROVIDER` (`aws` | `huawei-obs` | `s3-compatible`), `OBJECT_STORE_ENDPOINT`. Credentials come from the container or instance role, never from the repository.
+BLOCKED by a human: creating the bucket, the KMS key and the IAM identities (scoped identities T-01..T-04, founder/infra step). Least-privilege policy: see `docs/S3_BLOB_STORE.md` in kiorly-backend-components. Nothing in this repository creates or changes cloud resources.
