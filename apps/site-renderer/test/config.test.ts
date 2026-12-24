@@ -3,7 +3,7 @@ import { loadConfig } from "../src/config";
 
 describe("renderer configuration", () => {
   it("defaults to disabled with no origin required", () => {
-    expect(loadConfig({})).toEqual({ enabled: false, apiOrigin: "", port: 4310, timeoutMs: 5000 });
+    expect(loadConfig({})).toEqual({ enabled: false, apiOrigin: "", port: 4310, timeoutMs: 5000, checkUpstream: false });
   });
   it("only the exact string true enables", () => {
     for (const v of ["1", "TRUE", "yes", "on", ""]) expect(loadConfig({ PROVIDER_SITES_ENABLED: v }).enabled).toBe(false);
