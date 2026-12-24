@@ -79,3 +79,33 @@ test('deploy-kx-test.yml: image_tag input defaults to empty, skips the build, ke
   assert.match(build, /if: inputs\.image_tag != ''/);
   assert.match(text, /tags: platform-provider=\$\{\{ needs\.build-push\.outputs\.tag \}\}/, 'release still pins the resolved tag');
 });
+
+// W189 R3: the optional Provider migration step runs behind the same guard, is off by default, cannot be combined with a re-release, and gates the release.
+test('deploy-kx-test.yml: provider_migrate is off by default; the migrate job is guarded, TEST-host only and gates the release', () => {
+  const text = readFileSync(join(WF, 'deploy-kx-test.yml'), 'utf8');
+  assert.match(text, /provider_migrate:\n(?:\s+.*\n)*?\s+options: \[off, dry-run, apply\]\n\s+default: "off"/);
+  const jobs = jobsOf(text);
+  const m = jobs.find((j) => j.name === 'migrate'); assert.ok(m, 'migrate job');
+  assert.match(m.body, /if: inputs\.provider_migrate != 'off' && inputs\.image_tag == ''/);
+  assert.ok(m.body.indexOf('launch-guard.mjs') > 0 && m.body.indexOf('launch-guard.mjs') < m.body.indexOf('configure-aws-credentials'), 'guard before credentials');
+  assert.match(m.body, /target: migrate/);
+  assert.match(m.body, /run-provider-migrate-on-host\.sh/);
+  const rel = jobs.find((j) => j.name === 'release').body;
+  assert.match(rel, /needs: \[build-push, migrate\]/);
+  assert.match(rel, /needs\.migrate\.result == 'success' \|\| needs\.migrate\.result == 'skipped'/, 'a failed migration stops the release; off (skipped) does not');
+});
+test('resolve-provider-tag: provider_migrate with image_tag is refused; Dockerfile keeps run as the LAST (default) stage and has a migrate target', () => {
+  assert.notEqual(resolveTag('0123abcd-provider-svc', 'true', 'abcdef12', 'apply').status, 0);
+  assert.equal(resolveTag('0123abcd-provider-svc', 'true', 'abcdef12', 'off').status, 0);
+  assert.equal(resolveTag('', 'true', 'abcdef12', 'apply').status, 0);
+  const d = readFileSync(join(resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'Dockerfile'), 'utf8');
+  const stages = [...d.matchAll(/^FROM .* AS (\w+)$/gm)].map((x) => x[1]);
+  assert.ok(stages.includes('migrate')); assert.equal(stages.at(-1), 'run');
+});
+test('run-provider-migrate-on-host.sh refuses a non-TEST image, a bad mode and runs nothing else', () => {
+  const sh = join(resolve(dirname(fileURLToPath(import.meta.url))), 'run-provider-migrate-on-host.sh');
+  const r = (...a) => spawnSync('bash', [sh, ...a], { encoding: 'utf8', env: { PATH: process.env.PATH } }).status;
+  assert.equal(r('apply', '1.dkr.ecr.eu-central-1.amazonaws.com/kx-prod/platform:abcdef12-provider-migrate'), 64);
+  assert.equal(r('apply', '1.dkr.ecr.eu-central-1.amazonaws.com/kx-test/platform:latest'), 64);
+  assert.equal(r('destroy', '1.dkr.ecr.eu-central-1.amazonaws.com/kx-test/platform:abcdef12-provider-migrate'), 64);
+});

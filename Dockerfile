@@ -13,6 +13,13 @@ RUN node scripts/bootstrap.mjs && npm ci --no-audit --no-fund && node scripts/bo
 COPY . .
 RUN npm run build -w apps/api
 
+# One-shot Provider schema migration job (W189, AH-C2 R3): `docker build --target migrate`. Dry-run by default; `--apply` writes. TEST only (KX_ENV=test), idempotent, additive-only,
+# shared-ledger aware (see scripts/provider-migrate.mjs). Not the default target: `run` stays the last stage.
+FROM build AS migrate
+USER node
+WORKDIR /app
+CMD ["node", "scripts/provider-migrate.mjs"]
+
 FROM build AS prune
 RUN npm prune --omit=dev
 
