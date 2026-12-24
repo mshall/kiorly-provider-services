@@ -5,7 +5,7 @@ a { color: var(--ps-link, var(--kx-primary)); }
 a:focus-visible, summary:focus-visible { outline: 3px solid var(--kx-focus); outline-offset: 2px; }
 .ps-skip { position: absolute; inset-block-start: -10rem; inset-inline-start: 1rem; }
 .ps-skip:focus { inset-block-start: 1rem; background: var(--ps-surface, var(--kx-bg)); padding: 0.5rem 1rem; }
-.ps-header, main, .ps-contact { max-inline-size: 60rem; margin-inline: auto; padding: 1rem; }
+.ps-header, main, .ps-contact { max-inline-size: 60rem; margin-inline: auto; padding: 1rem; overflow-wrap: anywhere; }
 .ps-header { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; border-block-end: 3px solid var(--ps-accent, var(--kx-primary)); }
 .ps-name { font-size: 1.25rem; font-weight: 700; margin-inline-end: auto; }
 .ps-header nav { display: flex; flex-wrap: wrap; gap: 0.75rem; }
