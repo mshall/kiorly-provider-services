@@ -17,7 +17,7 @@ import { KiorlyClient } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { CatalogService } from '../src/catalog/catalog-public';
 import { FakeKiorly } from './fake-kiorly';
 import { FakePassportMaprReader } from '@kiorly/platform/test-kit/fake-passport-mapr-reader';
-import { fakeMarketplaceAccess, fakeMarketplaceAvailability, fakeMarketplaceReads, fakeMarketplaceRecordsRelay } from './fake-marketplace';
+import { fakeMarketplaceAccess, fakeMarketplaceAvailability, fakeMarketplaceReads, fakeMarketplaceRecordsRelay, fakeMarketplaceGrowthOwner } from './fake-marketplace';
 
 /** The provider's integration harness: the generic part (database, identity key, reset, tokens) comes from @kiorly/platform/test-kit; this file adds what is the provider's own. */
 export const KIORLY_WEBHOOK_SECRET = 'kx_dev_webhook_secret';
@@ -47,6 +47,7 @@ export async function createCtx(opts: { devMarketGate?: boolean; withOps?: boole
     overrides: (b, x) => b
       .overrideProvider(PASSPORT_MAPR_READER).useValue(x.passportMapr)
       .overrideProvider(SVC.availability).useValue(fakeMarketplaceAvailability)
+      .overrideProvider(SVC.growthOwner).useFactory({ factory: fakeMarketplaceGrowthOwner, inject: [PrismaService] })
       .overrideProvider(AVAILABILITY_DECISIONS).useValue(fakeMarketplaceAvailability)
       .overrideProvider(RECORDS_RELAY).useFactory({ factory: fakeMarketplaceRecordsRelay, inject: [PrismaService] })
       .overrideProvider(MARKETPLACE_OWNED_READS).useFactory({ factory: opts.marketplaceDenied ? () => deniedTables('marketplaceReads') : fakeMarketplaceReads, inject: opts.marketplaceDenied ? [] : [PrismaService] })

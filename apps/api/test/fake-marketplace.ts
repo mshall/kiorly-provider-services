@@ -38,3 +38,23 @@ export const fakeMarketplaceRecordsRelay = (prisma: PrismaService) => ({
     return 'APPLIED' as const;
   },
 });
+
+export const fakeMarketplaceGrowthOwner = (prisma: PrismaService) => ({
+  async slugSnapshot(input: { entityType?: string; slug?: string; market?: string; limit?: number } = {}) {
+    const where: any = {};
+    if (input.entityType) where.entityType = input.entityType;
+    if (input.slug) where.slug = input.slug;
+    if (input.market) where.market = input.market;
+    const rows = await prisma.growthSlug.findMany({ where, take: Math.min(input.limit ?? 200, 500), orderBy: { updatedAt: 'asc' } });
+    return { items: rows.map((r) => ({ market: r.market, entityType: r.entityType, slug: r.slug, entityId: r.entityId, version: r.updatedAt.getTime() })), nextCursor: null, asOf: new Date().toISOString() };
+  },
+  async widgetPolicy(input: { market?: string } = {}) {
+    const now = new Date();
+    const market = input.market ?? 'EG';
+    for (const [scope, scopeId] of [['MARKET', market], ['GLOBAL', '']] as const) {
+      const row = await prisma.growthConfigVersion.findFirst({ where: { kind: 'WIDGET_POLICY', scope, scopeId, status: 'ACTIVE', effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] }, orderBy: { effectiveFrom: 'desc' } });
+      if (row) return { version: row.version, publishedAt: (row.approvedAt ?? row.createdAt).toISOString(), scope, scopeId, versionId: row.id, policy: row.payload as any };
+    }
+    return null;
+  },
+});
