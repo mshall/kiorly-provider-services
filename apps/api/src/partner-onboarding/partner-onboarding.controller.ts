@@ -1,7 +1,8 @@
 import { INTAKE_ENROLMENT_HEADER } from '@kiorly/contracts';
 import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, OpsOnly, Public, SuperAdminOnly } from '@kiorly/platform/common/auth';
 import { INTAKE_MAX_BODY_BYTES } from '@kiorly/contracts';
 import { ApiError } from '@kiorly/platform/common/errors';
@@ -26,7 +27,10 @@ class VerificationDecisionBody { @IsIn(['APPROVED', 'REJECTED', 'NEEDS_INFO']) d
 class PartnerNoteBody { @IsOptional() @IsString() @MaxLength(200) note?: string }
 class LicenceBody { @IsString() @MaxLength(80) reference!: string }
 class LicenceAdviceBody { @IsIn(['EMS', 'EDA', 'MOH']) registry!: 'EMS' | 'EDA' | 'MOH'; @IsString() @MaxLength(60) licenceNumber!: string; @IsOptional() @IsString() @MaxLength(120) fullName?: string }
-class DocumentAnalyseBody { @IsString() @MaxLength(120) documentRef!: string; @IsString() @MaxLength(80) mimeType!: string; @IsInt() @Min(0) byteLength!: number; @IsOptional() @IsString() @MaxLength(200) label?: string }
+/** documentRef: the id of an uploaded applicant document of this connection's organisation (LOCAL read); mimeType and byteLength matter only to the development FIXTURE, which never opens the file. */
+class DocumentAnalyseBody { @IsString() @MaxLength(120) documentRef!: string; @IsOptional() @IsString() @MaxLength(80) mimeType?: string; @IsOptional() @IsInt() @Min(0) byteLength?: number; @IsOptional() @IsString() @MaxLength(200) label?: string }
+class DocumentReviewDecision { @IsIn(['CONFIRM', 'CORRECT', 'REJECT_UNREADABLE']) action!: 'CONFIRM' | 'CORRECT' | 'REJECT_UNREADABLE'; @IsOptional() @IsIn(['full_name', 'business_name', 'document_number', 'issue_date', 'expiry_date', 'issuing_authority', 'total']) field?: string; @IsOptional() @IsString() @MaxLength(200) value?: string; @IsOptional() @IsString() @MaxLength(300) reason?: string }
+class DocumentReviewBody { @IsArray() @ArrayMaxSize(12) @ValidateNested({ each: true }) @Type(() => DocumentReviewDecision) decisions!: DocumentReviewDecision[] }
 class EnterprisePolicyBody {
   @IsIn(['CLINIC', 'NURSE', 'PHARMACY', 'LAB', 'RADIOLOGY', 'DENTAL'], { each: true }) verticals!: string[];
   @IsIn(['MULTI_VERTICAL', 'ENTERPRISE_GROUP', 'HOSPITAL', 'FRANCHISE', 'MULTI_BRANCH', 'SINGLE_BRANCH', 'DEPARTMENT', 'INDEPENDENT_PROFESSIONAL']) organizationType!: string;
@@ -83,6 +87,7 @@ export class PartnerOnboardingController {
     return this.svc.list({ status, kind, markets: partnerTupleMarkets(u, market) });
   }
   @Post('enterprise-policy') @HttpCode(200) @ApiOperation({ summary: 'OP: Mode D multi-vertical / enterprise policy advice (E09; fixture verification)' }) @ApiOkResponse({ schema: { type: 'object', additionalProperties: true, description: 'Advisory policy from @kiorly/engines providerOnboarding (decisionRequired; never activates anything)' } }) enterprisePolicy(@Body() b: EnterprisePolicyBody) { return this.svc.enterprisePolicyAdvice({ verticals: b.verticals as any, organizationType: b.organizationType, operatingMode: b.operatingMode }); }
+  @Get('document-review-queue') @ApiOperation({ summary: 'OP: connections with read documents waiting for a person (metadata only)' }) @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', additionalProperties: true } } }) docQueue() { return this.svc.documentReviewQueue(); }
   @Get(':id') @ApiOperation({ summary: 'OP: one connection request with its computed steps and go-live blockers' }) @ApiOkResponse({ type: PartnerConnectionDto })
   get(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     if (!canAccessWorkspace(u.roles, RESOURCE_PRODUCT.partner_connections)) {
@@ -95,7 +100,9 @@ export class PartnerOnboardingController {
   @Post(':id/steps/review_documents') @HttpCode(200) @ApiOperation({ summary: 'OP: mark the documents reviewed' }) @ApiOkResponse({ type: PartnerConnectionDto }) docs(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: PartnerNoteBody) { return this.svc.reviewDocuments(u.sub, id, b.note); }
   @Post(':id/steps/verify_licence') @HttpCode(200) @ApiOperation({ summary: 'OP: record the licence verification reference' }) @ApiOkResponse({ type: PartnerConnectionDto }) lic(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: LicenceBody) { return this.svc.verifyLicence(u.sub, id, b.reference); }
   @Post(':id/licence-advice') @HttpCode(200) @ApiOperation({ summary: 'OP: advisory licence lookup through the provider layer (flag KX_WIRE_KYC_LICENCE); a person still verifies the licence' }) @ApiOkResponse({ type: LicenceAdviceDto }) licAdvice(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: LicenceAdviceBody) { return this.svc.licenceAdvice(u.sub, id, b); }
-  @Post(':id/document-intelligence') @HttpCode(200) @ApiOperation({ summary: 'OP: E09 document-intelligence fixture (advisory only; never verifies a credential)' }) @ApiOkResponse({ schema: { type: 'object', additionalProperties: true, description: 'DocumentAnalyseResult: fixture analysis with advisory: true, decisionRequired and nextActions' } }) analyseDoc(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: DocumentAnalyseBody) { return this.svc.analyseDocument(u.sub, id, b); }
+  @Post(':id/document-intelligence') @HttpCode(200) @ApiOperation({ summary: 'OP: read one uploaded document with the local engine (extraction only: authenticity, identity, credential status and approval are NOT assessed; a person decides). 409 DOC_INTEL_UNAVAILABLE when no engine is available.' }) @ApiOkResponse({ schema: { type: 'object', additionalProperties: true, description: 'advisory: true, decisionRequired: true, statement (what was not assessed), source (LOCAL or FIXTURE), analysis and review' } }) analyseDoc(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: DocumentAnalyseBody) { return this.svc.analyseDocument(u.sub, id, b); }
+  @Get(':id/document-intelligence/:documentId') @ApiOperation({ summary: 'OP: the stored read of one document (machine values beside any human corrections)' }) @ApiOkResponse({ schema: { type: 'object', additionalProperties: true } }) docRead(@Param('id') id: string, @Param('documentId') documentId: string) { return this.svc.documentRead(id, documentId); }
+  @Post(':id/document-intelligence/:documentId/review') @HttpCode(200) @ApiOperation({ summary: 'OP: confirm, correct (value and reason required) or reject a read; the machine value is never overwritten' }) @ApiOkResponse({ schema: { type: 'object', additionalProperties: true } }) docReview(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('documentId') documentId: string, @Body() b: DocumentReviewBody) { return this.svc.reviewDocumentRead(u.sub, id, documentId, b.decisions); }
   @Post(':id/whatsapp-opt-in') @HttpCode(200) @ApiOperation({ summary: 'OP: record the partner\'s WhatsApp opt-in with its evidence (OB-12); guided WhatsApp goes only to this number' }) @ApiOkResponse({ type: PartnerConnectionDto }) optIn(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: WhatsappOptInBody) { return this.svc.recordWhatsappOptIn(u.sub, id, b); }
   @Delete(':id/whatsapp-opt-in') @HttpCode(200) @ApiOperation({ summary: 'OP: withdraw the recorded WhatsApp opt-in (OB-12)' }) @ApiOkResponse({ type: PartnerConnectionDto }) optOut(@CurrentUser() u: AuthUser, @Param('id') id: string) { return this.svc.withdrawWhatsappOptIn(u.sub, id); }
   @Post(':id/steps/fees') @HttpCode(200) @ApiOperation({ summary: 'OP: confirm the fee mode (standard or org override)' }) @ApiOkResponse({ type: PartnerConnectionDto }) fees(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: FeesBody) { return this.svc.confirmFees(u.sub, id, b.mode, b.note); }

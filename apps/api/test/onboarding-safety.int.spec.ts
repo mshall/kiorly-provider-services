@@ -8,6 +8,8 @@ import { resetIntakeLimits } from '../src/partner-onboarding/partner-onboarding.
  *  N-2  a partner cannot forge Kiorly advice: reserved keys in `readiness` are dropped at intake; ops reads document advice from the Kiorly-only record (OB-13).
  *  N-3  guided WhatsApp only with the flag ON, an opt-in recorded by Kiorly, and an APPROVED template; never to a number the partner merely supplies (OB-12).
  */
+// W346: these tests are about the fence around the FIXTURE, so the local engine is removed (the host may or may not have one); document-intel.int.spec.ts covers the local engine
+process.env.KX_DOC_INTEL_ENGINE = 'off';
 const PATH = '/api/v1/partners/v1/connection-requests';
 let n = 0;
 const org = () => `safe_org_${Date.now().toString(36)}_${++n}`;
@@ -38,11 +40,11 @@ describe('onboarding safety: document fixture fencing, Kiorly-only advice, Whats
   afterAll(async () => { await c.close(); });
   beforeEach(async () => { await c.reset(); await resetIntakeLimits(); ops = await c.as('ops_safe', { roles: ['ops_admin'] }); delete process.env.KX_DOC_INTEL_MODE; });
 
-  it('N-1: flag OFF refuses (403 FEATURE_DISABLED); flag ON without fixture mode refuses (409 DOC_INTEL_NOT_CONFIGURED); fixture mode labels the answer FIXTURE', async () => {
+  it('N-1: flag OFF refuses (403 FEATURE_DISABLED); flag ON with no engine refuses (409 DOC_INTEL_UNAVAILABLE, never an invented result); fixture mode labels the answer FIXTURE', async () => {
     const { id } = await submit({});
     const off = await doc(id).expect(403); expect(off.body).toMatchObject({ code: 'FEATURE_DISABLED', key: 'kiorly.onboarding_document_intelligence' });
     await gate('kiorly.onboarding_document_intelligence');
-    expect((await doc(id).expect(409)).body.code).toBe('DOC_INTEL_NOT_CONFIGURED');
+    expect((await doc(id).expect(409)).body).toMatchObject({ code: 'DOC_INTEL_UNAVAILABLE', reason: 'FIXTURE_NOT_ALLOWED' });
     process.env.KX_DOC_INTEL_MODE = 'fixture';
     const r = (await doc(id).expect(200)).body;
     expect(r).toMatchObject({ provenance: 'FIXTURE', advisory: true, decisionRequired: true });

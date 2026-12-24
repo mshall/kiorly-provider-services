@@ -132,7 +132,10 @@ jobs:
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
       - run: npx prisma generate
         working-directory: apps/api
+      # W346: the document-intelligence tests read synthetic pages with the real local engine; the suite fails (not skips) when it is missing
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-spa poppler-utils
       - run: npm run test:unit
+        env: { KX_DOC_INTEL_REQUIRE_REAL: "1" }
 
   # Own process, own database (Postgres 18 service container), own config: build, apply the baseline migrations, boot, health, onboarding read/write, signed port call.
   build-and-boot-smoke:
