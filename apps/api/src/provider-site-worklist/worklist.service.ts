@@ -10,6 +10,8 @@ export interface WorklistSource {
   act?(siteId: string, organizationId: string, requestId: string, action: StaffAction, actorSub: string): Promise<void>;
   /** Extra branches a site's requests can belong to (a radiology centre behind an organisation-wide site). */
   branchOf?(siteId: string): Promise<string | null>;
+  /** A product's own staff port, asked on top of `mayWork` for every row (V6 B05). */
+  mayRead?(sub: string, siteId: string, organizationId: string, branchId: string | null): Promise<boolean>;
 }
 export interface WorklistDeps {
   sitesOf(organizationId: string): Promise<WorklistSite[]>;
@@ -63,7 +65,11 @@ export class SiteWorklistService {
         if (wanted && wanted !== product) continue;
         let rows: StaffRequestRow[];
         try { rows = await source.list(site.siteId, site.organizationId, PER_SITE_LIMIT); } catch { unavailable.add(product); continue; }
-        for (const r of rows) if (r.organizationId === q.organizationId && r.siteId === site.siteId && (await may(r.organizationId, r.branchId ?? site.branchId))) items.push(r);
+        for (const r of rows) {
+          if (r.organizationId !== q.organizationId || r.siteId !== site.siteId || !(await may(r.organizationId, r.branchId ?? site.branchId))) continue;
+          if (source.mayRead && !(await source.mayRead(sub, site.siteId, r.organizationId, r.branchId))) continue;
+          items.push(r);
+        }
       }
     }
     items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -85,6 +91,7 @@ export class SiteWorklistService {
     const read = async (): Promise<StaffRequestRow> => {
       const r = await source.get!(site.siteId, site.organizationId, i.requestId);
       if (!r || r.siteId !== site.siteId || !(await may(r.organizationId, r.branchId ?? site.branchId))) throw new StaffWorklistError('REQUEST_NOT_FOUND');
+      if (source.mayRead && !(await source.mayRead(sub, site.siteId, r.organizationId, r.branchId))) throw new StaffWorklistError('REQUEST_NOT_FOUND');
       return r;
     };
     await read(); // scope first: nothing is written for a request the caller cannot see

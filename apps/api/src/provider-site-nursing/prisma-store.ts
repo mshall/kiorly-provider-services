@@ -66,6 +66,7 @@ export class PrismaNursingSiteStore implements NursingSiteStore {
   }
   async listRequestsByOwner(siteId: string, requesterSub: string) { return (await this.db.nursingSiteRequest.findMany({ where: { siteId, requesterSub }, take: 100 })).map(toRequest); }
   async listOpenRequests(siteId: string, limit: number) { return (await this.db.nursingSiteRequest.findMany({ where: { siteId, open: true }, orderBy: { createdAt: 'asc' }, take: limit })).map(toRequest); }
+  async listSiteRequests(siteId: string, limit: number) { return (await this.db.nursingSiteRequest.findMany({ where: { siteId }, orderBy: { createdAt: 'desc' }, take: limit })).map(toRequest); }
   async listOpenRequestsAll(limit: number) { return (await this.db.nursingSiteRequest.findMany({ where: { open: true }, orderBy: { updatedAt: 'asc' }, take: limit })).map(toRequest); }
 
   async upsertStaff(s: StaffRecord) {

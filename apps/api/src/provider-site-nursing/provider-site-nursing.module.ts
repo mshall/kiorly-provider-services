@@ -4,6 +4,7 @@ import { FamilyHubModule, FamilyHubService } from '@kiorly/platform/family-hub/f
 import { PayModule, PayService } from '@kiorly/platform/pay/pay-public';
 import { PrismaModule } from '@kiorly/platform/prisma/prisma.module';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
+import { IdentitySupport, RelationshipsModule } from '@kiorly/platform/relationships/relationships-public';
 import { ProviderDomainsModule, ProviderDomainsRepoToken, SERVING_STATES, type RegistryRepo } from '../provider-domains/provider-domains-public';
 import { ProviderSiteBookingModule, ProviderSiteBookingService } from '../provider-site-booking/provider-site-booking-public';
 import { AdapterGateway, ProductBindingRegistry, ProviderSitesModule } from '../provider-sites/provider-sites-public';
@@ -12,16 +13,12 @@ import { NursingSiteAdapter } from './nursing-site.adapter';
 import { nursingOfferings } from './nursing-site-offerings';
 import type { NursingSiteBackend, NursingSiteDeps, SiteFacts, StaffAuthPort } from './nursing-site.ports';
 import { NursingSiteService } from './nursing-site.service';
+import { registryStaffAuth } from './nursing-staff-auth';
 import { PrismaNursingSiteStore } from './prisma-store';
 
 /** Direct requests carry no commission unless an explicit agreement says so; none exists, so zero (D08). */
 const DIRECT_AGREEMENT = { version: 'direct-none-v1', contracted: false, percentBps: 0 };
 
-/**
- * Staff roles on the nursing worklist come from the platform's own role assignments (Clinic staff of the organisation). Until the Nurse edition worklist is wired to a role source,
- * nobody holds a role here, so every staff operation answers FORBIDDEN: the safe default, never an open door.
- */
-const DENY_STAFF: StaffAuthPort = { rolesOf: async () => ({ roles: new Set<'DISPATCHER' | 'NURSE'>(), staffId: null, branchIds: null }) };
 export const NursingStaffAuthToken = Symbol('NURSING_SITE_STAFF_AUTH');
 const NursingSiteBackendToken = Symbol('NURSING_SITE_BACKEND');
 
@@ -31,9 +28,14 @@ const NursingSiteBackendToken = Symbol('NURSING_SITE_BACKEND');
  * switch and `nursing.passport_portal` stays launch-locked: this module never reads, writes or bypasses either.
  */
 @Module({
-  imports: [PrismaModule, ProviderDomainsModule, PayModule, FamilyHubModule, ProviderSitesModule, ProviderSiteBookingModule],
+  imports: [PrismaModule, RelationshipsModule, ProviderDomainsModule, PayModule, FamilyHubModule, ProviderSitesModule, ProviderSiteBookingModule],
   providers: [
-    { provide: NursingStaffAuthToken, useValue: DENY_STAFF },
+    {
+      // V6-B05: see nursing-staff-auth.ts. Deny by default; only the registry's SCHEDULE permission opens dispatch.
+      provide: NursingStaffAuthToken, inject: [PrismaService, IdentitySupport],
+      useFactory: (db: PrismaService, identity: IdentitySupport) => registryStaffAuth(async (sub, organizationId, branchId) =>
+        (await identity.authorize(db, sub, 'SCHEDULE', { organizationId, ...(branchId ? { branchId } : {}) })).allowed),
+    },
     { provide: NursingSiteBackendToken, inject: [PrismaService, FamilyHubService, PayService], useFactory: (db: PrismaService, family: FamilyHubService, pay: PayService) => new MarketplaceNursingBackend(db, family, pay) },
     {
       provide: NursingSiteService, inject: [PrismaService, NursingSiteBackendToken, ProviderSiteBookingService, ProviderDomainsRepoToken, NursingStaffAuthToken],

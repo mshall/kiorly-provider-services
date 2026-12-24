@@ -6,7 +6,7 @@
     "NO_CONFIRM": "Staff see the request and can decline it, and cannot confirm it from the website worklist."
   },
   "gaps": [
-    { "product": "NURSING", "level": "NONE", "item": "V6-B05", "reason": "Nursing staff authorisation denies everyone, and the worklist has no Nursing source. Do not switch on public Nursing requests before this is closed." },
+    { "product": "NURSING", "level": "NO_CONFIRM", "item": "V6-B05 follow-up", "reason": "Staff can review and decline. Confirmation needs an assigned nurse who accepts: no staff route or screen assigns, and no account is linked to a nursing staff record." },
     { "product": "LAB", "level": "VIEW_ONLY", "item": "V6-B03 follow-up", "reason": "Accept and fulfil happen in the Laboratory system. Arrival there is not verified end to end." },
     { "product": "PHARMACY", "level": "VIEW_ONLY", "item": "V6-B03 follow-up", "reason": "Accept and fulfil happen in the Pharmacy system. Arrival there is not verified end to end." },
     { "product": "RADIOLOGY", "level": "NO_CONFIRM", "item": "V6-B03 follow-up", "reason": "Confirmation needs the qualified checks, which have no staff route or screen in this repository." }

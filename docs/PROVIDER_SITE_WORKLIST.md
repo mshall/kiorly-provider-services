@@ -10,6 +10,8 @@ Staff side of the requests made through the [public journey API](PROVIDER_SITE_J
 ## Who
 An account holding the `SCHEDULE` permission on the organisation (and the request's branch), read live from the relationship registry on every call. A website role (author, publisher, billing) grants nothing here. Out of scope answers `REQUEST_NOT_FOUND`; a list of an organisation you have no right on answers `FORBIDDEN`.
 
+Nursing rows pass a second check, the Nursing staff port (V6 B05, `provider-site-nursing/nursing-staff-auth.ts`): `DISPATCHER` = the same registry `SCHEDULE` permission, deny by default, a registry error denies. `NURSE` is never granted: nothing links a sign-in account to a nursing staff record.
+
 ## What a row holds
 `requestId`, `correlationId`, product, kind, the request, payment and fulfilment states, times, the actions allowed now and a note code. No name, phone, address, care need or document.
 
@@ -20,7 +22,7 @@ An account holding the `SCHEDULE` permission on the organisation (and the reques
 | Dental | start review, confirm, decline, cancel | needs the Dental website door configured (V6-B06), else `NOT_WIRED` |
 | Radiology | see, decline | confirmation runs through the qualified checks |
 | Laboratory, Pharmacy | see only | accept and fulfil in the product's own system |
-| Nursing | nothing | staff authorisation denies everyone until B05 |
+| Nursing | see, start review, decline | confirmation needs an assigned nurse who accepts: no staff route assigns, and the `NURSE` role is granted to nobody |
 
 `EXPIRED` is set by time when the list or the patient reads the request; no one sets it by hand. `RECEIVED` is where a request starts; nothing returns to it. Lists show the newest 50 requests per site and product.
 
