@@ -171,6 +171,9 @@ jobs:
       - run: npx prisma generate
         working-directory: apps/api
       - run: npm run test:integration -w apps/api
+      - run: node --test scripts/release-ledger.test.mjs   # W263 B6: release ledger (unit + database tests incl. the emulated G13 case G/H database halves) on the private Postgres 18 service
+        env:
+          RELEASE_LEDGER_TEST_PG: ${{ env.KX_TEST_ADMIN_URL }}
 
   # The widget browser suite (embed host, SDK, popup sign-in with a Passport stand-in, origin allow-list, axe): server.cts boots the real provider API on :4393 with its own
   # throw-away database in the Postgres service, a Passport stand-in on :4394 and the provider test sites on :4392. Public repository: standard runners, no cost.
