@@ -12,8 +12,9 @@
 import { Global, Inject, Injectable, Logger, Module, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 // Leaf file of @kiorly/platform (no Nest, no barrel): the DEFECT-05 leaf rule holds.
 import { FLAG_DECISION_OVERLAY, type FlagDecisionOverlay } from '@kiorly/platform/control-plane/flag-decision-overlay';
-import { FlagSnapshotConsumer } from './flag-snapshot-consumer';
-import { FileFlagSnapshotStore, flagSnapshotCacheFile } from './flag-snapshot-store';
+// Leaf of @kiorly/platform (node built-ins and @kiorly/contracts only): the one shared consumer, written once in kiorly-backend-components.
+import { FileFlagSnapshotStore, flagSnapshotCacheFile, type FlagSnapshotConsumer } from '@kiorly/platform/flag-snapshot/flag-snapshot-public';
+import { PROVIDER_CACHE_FILE_NAME, createProviderFlagSnapshotConsumer } from './provider-flag-snapshot.factory';
 
 export const FLAG_SNAPSHOT_CONSUMER = Symbol('PROVIDER_FLAG_SNAPSHOT_CONSUMER');
 
@@ -51,10 +52,10 @@ export const snapshotOverlay = (consumer: FlagSnapshotConsumer): FlagDecisionOve
       provide: FLAG_SNAPSHOT_CONSUMER,
       useFactory: () => {
         const log = new Logger('ProviderFlagSnapshot');
-        return new FlagSnapshotConsumer(
-          new FileFlagSnapshotStore(flagSnapshotCacheFile(process.env)),
-          { log: (level, message) => (level === 'warn' ? log.warn(message) : log.log(message)) },
+        return createProviderFlagSnapshotConsumer(
+          new FileFlagSnapshotStore(flagSnapshotCacheFile(process.env, PROVIDER_CACHE_FILE_NAME)),
           process.env,
+          { log: (level, message) => (level === 'warn' ? log.warn(message) : log.log(message)) },
         );
       },
     },

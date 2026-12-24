@@ -17,6 +17,7 @@ Public repository: no secrets (see `.env.example` for names only), no real data.
 - Normal pushes only: fetch and rebase, never force-push, never rewrite another agent's branch. Check the open PRs and the Clinic agent mailbox (`_docs/agent-mailbox/` in `mshall/kiorly-clinic`) before touching shared paths.
 - Never weaken a gate, required check, scan or test; no fake green. No secrets, credentials, real data or PHI in the repo. Kiorly names only (no legacy brand word).
 - Write once and reuse: before adding a component, util or helper, search `kiorly-ui-components`, `kiorly-backend-components` and the other Kiorly repos. Shared code is consumed by pinned version or SHA, never copied.
+- Platform pin trap: `libs.lock.json` `platform.ref` must be a merged squash SHA on kiorly-backend-components `main` that has `@kiorly/platform/flag-snapshot` (`a2ea0d20` or later; now `3daa3ac6`), NEVER `06ea519c` (a branch commit that is not on main). The signed flag snapshot consumer is the shared one: change it there, not here (`docs/PROVIDER_FLAG_SNAPSHOT_LKG.md`).
 - No deploys, no live-infrastructure changes without founder authorization. Use evidence labels only (BUILT, CI VERIFIED, MERGED, MEASURED, CODE-READ, DEPLOYED, UNVERIFIED).
 
 ## Founder decision governance (permanent, founder policy 23 Dec 2026; binding for every agent)
