@@ -64,4 +64,52 @@ describe('AH-C1 PR-3: payment links of an instalment are created by the Pay owne
     const got = await reads.getByIds({ ids: [a.intentId!, 'pay_missing'] });
     expect(got.known).toEqual([a.intentId]);
   });
+  // W342: the link row remembers its payer (PayLinkIssue.payerSub); the same guards hold when the payment row is missing (a crash between the two inserts). Real Postgres, synthetic ids.
+  describe('PayLinkIssue.payerSub (W342)', () => {
+    const rowOf = (id: string) => c.prisma.payLinkIssue.findUniqueOrThrow({ where: { id } });
+    const auditOf = (action: string) => c.prisma.auditLog.findMany({ where: { action } });
+
+    it('writes the payer on the link row with the key, null for a link without a payer, and the audit trail holds a one-way reference only', async () => {
+      const a = await order.createPaymentLink(req());
+      expect((await rowOf(a.id)).payerSub).toBe('sub_a');
+      const b = await order.createPaymentLink(req({ payer: undefined, exclusive: false, idempotencyKey: 'pf:pl_2:1:none:0', subject: { type: 'PASSPORT_INSTALLMENT', id: 'pl_2:1' } }));
+      expect((await rowOf(b.id)).payerSub).toBeNull();
+      const bound = await auditOf('pay.link_payer_bound');
+      expect(bound).toHaveLength(1); expect(bound[0]).toMatchObject({ resource: 'PayLinkIssue', resourceId: a.id });
+      expect(JSON.stringify(bound)).not.toContain('sub_a');
+    });
+
+    it('twenty concurrent identical requests: one link, one stored payer, one payer-bound audit row', async () => {
+      const all = await Promise.all(Array.from({ length: 20 }, () => order.createPaymentLink(req())));
+      expect(new Set(all.map((x) => x.id)).size).toBe(1);
+      const rows = await c.prisma.payLinkIssue.findMany();
+      expect(rows).toHaveLength(1); expect(rows[0].payerSub).toBe('sub_a');
+      expect(await auditOf('pay.link_payer_bound')).toHaveLength(1);
+    });
+
+    it('LINK_PAYER_CONFLICT comes from the link alone: the first payer\'s payment row is gone, another payer is still refused, audited, and nothing is created', async () => {
+      const a = await order.createPaymentLink(req());
+      await c.prisma.paymentIntent.delete({ where: { id: a.intentId! } });
+      await expect(order.createPaymentLink(req({ payer: { sub: 'sub_b' }, idempotencyKey: 'pf:pl_1:1:hb:0' }))).rejects.toMatchObject({ response: { code: 'LINK_PAYER_CONFLICT' } });
+      expect(await c.prisma.payLinkIssue.count()).toBe(1); expect(await c.prisma.paymentIntent.count()).toBe(0);
+      const refused = await auditOf('pay.link_payer_conflict');
+      expect(refused).toHaveLength(1); expect(refused[0].resourceId).toBe(a.id); expect(JSON.stringify(refused)).not.toContain('sub_b');
+    });
+
+    it('replay of the key by another payer is refused at the link (no payment is created for them); the first payer\'s retry completes the missing payment under the same link', async () => {
+      const a = await order.createPaymentLink(req());
+      await c.prisma.paymentIntent.delete({ where: { id: a.intentId! } });
+      await expect(order.createPaymentLink(req({ payer: { sub: 'sub_b' } }))).rejects.toMatchObject({ response: { code: 'IDEMPOTENCY_KEY_REUSED' } });
+      expect(await c.prisma.paymentIntent.count()).toBe(0);
+      const again = await order.createPaymentLink(req());
+      expect(again).toMatchObject({ id: a.id, replayed: true });
+      expect((await c.prisma.paymentIntent.findUniqueOrThrow({ where: { id: again.intentId! } })).sub).toBe('sub_a');
+    });
+
+    it('tenant scoped: another organisation\'s open link for the same subject id is not a conflict', async () => {
+      await c.prisma.payLinkIssue.create({ data: { id: 'lnk_other_org', context: 'OTHER', subjectId: 'pl_1:1', organisationId: 'org_2', amountMinor: 100, currency: 'EGP', expiresAt: new Date(Date.now() + 86_400_000), createdBy: 'test', product: 'kiorly-clinic', subjectType: 'PASSPORT_INSTALLMENT', payerSub: 'sub_x' } });
+      const r = await order.createPaymentLink(req());
+      expect(r.replayed).toBe(false); expect((await rowOf(r.id)).payerSub).toBe('sub_a');
+    });
+  });
 });
