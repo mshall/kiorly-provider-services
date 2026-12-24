@@ -58,6 +58,7 @@ jobs:
       - run: node scripts/data-ownership-check.mjs   # V20.1 section 07: no undeclared write to a model another service owns
       - run: node --test scripts/ci-docs-only-polarity.test.mjs   # AH-V3: aggregate docs-only polarity
       - run: node --test scripts/provider-migrate.test.mjs   # W189 R3: guarded Provider migration step (unit; database tests run when PROVIDER_MIGRATE_TEST_PG is set)
+      - run: node --test scripts/partner-registry-backfill.test.mjs   # V20.2 F-01 / D10: partner registry backfill (unit; the database test runs in the integration job)
       - run: node --test scripts/launch-guard-wiring.test.mjs   # V20 G19: deploy workflows run the launch guard before credentials
       - run: node --test scripts/platform-artifact-install.test.mjs   # AH-D3 P3 (G02): platform release-asset install: pin rules, digest, host, gzip, stamps (offline)
 
@@ -172,6 +173,9 @@ jobs:
       - run: npx prisma generate
         working-directory: apps/api
       - run: npm run test:integration -w apps/api
+      - run: node --test scripts/partner-registry-backfill.test.mjs   # F-01 / D10 backfill against the throwaway Postgres service (idempotence, conflicts, dry-run)
+        env:
+          PARTNER_BACKFILL_TEST_PG: postgresql://postgres:postgres@127.0.0.1:5433/postgres
       - run: node --test scripts/release-ledger.test.mjs   # W263 B6: release ledger (unit + database tests incl. the emulated G13 case G/H database halves) on the private Postgres 18 service
         env:
           RELEASE_LEDGER_TEST_PG: ${{ env.KX_TEST_ADMIN_URL }}
