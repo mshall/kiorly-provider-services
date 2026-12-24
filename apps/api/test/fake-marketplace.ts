@@ -58,3 +58,21 @@ export const fakeMarketplaceGrowthOwner = (prisma: PrismaService) => ({
     return null;
   },
 });
+
+export const fakeMarketplaceReviewsPublic = (prisma: PrismaService) => ({
+  async publicSummary(input: { providerIds: string[]; excludeSub?: string; recentLimit?: number }) {
+    const rows = await prisma.review.findMany({ where: { providerId: { in: input.providerIds }, status: { not: 'HIDDEN' }, countsInRating: true, ...(input.excludeSub ? { sub: { not: input.excludeSub } } : {}) }, orderBy: { createdAt: 'desc' } });
+    const by = new Map<string, { providerId: string; count: number; ratingSum: number; average: number }>();
+    for (const r of rows) {
+      const s = by.get(r.providerId) ?? { providerId: r.providerId, count: 0, ratingSum: 0, average: 0 };
+      s.count += 1; s.ratingSum += r.rating; s.average = Math.round((s.ratingSum / s.count) * 10) / 10; by.set(r.providerId, s);
+    }
+    const recent = rows.filter((r) => r.status === 'VISIBLE' && r.text).slice(0, input.recentLimit ?? 20)
+      .map((r) => ({ providerId: r.providerId, rating: r.rating, text: r.text as string, authorLabel: r.authorLabel ?? null, createdAt: r.createdAt.toISOString(), reply: r.clinicReply ?? null }));
+    return { items: [...by.values()], recent, asOf: new Date().toISOString() };
+  },
+  async orgFeedback(input: { providerType: string; orgRef: string; limit?: number }) {
+    const rows = await prisma.review.findMany({ where: { providerType: input.providerType, orgRef: input.orgRef, status: 'VISIBLE', source: { in: ['KIORLY_BOOKING', 'KIORLY_ORDER', 'PRODUCT_INVITATION'] } }, orderBy: { createdAt: 'desc' }, take: input.limit ?? 100 });
+    return { items: rows.map((r) => ({ feedbackId: r.id, rating: r.rating, text: r.commentState === 'PUBLISHED' ? r.text : null, authorLabel: r.authorLabel ?? null, createdAt: r.createdAt.toISOString() })), asOf: new Date().toISOString() };
+  },
+});

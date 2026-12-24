@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { DentalCareService } from '../dental-care/dental-care-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
+import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 import { PrismaModule } from '@kiorly/platform/prisma/prisma.module';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { ProviderDomainsModule, ProviderDomainsRepoToken, SERVING_STATES, type RegistryRepo, type SiteRecord } from '../provider-domains/provider-domains-public';
@@ -40,7 +41,7 @@ export const DENTAL_MODULES = ['dental.request'] as const;
   imports: [PrismaModule, ProviderDomainsModule, ProviderSitesModule, ProviderSiteBookingModule],
   providers: [
     { provide: StoreToken, inject: [PrismaService], useFactory: (db: PrismaService) => new PrismaDentalSiteStore(db) },
-    { provide: BackendToken, inject: [PrismaService, DentalCareService, MARKETPLACE_OWNED_READS], useFactory: (db: PrismaService, care: DentalCareService, mr: MarketplaceOwnedReads) => new MarketplaceDentalBackend(db, care, mr, plane()) },
+    { provide: BackendToken, inject: [PrismaService, DentalCareService, MARKETPLACE_OWNED_READS, SVC.reviewsPublic], useFactory: (db: PrismaService, care: DentalCareService, mr: MarketplaceOwnedReads, rp: ServiceHandles['reviewsPublic']) => new MarketplaceDentalBackend(db, care, mr, plane(), rp) },
     {
       provide: DentalSiteService, inject: [BackendToken, StoreToken, ProviderSiteBookingService, ProviderDomainsRepoToken, PractitionerGateToken],
       useFactory: (backend: DentalBackend, store: DentalSiteStore, siteBooking: ProviderSiteBookingService, registry: RegistryRepo, practitioners: PractitionerGate) => {
@@ -56,7 +57,7 @@ export const DENTAL_MODULES = ['dental.request'] as const;
     },
     { provide: DentalMediaService, inject: [StoreToken], useFactory: (store: DentalSiteStore) => new DentalMediaService(store, pendingPurger, () => new Date(), (p) => `${p}_${randomBytes(12).toString('base64url')}`) },
     { provide: DentalMediaConsentPort, inject: [StoreToken], useFactory: (store: DentalSiteStore) => new DentalMediaConsentPort(store, () => new Date()) },
-    { provide: DentalPrivateService, inject: [PrismaService, DentalCareService, MARKETPLACE_OWNED_READS], useFactory: (db: PrismaService, care: DentalCareService, mr: MarketplaceOwnedReads) => new DentalPrivateService(new MarketplaceDentalBackend(db, care, mr), () => new Date()) },
+    { provide: DentalPrivateService, inject: [PrismaService, DentalCareService, MARKETPLACE_OWNED_READS, SVC.reviewsPublic], useFactory: (db: PrismaService, care: DentalCareService, mr: MarketplaceOwnedReads, rp: ServiceHandles['reviewsPublic']) => new DentalPrivateService(new MarketplaceDentalBackend(db, care, mr, null, rp), () => new Date()) },
   ],
   exports: [DentalSiteService, DentalMediaService, DentalPrivateService],
 })

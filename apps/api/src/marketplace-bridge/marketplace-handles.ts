@@ -1,5 +1,6 @@
 import { SVC } from '@kiorly/platform/common/ports/service-handles';
 import type { GrowthOwnerPort } from '@kiorly/platform/common/ports/growth-owner.port';
+import type { ReviewsPublicPort } from '@kiorly/platform/common/ports/reviews-public.port';
 
 /**
  * Types of the marketplace-owned service handles that provider code injects (`ServiceHandles[key]`). In the monolith the owning marketplace module augments this
@@ -40,6 +41,7 @@ declare module '@kiorly/platform/common/ports/service-handles' {
     policyNow: PolicyNowHandle;
     fraudScorer: FraudScorerHandle;
     growthOwner: GrowthOwnerPort;
+    reviewsPublic: ReviewsPublicPort;
   }
 }
 
@@ -54,4 +56,5 @@ export const BRIDGED_HANDLES: Record<string, { token: symbol; methods: Record<st
   records: { token: SVC.records, methods: { upload: 'deny' } },
   configReaders: { token: SVC.configReaders, methods: { record: 'ignore' } },
   growthOwner: { token: SVC.growthOwner, methods: { slugSnapshot: 'deny', widgetPolicy: 'deny' } },
+  reviewsPublic: { token: SVC.reviewsPublic, methods: { publicSummary: 'deny', orgFeedback: 'deny' } },
 };

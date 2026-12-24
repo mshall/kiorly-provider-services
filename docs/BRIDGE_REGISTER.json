@@ -161,6 +161,15 @@
       "removal": "marketplace serves the growthOwner handle over service-handle-marketplace and this repo's OwnerClientsModule binds the remote client",
       "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
       "cleanup": "delete the growthOwner entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "handle.reviewsPublic",
+      "token": "SVC.reviewsPublic",
+      "methods": "publicSummary, orgFeedback (deny)",
+      "reason": "public review summaries and org feedback are marketplace-owned (reviewsPublic handle, D09 wave 2)",
+      "removal": "marketplace serves the reviewsPublic handle over service-handle-marketplace and this repo's OwnerClientsModule binds the remote client",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the reviewsPublic entry from BRIDGED_HANDLES"
     }
   ],
   "expiryConfirmedBy": "coordinator",
