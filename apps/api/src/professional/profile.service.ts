@@ -2,6 +2,9 @@ import { Injectable, Inject } from '@nestjs/common';
 import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
 import { notFound } from '@kiorly/platform/common/errors';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
+import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
+import { mergeReviewSummaries } from '@kiorly/contracts';
+import type { ReviewsPublicSummaryAnswer } from '@kiorly/platform/common/ports/reviews-public.port';
 
 export interface ProfileInput { published?: boolean; bioEn?: string; bioAr?: string; languages?: string[]; consultationTypes?: string[]; showAffiliations?: boolean }
 
@@ -11,7 +14,7 @@ const mean = (n: number[]) => (n.length ? Math.round((n.reduce((a, b) => a + b, 
 /** One public profile per canonical practitioner, however many places they work. Only published, verified, in-date records appear. */
 @Injectable()
 export class ProfessionalProfileService {
-  constructor(private readonly prisma: PrismaService, @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads) {}
+  constructor(private readonly prisma: PrismaService, @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads, @Inject(SVC.reviewsPublic) private readonly reviewsPublic: ServiceHandles['reviewsPublic']) {}
 
   own(practitionerId: string) {
     return this.prisma.professionalProfile.findUnique({ where: { practitionerId } });
@@ -35,16 +38,18 @@ export class ProfessionalProfileService {
    */
   private async reputation(practitionerId: string, accountSub: string | null) {
     const providers = await this.providersOf(practitionerId);
-    const rows = providers.length
-      ? await this.marketOwned.review.findMany({ where: { providerId: { in: providers.map((p) => p.id) }, status: { not: 'HIDDEN' }, countsInRating: true, ...(accountSub ? { sub: { not: accountSub } } : {}) }, orderBy: { createdAt: 'desc' }, take: 500 })
-      : [];
+    const answer: ReviewsPublicSummaryAnswer = providers.length
+      ? await this.reviewsPublic.publicSummary({ providerIds: providers.map((p) => p.id), excludeSub: accountSub ?? undefined, recentLimit: 20 })
+      : { items: [], recent: [], asOf: new Date().toISOString() };
+    const byId = new Map(answer.items.map((s) => [s.providerId, s]));
     const sources = providers.map((p) => {
-      const mine = rows.filter((r) => r.providerId === p.id);
-      return { providerId: p.id, nameEn: p.clinicNameEn, nameAr: p.clinicNameAr, count: mine.length, average: mean(mine.map((r) => r.rating)) };
-    }).filter((s) => s.count > 0);
-    const recent = rows.filter((r) => r.status === 'VISIBLE' && r.text && TEXT_STATES.includes(r.commentState)).slice(0, 20)
-      .map((r) => ({ rating: r.rating, text: r.text, author: r.authorLabel, createdAt: r.createdAt, providerId: r.providerId, reply: r.clinicReply }));
-    return { providers, reviews: { count: rows.length, average: mean(rows.map((r) => r.rating)), sources, recent } };
+      const s = byId.get(p.id);
+      return s ? { providerId: p.id, nameEn: p.clinicNameEn, nameAr: p.clinicNameAr, count: s.count, average: s.average } : null;
+    }).filter((s): s is NonNullable<typeof s> => !!s);
+    const recent = answer.recent.slice(0, 20)
+      .map((r) => ({ rating: r.rating, text: r.text, author: r.authorLabel, createdAt: new Date(r.createdAt), providerId: r.providerId, reply: r.reply }));
+    const merged = mergeReviewSummaries(answer.items);
+    return { providers, reviews: { count: merged.count, average: merged.average, sources, recent } };
   }
 
   async publicProfile(practitionerId: string) {
