@@ -1,0 +1,96 @@
+{
+  "_doc": "W265 (AH-C1 PR-7, provider side): the provider-services source files that import an EMBEDDED Pay runtime value (PayModule, PayService, PayOrchestratorService, PayControlPlaneService, PatientPayModule) from @kiorly/platform. Shrink-only: src/pay-embedded-callers.unit.spec.ts fails when a NEW file does this, when a listed file no longer does (delete its row in the same PR) and when the list grows past its ceiling. Type-only imports and owner-port handles (PayOrderHandle, PayReadsHandle, PayRefundCreditHandle) are not listed. Design: Clinic _docs/architecture-hardening/AH-C1_PAYMENT_AUTHORITY_DESIGN_2026-12-24.md section 10.",
+  "ceiling": 11,
+  "callers": {
+    "src/app.module.ts": {
+      "symbols": [
+        "PatientPayModule",
+        "PayModule"
+      ],
+      "why": "Composition root of the Pay owner: this process is the single Pay owner and mounts the Pay module and the patient Pay module.",
+      "retiredBy": "stays while this process is the Pay owner (owner wiring, not a caller to retire)",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/booking/booking.service.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Domain service that takes the owner's PayService in process to create links, capture and refund.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/homecare/safety.service.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Domain service that takes the owner's PayService in process to create links, capture and refund.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/lab/lab.service.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Domain service that takes the owner's PayService in process to create links, capture and refund.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/pharmacy/pharmacy.service.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Domain service that takes the owner's PayService in process to create links, capture and refund.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/provider-site-clinic/marketplace-clinic-backend.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Provider-site adapter that wraps the owner's PayService for pay links and refunds.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/provider-site-clinic/provider-site-clinic.module.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Nest wiring that injects the owner's PayService into the provider-site backend.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/provider-site-nursing/marketplace-nursing-backend.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Provider-site adapter that wraps the owner's PayService for pay links and refunds.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/provider-site-nursing/provider-site-nursing.module.ts": {
+      "symbols": [
+        "PayModule",
+        "PayService"
+      ],
+      "why": "Nest wiring that injects the owner's PayService into the provider-site backend. It also imports the Pay module.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/provider-site-pharmacy/marketplace-pharmacy-backend.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Provider-site adapter that wraps the owner's PayService for pay links and refunds.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    },
+    "src/provider-site-pharmacy/provider-site-pharmacy.module.ts": {
+      "symbols": [
+        "PayService"
+      ],
+      "why": "Nest wiring that injects the owner's PayService into the provider-site backend.",
+      "retiredBy": "AH-C1 PR-7 follow-up: move this caller to the PayOrderHandle/PayReadsHandle owner port, then delete the row",
+      "owner": "DeepSeek (AH-C2 lane, Pay owner)"
+    }
+  }
+}
