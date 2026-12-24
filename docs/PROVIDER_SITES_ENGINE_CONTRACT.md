@@ -132,7 +132,7 @@ A binding's offering is `{ ref, product, label }` only: no price, deposit, avail
 | Lab | Connected lab's catalogue, only while booking is active | Tests, approved panels, branches | Arabic branch names; French and Spanish labels |
 | Pharmacy | Branches of the live pharmacy partner inside the site | Branches | Items are not listed |
 | Nursing | Published `LIVE` home-nursing providers in the organisation or branch and market | Providers with a home visit | French and Spanish labels |
-| Dental | Practice public facts, only with the Dental flags on | Public, online-bookable, unpaused services; verified and consenting practitioners; branches | All of it in production: the Dental service plane does not serve these facts (`NOT_WIRED`) |
+| Dental | Practice public facts, only with the Dental flags on | Public, online-bookable, unpaused services; verified and consenting practitioners; branches | Everything until `DENTAL_SITE_API_BASE_URL`, `DENTAL_SITE_CLIENT_KEY` and `DENTAL_SITE_CLIENT_SECRET` are set and the practice publishes its website profile in Kiorly Dental (`dental.passport_portal`, launch-locked, on); deposits, plan decisions, consents, images and delegations stay `NOT_WIRED` |
 
 `kind` (`SERVICE`, `PRACTITIONER`, `BRANCH`; absent = `SERVICE`) decides where quick launch files a chosen ref: the home page's `SERVICES`, `TEAM` or `BRANCHES` section. `/doctors` and `/branches` are composed from the last two.
 

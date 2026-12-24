@@ -8,21 +8,25 @@ import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { ProviderDomainsModule, ProviderDomainsRepoToken, SERVING_STATES, type RegistryRepo, type SiteRecord } from '../provider-domains/provider-domains-public';
 import { ProviderSiteBookingModule, ProviderSiteBookingService } from '../provider-site-booking/provider-site-booking-public';
 import { AdapterGateway, MediaConsentRegistry, ProductBindingRegistry, ProviderSitesModule } from '../provider-sites/provider-sites-public';
+import { edgeMediaPurger } from './dental-media-purge';
 import { DentalPrivateService } from './dental-private.service';
 import { DentalMediaConsentPort, DentalMediaService } from './dental-site-media';
 import { DentalSiteAdapter } from './dental-site.adapter';
 import { dentalOfferings } from './dental-site-offerings';
-import type { DentalBackend, DentalSiteDeps, DentalSiteStore, MediaPurgePort, SiteFacts } from './dental-site.ports';
+import type { DentalBackend, DentalSiteDeps, DentalSiteStore, SiteFacts } from './dental-site.ports';
 import { DentalSiteService } from './dental-site.service';
 import { MarketplaceDentalBackend } from './marketplace-dental-backend';
+import { dentalPlaneConfig, dentalServicePlane } from './dental-service-plane';
 import { PrismaDentalSiteStore } from './prisma-store';
 
 /** Direct bookings carry no commission unless an explicit agreement says so; none exists, so zero. */
 const DIRECT_AGREEMENT = { version: 'direct-none-v1', contracted: false, percentBps: 0 };
+/** Null (NOT_WIRED) until this service has its own credential for the Dental website door. */
+const plane = () => { const c = dentalPlaneConfig(process.env); return c ? dentalServicePlane(c) : null; };
 const StoreToken = Symbol('DENTAL_SITE_STORE');
 const BackendToken = Symbol('DENTAL_SITE_BACKEND');
-/** The CDN purge is not wired yet (V5-D edge): the job stays PENDING and is retried until a real purger confirms. The public projection already excludes a withdrawn image at the next read. */
-const pendingPurger: MediaPurgePort = { purge: async () => ({ confirmed: false }) };
+/** No edge invalidation client is bound (founder decision: a new cloud write permission), so purge jobs stay PENDING. See dental-media-purge.ts. */
+const pendingPurger = edgeMediaPurger(null);
 
 /** The modules a Dental practice may publish. All of them need the practice mapped to the organisation AND the founder-gated flags on for that organisation. */
 export const DENTAL_MODULES = ['dental.request'] as const;
@@ -36,7 +40,7 @@ export const DENTAL_MODULES = ['dental.request'] as const;
   imports: [PrismaModule, ProviderDomainsModule, ProviderSitesModule, ProviderSiteBookingModule],
   providers: [
     { provide: StoreToken, inject: [PrismaService], useFactory: (db: PrismaService) => new PrismaDentalSiteStore(db) },
-    { provide: BackendToken, inject: [PrismaService, DentalCareService, MARKETPLACE_OWNED_READS], useFactory: (db: PrismaService, care: DentalCareService, mr: MarketplaceOwnedReads) => new MarketplaceDentalBackend(db, care, mr) },
+    { provide: BackendToken, inject: [PrismaService, DentalCareService, MARKETPLACE_OWNED_READS], useFactory: (db: PrismaService, care: DentalCareService, mr: MarketplaceOwnedReads) => new MarketplaceDentalBackend(db, care, mr, plane()) },
     {
       provide: DentalSiteService, inject: [BackendToken, StoreToken, ProviderSiteBookingService, ProviderDomainsRepoToken],
       useFactory: (backend: DentalBackend, store: DentalSiteStore, siteBooking: ProviderSiteBookingService, registry: RegistryRepo) => {

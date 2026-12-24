@@ -1,6 +1,6 @@
 import type { MediaConsentPort } from '../provider-sites/provider-sites-public';
 import { mediaDecision, withdrawalPlan, type ConsentKind, type MediaAsset, type MediaKind, type MediaReason } from './dental-site-core';
-import { DentalStoreConflict, type DentalSiteStore, type MediaPurgePort } from './dental-site.ports';
+import { DentalStoreConflict, type DentalSiteStore, type MediaPurgePort, type PurgeJob } from './dental-site.ports';
 
 export class MediaError extends Error { constructor(readonly code: 'ASSET_NOT_FOUND' | 'ASSET_EXISTS' | 'CONFLICT' | 'SUBJECT_REQUIRED' | 'RIGHT_INVALID', message: string) { super(message); } }
 
@@ -56,18 +56,18 @@ export class DentalMediaService {
     const plan = withdrawalPlan(asset);
     const job = existing ?? { purgeId: this.newId('dp'), assetId: asset.assetId, organizationId: asset.organizationId, tags: plan.tags, derivativeIds: plan.derivativeIds, state: 'PENDING' as const, attempts: 0, createdAt: this.now().toISOString(), doneAt: null };
     if (!existing) await this.store.addPurge(job);
-    return { asset, purgeConfirmed: await this.runPurge(job.purgeId, job.tags, job.derivativeIds, job.attempts), alreadyWithdrawn: was };
+    return { asset, purgeConfirmed: await this.runPurge(job), alreadyWithdrawn: was };
   }
-  private async runPurge(purgeId: string, tags: string[], derivativeIds: string[], attempts: number): Promise<boolean> {
+  private async runPurge({ purgeId, tags, derivativeIds, attempts, organizationId }: PurgeJob): Promise<boolean> {
     let ok = false;
-    try { ok = (await this.purger.purge(tags, derivativeIds, 'MEDIA_WITHDRAWN')).confirmed; } catch { ok = false; }
+    try { ok = (await this.purger.purge(tags, derivativeIds, 'MEDIA_WITHDRAWN', organizationId)).confirmed; } catch { ok = false; }
     await this.store.updatePurge(purgeId, { attempts: attempts + 1, ...(ok ? { state: 'DONE' as const, doneAt: this.now().toISOString() } : {}) });
     return ok;
   }
   async reconcilePurges(): Promise<{ done: number; pending: number }> {
     let done = 0;
     const jobs = await this.store.listPurges('PENDING', 200);
-    for (const j of jobs) if (await this.runPurge(j.purgeId, j.tags, j.derivativeIds, j.attempts)) done++;
+    for (const j of jobs) if (await this.runPurge(j)) done++;
     return { done, pending: jobs.length - done };
   }
   decision(a: MediaAsset): { publishable: boolean; reasons: MediaReason[] } { return mediaDecision(a, this.now()); }

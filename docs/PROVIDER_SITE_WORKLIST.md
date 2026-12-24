@@ -17,7 +17,7 @@ An account holding the `SCHEDULE` permission on the organisation (and the reques
 | Product | Here | Not here |
 |---|---|---|
 | Clinic | start review, confirm, decline | cancel of a confirmed visit: in the Clinic calendar. A hold lapses on the booking system's timer; review does not extend it |
-| Dental | start review, confirm, decline, cancel | the production practice backend still answers `NOT_WIRED` (B06) |
+| Dental | start review, confirm, decline, cancel | needs the Dental website door configured (V6-B06), else `NOT_WIRED` |
 | Radiology | see, decline | confirmation runs through the qualified checks |
 | Laboratory, Pharmacy | see only | accept and fulfil in the product's own system |
 | Nursing | nothing | staff authorisation denies everyone until B05 |

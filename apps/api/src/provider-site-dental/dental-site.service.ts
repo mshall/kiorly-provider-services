@@ -218,7 +218,7 @@ export class DentalSiteService {
       triageRef = (await this.d.backend.submitUrgent(t, { requestKey: `${ctx.siteId}:${key}`, branchId: q.targetBranchId, serviceRef: q.serviceRef, contact: { name: contact.name, phone: contact.phone }, ownerRef })).triageRef;
     } else {
       try {
-        const snap = await this.d.backend.hold(t, { requestKey: `${ctx.siteId}:${key}`, branchId: q.targetBranchId, serviceRef: q.serviceRef, clinicianId: q.clinicianId!, chairId: q.chairId!, equipmentIds: q.equipmentIds, start: q.startsAt!, end: q.endsAt!, ownerRef, holdMinutes: HOLD_TTL_MS / 60_000 });
+        const snap = await this.d.backend.hold(t, { requestKey: `${ctx.siteId}:${key}`, branchId: q.targetBranchId, serviceRef: q.serviceRef, clinicianId: q.clinicianId!, chairId: q.chairId!, equipmentIds: q.equipmentIds, start: q.startsAt!, end: q.endsAt!, ownerRef, holdMinutes: HOLD_TTL_MS / 60_000, contact: { name: contact.name, phone: contact.phone } });
         appointmentRef = snap.appointmentRef; holdExpires = snap.holdExpiresAt ?? new Date(now.getTime() + HOLD_TTL_MS).toISOString();
         // Second guard across ALL entry points (this site, a custom domain, the legacy link, the Marketplace): one live claim per clinician and start. Attribution is written once, as direct.
         try {
