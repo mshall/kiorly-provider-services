@@ -26,6 +26,7 @@ import { ReliabilityService, type Urgency } from '@kiorly/platform/reliability/r
 import { addressForLog, normalizeDistrict } from '@kiorly/platform/common/district';
 import { isTelehealthEvent, parseTelehealth, presentTelehealth, safeJoinUrl, TELE_EVENT_STATE, TeleBlock, TeleState } from './telehealth';
 import { BookingStatus, fromKiorlyStatus, HomeState, isHomeEvent, isTerminal, nextHomeState, nextStatus } from './booking-state';
+import { analyticsTotal, ANALYTICS_AGGREGATE_DEFAULT_NAMES, type AnalyticsAggregateAnswer } from '@kiorly/contracts';
 
 export interface CreateIntentInput {
   providerId: string; typeId: string; startsAt: string; endsAt?: string; dependantId?: string; channel?: 'MARKETPLACE' | 'CLINIC_LINK' | 'WHATSAPP'; bookingPageSlug?: string;
@@ -83,7 +84,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     applied again at submission time (a pause or a closed mode stops new holds and confirms; existing bookings are untouched). */
     @Optional() @Inject(SVC.availability) private readonly availability?: ServiceHandles['availability'],
     /** PASSPORT_SCALE_01 s23: the launch gate for NEW marketplace bookings only (provider links, existing bookings, refunds and recovery are never gated). Absent or OFF: nothing changes. */
-    @Optional() @Inject(SVC.passportLaunch) private readonly launchGate?: ServiceHandles['passportLaunch']
+    @Optional() @Inject(SVC.passportLaunch) private readonly launchGate?: ServiceHandles['passportLaunch'],
+    /** D09 wave 3: the marketplace-owned analytics aggregate (signed port); absent/denied → zeros flagged degraded. */
+    @Optional() @Inject(SVC.analyticsAggregate) private readonly analyticsAggregate?: ServiceHandles['analyticsAggregate']
   ) {}
 
   /** Other modules (family share) subscribe to home status changes without this module importing them. */
@@ -1051,17 +1054,22 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     const bookingMarketWhere = providerIds
       ? { providerId: { in: providerIds.length ? providerIds : ['__none__'] } }
       : {};
-    const [listed, live, byStatus, searches, booked, attended, noShow] = await Promise.all([
+    const emptyMarkets = !!markets && markets.length === 0;
+    const [listed, live, byStatus, aggregate] = await Promise.all([
       this.prisma.provider.count({ where: marketFilter }),
       this.prisma.provider.count({ where: { status: 'LIVE', ...marketFilter } }),
       this.prisma.bookingIntent.groupBy({ by: ['status'], _count: true, where: { createdAt: { gte: since }, ...bookingMarketWhere } }),
-      this.marketOwned.analyticsEvent.count({ where: { name: 'results_viewed', createdAt: { gte: since }, ...marketFilter } }),
-      this.marketOwned.analyticsEvent.count({ where: { name: 'booking_confirmed', createdAt: { gte: since }, ...marketFilter } }),
-      this.marketOwned.analyticsEvent.count({ where: { name: 'visit_attended', createdAt: { gte: since }, ...marketFilter } }),
-      this.marketOwned.analyticsEvent.count({ where: { name: 'no_show', createdAt: { gte: since }, ...marketFilter } }),
+      !emptyMarkets && this.analyticsAggregate
+        ? this.analyticsAggregate.aggregate({ since: since.toISOString(), ...(markets ? { markets } : {}), names: [...ANALYTICS_AGGREGATE_DEFAULT_NAMES] }).catch(() => null)
+        : Promise.resolve(null),
     ]);
-    const ev = await this.marketOwned.analyticsEvent.groupBy({ by: ['name', 'careType', 'serviceLocation'], _count: true, where: { createdAt: { gte: since }, name: { in: ['results_viewed', 'booking_confirmed', 'visit_attended', 'no_show', 'aborted_unsafe', 'home_visit_safety_alert'] }, ...marketFilter } });
-    const byCareType = ev.map((e) => ({ name: e.name, careType: e.careType, serviceLocation: e.serviceLocation, count: e._count }));
+    const analyticsDegraded = aggregate === null;
+    const answer: AnalyticsAggregateAnswer = aggregate ?? { totals: [], groups: [], asOf: new Date().toISOString() };
+    const searches = analyticsTotal(answer, 'results_viewed');
+    const booked = analyticsTotal(answer, 'booking_confirmed');
+    const attended = analyticsTotal(answer, 'visit_attended');
+    const noShow = analyticsTotal(answer, 'no_show');
+    const byCareType = answer.groups.map((e) => ({ name: e.name, careType: e.careType, serviceLocation: e.serviceLocation, count: e.count }));
     const homeEnabledByDistrict = await this.catalog.homeDistricts();
     const alerts = await this.prisma.safetyAlert.groupBy({ by: ['kind'], _count: true, where: { raisedAt: { gte: since } } });
     const safetyAlerts = {
@@ -1069,6 +1077,6 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
       byKind: Object.fromEntries(alerts.map((a) => [a.kind, a._count])),
       unsafeAborts: await this.prisma.bookingIntent.count({ where: { homeState: 'ABORTED_UNSAFE', abortedAt: { gte: since }, ...bookingMarketWhere } }),
     };
-    return { byCareType, homeEnabledByDistrict, safetyAlerts, windowDays: days, listedDoctors: listed, liveDoctors: live, bookingsByStatus: byStatus.map((s) => ({ status: s.status, count: s._count })), searchToBook: searches ? booked / searches : null, searches, confirmedBookings: booked, attended, noShow, noShowRate: attended + noShow ? noShow / (attended + noShow) : null, slotsPerDay: 'TODO: needs Kiorly slot count API (not in marketplace contract)' };
+    return { byCareType, analyticsDegraded, homeEnabledByDistrict, safetyAlerts, windowDays: days, listedDoctors: listed, liveDoctors: live, bookingsByStatus: byStatus.map((s) => ({ status: s.status, count: s._count })), searchToBook: searches ? booked / searches : null, searches, confirmedBookings: booked, attended, noShow, noShowRate: attended + noShow ? noShow / (attended + noShow) : null, slotsPerDay: 'TODO: needs Kiorly slot count API (not in marketplace contract)' };
   }
 }

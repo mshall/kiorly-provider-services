@@ -1,35 +1,14 @@
 {
  "schema": 1,
  "rule": "R7",
- "ceiling": 68,
+ "ceiling": 62,
  "files": 19,
  "entries": [
-  {
-   "file": "apps/api/src/booking/booking.service.ts",
-   "delegate": "analyticsEvent",
-   "op": "count",
-   "kind": "read",
-   "count": 4
-  },
-  {
-   "file": "apps/api/src/booking/booking.service.ts",
-   "delegate": "analyticsEvent",
-   "op": "groupBy",
-   "kind": "read",
-   "count": 1
-  },
   {
    "file": "apps/api/src/booking/booking.service.ts",
    "delegate": "MARKETPLACE_OWNED_READS",
    "op": "*token*",
    "kind": "token",
-   "count": 1
-  },
-  {
-   "file": "apps/api/src/catalog/catalog.service.ts",
-   "delegate": "analyticsEvent",
-   "op": "create",
-   "kind": "write",
    "count": 1
   },
   {
