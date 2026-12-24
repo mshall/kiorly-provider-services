@@ -18,6 +18,7 @@ import { MarketService } from '@kiorly/platform/market/market-public';
 import { ProvidersService } from '@kiorly/platform/providers/providers-public';
 import { PartnerRegistry } from '@kiorly/platform/partners/partners-public';
 import { parseIntakeBody, type IntakeBody } from './intake-validation';
+import { INTAKE_REPLAY_LEDGER, PrismaIntakeReplayStore, StoreBackedIntakeReplayLedger, type IntakeReplayLedger } from './intake-replay-ledger';
 import { ProviderApplicationsService } from '../provider-applications/provider-applications-public';
 import { adviceForConnection, enterprisePolicyAdvice as buildEnterprisePolicyAdvice } from './provider-policy-advice';
 import { analysePartnerDocument } from './document-intelligence';
@@ -75,6 +76,8 @@ const maskNumber = (n: string) => (n.length > 6 ? `${n.slice(0, 4)}…${n.slice(
 export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
   private sweepTimer?: NodeJS.Timeout;
   private readonly log = new Logger('partner-onboarding');
+  /** Replay ledger of the intake: owned by this service (own database), reached only through this port. */
+  private readonly replay: IntakeReplayLedger;
   constructor(
     private readonly prisma: PrismaService,
     private readonly flags: FlagsService,
@@ -86,8 +89,10 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads,
     @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess,
     @Optional() @Inject(ProvidersService) private readonly providers?: ProvidersService,
-    @Optional() @Inject(ProviderApplicationsService) private readonly applications?: ProviderApplicationsService
+    @Optional() @Inject(ProviderApplicationsService) private readonly applications?: ProviderApplicationsService,
+    @Optional() @Inject(INTAKE_REPLAY_LEDGER) ledger?: IntakeReplayLedger
   ) {
+    this.replay = ledger ?? new StoreBackedIntakeReplayLedger(new PrismaIntakeReplayStore(prisma));
     limiter = process.env.RATE_LIMIT_STORE === 'memory' ? new SlidingWindowLimiter() : new PgRateLimiter(prisma as any);
   }
   onModuleInit() {
@@ -95,7 +100,7 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     const pg = limiter;
     this.sweepTimer = setInterval(() => void pg.sweep().catch((e) => this.log.warn(`rate-limit sweep failed: ${e.message}`)), 10 * 60_000);
     this.sweepTimer.unref();
-    void this.prisma.partnerIntakeNonce.deleteMany({ where: { seenAt: { lt: new Date(Date.now() - 3_600_000) } } }).catch(() => undefined);
+    void this.replay.sweep().catch(() => undefined);
   }
   onModuleDestroy() { if (this.sweepTimer) clearInterval(this.sweepTimer); }
 
@@ -201,8 +206,9 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     if (reason === 'OK' && !sigOk) reason = 'BAD_SIGNATURE';
     if (reason === 'OK') {
       const id = sha(`${b.kind}|${b.orgRef}|${b.nonce}`);
-      try { await this.prisma.partnerIntakeNonce.create({ data: { id } }); } catch { reason = 'REPLAY'; }
-      if (Math.random() < 0.02) void this.prisma.partnerIntakeNonce.deleteMany({ where: { seenAt: { lt: new Date(Date.now() - 3_600_000) } } }).catch(() => undefined);
+      const claimed = await this.replay.claim(id); // atomic; a ledger that cannot answer fails closed (never "assume fresh")
+      if (claimed === 'REPLAY') reason = 'REPLAY'; else if (claimed === 'UNAVAILABLE') reason = 'REPLAY_LEDGER_UNAVAILABLE';
+      if (Math.random() < 0.02) void this.replay.sweep().catch(() => undefined);
     }
     if (reason !== 'OK') {
       await limiter.hit(`fail:${ip}`, 1_000_000, 600_000);

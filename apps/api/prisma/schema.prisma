@@ -4216,6 +4216,14 @@ model ProviderIdempotency {
   @@unique([tenantId, family, adapterId, keyHash])
 }
 
+/// Replay ledger of the provider service's public partner intake (id = sha256(kind|orgRef|nonce), written only by the provider's own intake endpoint through its IntakeReplayLedger port). Separate from PartnerIntakeNonce, which belongs to the marketplace guards.
+model ProviderIntakeNonce {
+  id     String   @id
+  seenAt DateTime @default(now())
+
+  @@index([seenAt])
+}
+
 /// Audited, guarded runtime flip of a family's mode (never above what the per-environment document allows; OFF in production unless PROVIDERS_ALLOW_PROD_FLIP is set).
 model ProviderModeOverride {
   id          String   @id @default(cuid())

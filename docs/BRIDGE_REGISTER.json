@@ -152,15 +152,6 @@
       "removal": "owner-read-marketplace port is remote in every environment",
       "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
       "cleanup": "remove NO_ROWS and the onModuleInit registration"
-    },
-    {
-      "id": "ownership.PartnerIntakeNonce",
-      "token": "table PartnerIntakeNonce",
-      "methods": "written by the provider intake endpoint",
-      "reason": "the monolith's table map still lists it as marketplace-owned",
-      "removal": "marketplace re-assigns the table to the PROVIDER database in its table map (additive, nonces live one hour)",
-      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
-      "cleanup": "delete the follow-up note in docs/SEPARATION_BRIDGE.md"
     }
   ],
   "expiryConfirmedBy": "coordinator",
