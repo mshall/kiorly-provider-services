@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 export const SCHEMA = 'kiorly_release';
 export const TABLE = `${SCHEMA}.service_ledger`;
-export const PINNED_TAG = /^[0-9a-f]{7,40}(-(provider|marketplace|provider-migrate))?$/;
+export const PINNED_TAG = /^[0-9a-f]{7,40}(-(provider|provider-svc|marketplace|provider-migrate))?$/;
 export const COMPACT_CK = 12;
 const SERVICE_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,99}$/;
@@ -69,7 +69,7 @@ export function validateImageRequest(f) {
   const errs = [];
   if (!SERVICE_RE.test(f.service ?? '')) errs.push('service must match [a-z0-9][a-z0-9-]{1,39}');
   if (!NAME_RE.test(f.name ?? '')) errs.push('name is missing or invalid');
-  if (!PINNED_TAG.test(f.tag ?? '')) errs.push('tag must be a pinned commit sha (7-40 hex, optional -provider, -marketplace or -provider-migrate); latest and branch names are refused');
+  if (!PINNED_TAG.test(f.tag ?? '')) errs.push('tag must be a pinned commit sha (7-40 hex, optional -provider, -provider-svc, -marketplace or -provider-migrate); latest and branch names are refused');
   if (!DIGEST_RE.test(f.digest ?? '')) errs.push('digest must be empty or sha256:<64 hex>');
   if (!RELEASE_RE.test(f['release-id'] ?? '')) errs.push('release-id has invalid characters');
   if (!BY_RE.test(f.by ?? '')) errs.push('by must be printable ASCII, at most 120 characters');

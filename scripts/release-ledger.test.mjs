@@ -28,6 +28,7 @@ test('validateImageRequest: pinned tags only, latest and branch names refused, b
   const ok = { service: 'provider', name: 'platform-provider', tag: 'abcdef12-provider' };
   assert.deepEqual(validateImageRequest(ok), []);
   for (const tag of ['latest', 'main', '', 'ABCDEF12', 'abc', 'abcdef12-other']) assert.ok(validateImageRequest({ ...ok, tag }).length > 0, tag);
+  assert.deepEqual(validateImageRequest({ ...ok, tag: 'abcdef12-provider-svc' }), [], 'the real TEST Provider build tag form <sha>-provider-svc');
   assert.ok(validateImageRequest({ ...ok, digest: 'sha256:xyz' }).length > 0);
   assert.ok(validateImageRequest({ ...ok, service: 'Provider!' }).length > 0);
   assert.ok(PINNED_TAG.test('0123456789abcdef0123456789abcdef01234567'));
