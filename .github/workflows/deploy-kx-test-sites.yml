@@ -38,7 +38,7 @@ jobs:
         run: echo "tag=$(git rev-parse --short=8 HEAD)-sites" >> "$GITHUB_OUTPUT"
       - name: Launch block (fail closed, V20 G19/G20; guard bundle pinned to a Clinic main SHA, no copy in this repository)
         env:
-          LAUNCH_BLOCK_PIN: 2b2fc3e5fd0e9f9c6550bf4298e84299307d5798
+          LAUNCH_BLOCK_PIN: c526a788e5cb7ebf92ed84fc895189c70dd14183
           GUARD_RESOURCES: "kx-test/platform"
         run: |
           set -euo pipefail
