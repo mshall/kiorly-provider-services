@@ -86,9 +86,16 @@ jobs:
       - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
       - run: node --test scripts/guard-manifest-wiring.test.mjs   # AH-D4: the step reads the committed manifest, refresh workflow stays manifest-only
       - run: node scripts/duplicate-manifest.test.mjs   # AH-D4 parity: manifest mode == live mode on every fixture, fail closed on a tampered or stale manifest (offline)
+      # R7 (W288): handle-based access to a table another zone owns (MARKETPLACE_OWNED_READS / MARKETPLACE_OWNED_ACCESS). Shrink-only ratchet like the step above: a new site, a higher count, a
+      # higher ceiling (also against the PR base) or a delegate without a contract row fails; the count only falls. No new job and no new required check name (runs inside no-copies).
+      - name: R7 handle reads guard (ratchet)
+        env:
+          RATCHET_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/handle-reads-guard.mjs --report reports/handle-reads-r7.md
+      - run: node --test scripts/handle-reads-guard.test.mjs   # R7 negative fixtures: new file, more sites, new delegate, shrink without update, raise refused, base-branch comparison
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: no-copies-ratchet-report, path: reports/no-copies-ratchet.md, if-no-files-found: ignore }
+        with: { name: no-copies-ratchet-report, path: "reports/no-copies-ratchet.md\nreports/handle-reads-r7.md", if-no-files-found: ignore }
       - run: node scripts/derive-schema.mjs --check
       - run: node --test scripts/derive-schema.test.mjs   # AH-C2 WS1: owner-aware closure contract (WS1 test)
 
