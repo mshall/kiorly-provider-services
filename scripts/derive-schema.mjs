@@ -17,6 +17,8 @@ const args = process.argv.slice(2);
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 const { listSpecs, resolveRelative } = await import(path.join(PKG, 'tools/spec-rewrite.mjs'));
 const moved = JSON.parse(fs.readFileSync(path.join(PKG, 'moved.json'), 'utf8'));
+// The marketplace commit whose schema and ownership map this repository derives from: `schemaSource` when the package names one (newer than the extraction commit, W158), else the extraction commit `source`.
+const schemaSource = moved.schemaSource ?? moved.source;
 
 function walk(dir, out = []) {
   if (!fs.existsSync(dir)) return out;
@@ -34,7 +36,7 @@ function marketplaceFile(rel) {
   const tmp = marketplaceFile.tmp ??= (() => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'marketplace-'));
     const g = (...a) => execFileSync('git', ['-C', d, ...a], { stdio: ['ignore', 'pipe', 'inherit'] });
-    g('init', '-q'); g('fetch', '-q', '--depth', '1', '--filter=blob:none', moved.source.repo, moved.source.sha);
+    g('init', '-q'); g('fetch', '-q', '--depth', '1', '--filter=blob:none', schemaSource.repo, schemaSource.sha);
     process.on('exit', () => fs.rmSync(d, { recursive: true, force: true }));
     return d;
   })();
@@ -117,6 +119,6 @@ const map = JSON.parse(marketplaceFile('apps/api/boundaries/table-database-map.j
 const ds = deriveSchema(full, map, [...seen].filter((f) => !/\.spec\.ts$/.test(f) || !f.startsWith('vendor/')), read);
 const out = path.join(ROOT, SCHEMA_OUT);
 if (args.includes('--check')) {
-  if (!fs.existsSync(out) || fs.readFileSync(out, 'utf8') !== ds.text) { console.error(`derive-schema --check: ${SCHEMA_OUT} differs from the schema derived at marketplace ${moved.source.sha.slice(0, 12)} (run node scripts/derive-schema.mjs)`); process.exit(1); }
-  console.log(`derive-schema --check: OK ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${moved.source.sha.slice(0, 12)}`);
-} else { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, ds.text); console.log(`derive-schema: ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${moved.source.sha.slice(0, 12)}`); }
+  if (!fs.existsSync(out) || fs.readFileSync(out, 'utf8') !== ds.text) { console.error(`derive-schema --check: ${SCHEMA_OUT} differs from the schema derived at marketplace ${schemaSource.sha.slice(0, 12)} (run node scripts/derive-schema.mjs)`); process.exit(1); }
+  console.log(`derive-schema --check: OK ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${schemaSource.sha.slice(0, 12)}`);
+} else { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, ds.text); console.log(`derive-schema: ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${schemaSource.sha.slice(0, 12)}`); }
