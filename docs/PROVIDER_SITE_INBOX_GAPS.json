@@ -1,0 +1,14 @@
+{
+  "comment": "V6-B11. Products whose website requests do NOT reach a full staff inbox (see/confirm/decline on the website worklist). Read by apps/api/src/provider-site-worklist/inbox-coverage.unit.spec.ts, which observes the real behaviour: a new gap, a closed gap or a changed one fails CI. This records a gap; it does not excuse it.",
+  "levels": {
+    "NONE": "The public request is stored and no staff member can see or act on it anywhere in the provider website worklist.",
+    "VIEW_ONLY": "Staff see the request on the website worklist and cannot answer it there. Handling depends on the product's own system, which this guard does NOT verify.",
+    "NO_CONFIRM": "Staff see the request and can decline it, and cannot confirm it from the website worklist."
+  },
+  "gaps": [
+    { "product": "NURSING", "level": "NONE", "item": "V6-B05", "reason": "Nursing staff authorisation denies everyone, and the worklist has no Nursing source. Do not switch on public Nursing requests before this is closed." },
+    { "product": "LAB", "level": "VIEW_ONLY", "item": "V6-B03 follow-up", "reason": "Accept and fulfil happen in the Laboratory system. Arrival there is not verified end to end." },
+    { "product": "PHARMACY", "level": "VIEW_ONLY", "item": "V6-B03 follow-up", "reason": "Accept and fulfil happen in the Pharmacy system. Arrival there is not verified end to end." },
+    { "product": "RADIOLOGY", "level": "NO_CONFIRM", "item": "V6-B03 follow-up", "reason": "Confirmation needs the qualified checks, which have no staff route or screen in this repository." }
+  ]
+}

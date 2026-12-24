@@ -2,6 +2,7 @@
 import { Button } from "@kiorly/ui-components/react";
 import type { I18nText, PageContent, PageSection, PageSeo } from "./contract";
 import { JOURNEY_STRINGS } from "./journey/strings";
+import { isPlaceholderLabel } from "./placeholder";
 import { STRINGS, isUiLocale, type UiLocale } from "./strings";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -39,7 +40,8 @@ export function ProviderSitePage({ content, seo, locale, slug }: { content: Page
     const Heading = s.type === "HERO" ? "h1" : "h2";
     const items = (s.items ?? []).map(x).filter(Boolean);
     const faq = (s.faq ?? []).map((f) => ({ q: x(f.qI18n), a: x(f.aI18n) })).filter((f) => f.q && f.a);
-    const cta = s.type === "CTA" ? x(s.ctaLabelI18n) : "";
+    const label = s.type === "CTA" ? x(s.ctaLabelI18n) : "";
+    const cta = label && !isPlaceholderLabel(label) ? label : ""; // V6-B11: a stand-in label is never offered as an action
     if (!title && !body && !items.length && !faq.length && !cta) return null;
     return (
       <section key={i} className="ps-section" data-type={s.type}>
