@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { additiveViolations } from './provider-migrate.mjs';
-import { buildSnapshot, compareSnapshots, currentPins, parseArgs, PINNED_TAG, validateImageRequest } from './release-ledger.mjs';
+import { buildSnapshot, compareSnapshots, COMPACT_CK, currentPins, parseArgs, PINNED_TAG, validateImageRequest } from './release-ledger.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./release-ledger.mjs', import.meta.url));
 const MIG_DIR = fileURLToPath(new URL('../apps/api/prisma/migrations/', import.meta.url));
@@ -64,6 +64,21 @@ test('compare: expect-unchanged and expect-changed per service', () => {
   assert.equal(compareSnapshots(before, after, { expectUnchanged: ['provider'], expectChanged: ['marketplace'] }).ok, true);
   assert.deepEqual(codes(compareSnapshots(before, after, { expectUnchanged: ['marketplace'] })), ['EXPECT_UNCHANGED_VIOLATED', 'EXPECT_UNCHANGED_VIOLATED']);
   assert.deepEqual(codes(compareSnapshots(before, after, { expectChanged: ['provider'] })), ['EXPECT_CHANGED_VIOLATED']);
+});
+test('compact snapshots (SSM output cap): same verdicts as full, mixed compact and full compare, tampering is still caught', () => {
+  const rows = [pr('a', { checksum: 'a'.repeat(64) }), pr('b', { checksum: 'b'.repeat(64) })];
+  const mk = (r, compact, sl = null) => buildSnapshot({ database: 'd', takenAt: 't', prismaLedger: r, serviceLedger: sl, compact });
+  const c0 = mk(rows, true); assert.equal(c0.compact, true); assert.equal(c0.prismaLedger[0], `a|${'a'.repeat(COMPACT_CK)}|c`);
+  assert.ok(JSON.stringify(c0).length < JSON.stringify(mk(rows, false)).length);
+  assert.equal(compareSnapshots(c0, mk([...rows, pr('c')], true)).ok, true);
+  assert.equal(compareSnapshots(mk(rows, false), mk([...rows, pr('c')], true)).ok, true, 'full before, compact after');
+  assert.deepEqual(codes(compareSnapshots(c0, mk([rows[0]], true))), ['LEDGER_SHRUNK']);
+  assert.deepEqual(codes(compareSnapshots(c0, mk([rows[0], { ...rows[1], checksum: `x${'b'.repeat(63)}` }], true))), ['CHECKSUM_CHANGED']);
+  assert.deepEqual(codes(compareSnapshots(c0, mk([rows[0], { ...rows[1], finished: false }], true))), ['ROW_NOT_CLEAN']);
+  assert.deepEqual(codes(compareSnapshots(c0, mk([rows[0], { ...rows[1], rolledBack: true }], true))), ['ROW_NOT_CLEAN']);
+  // 230 rows (the TEST platform ledger size) stay far below the 24 KB SSM output cap
+  const big = Array.from({ length: 230 }, (_, i) => pr(`2027123116${String(i).padStart(4, '0')}_owner_access_intent_outbox`, { checksum: 'f'.repeat(64) }));
+  assert.ok(JSON.stringify(mk(big, true)).length < 18000, String(JSON.stringify(mk(big, true)).length));
 });
 test('compare CLI: exit 0 on OK, 6 on a violation, 3 on a missing file; works without a database or KX_ENV', () => {
   const d = mkdtempSync(join(tmpdir(), 'rl-'));
@@ -150,6 +165,18 @@ dbTest('shared ledger: only the Provider\'s own migration names are recorded wit
     assert.match(run(env(url), 'record-migrations', '--service', 'provider', '--only-dir', MIG_DIR, '--apply').stdout, /candidates=1 inserted=1/);
     assert.equal((await c.query("select name from kiorly_release.service_ledger where service='provider'")).rows[0].name, own[2]);
     assert.match(run(env(url), 'record-migrations', '--service', 'platform', '--apply').stdout, /candidates=2 inserted=2/);
+  });
+});
+dbTest('snapshot --compact via the CLI is accepted by compare against a full snapshot', async () => {
+  await withDb(async ({ url, c }) => {
+    const d = mkdtempSync(join(tmpdir(), 'rl-'));
+    try {
+      await applyMigration(c, '20260101000000_a', 'create table a (id int)');
+      const full = snapshotVia(url, join(d, 'f.json'));
+      const r = run(env(url), 'snapshot', '--compact', '--out', join(d, 'c.json')); assert.equal(r.status, 0); assert.match(r.stdout, /compact=true/);
+      const cmp = run({}, 'compare', '--before', join(d, 'f.json'), '--after', join(d, 'c.json')); assert.equal(cmp.status, 0, cmp.stdout); assert.match(cmp.stdout, /prismaLedgerSame=true/);
+      assert.equal(full.compact, false);
+    } finally { rmSync(d, { recursive: true, force: true }); }
   });
 });
 dbTest('snapshot works before the ledger is installed and when the Prisma ledger table is absent', async () => {

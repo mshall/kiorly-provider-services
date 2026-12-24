@@ -3,7 +3,7 @@
 //   node scripts/release-ledger.mjs ensure [--apply]
 //   node scripts/release-ledger.mjs record-migrations --service <s> [--only-dir <migrations dir>] [--apply]
 //   node scripts/release-ledger.mjs record-image --service <s> --name <n> --tag <pinned sha> [--digest sha256:<64 hex>] [--release-id <r>] [--by <text>] [--apply]
-//   node scripts/release-ledger.mjs snapshot [--out <file>]
+//   node scripts/release-ledger.mjs snapshot [--out <file>] [--compact]      (compact: one short string per migration row, for the ~24 KB SSM output cap)
 //   node scripts/release-ledger.mjs compare --before <a.json> --after <b.json> [--expect-unchanged s1,s2] [--expect-changed s1,s2]     (pure, no database)
 // Environment (database commands): KX_ENV=test (anything else refuses), DATABASE_URL (never printed; only the database name is).
 // Exit codes: 0 ok, 3 refused (not TEST, missing or invalid input), 6 ledger violation found by compare, 7 database or apply failure.
@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 export const SCHEMA = 'kiorly_release';
 export const TABLE = `${SCHEMA}.service_ledger`;
 export const PINNED_TAG = /^[0-9a-f]{7,40}(-(provider|marketplace|provider-migrate))?$/;
+export const COMPACT_CK = 12;
 const SERVICE_RE = /^[a-z0-9][a-z0-9-]{1,39}$/;
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{1,99}$/;
 const DIGEST_RE = /^(sha256:[0-9a-f]{64})?$/;
@@ -92,11 +93,14 @@ export function currentPins(rows) {
 }
 
 /** Build a snapshot object from observed rows. Pure (unit tested). */
-export function buildSnapshot({ database, takenAt, prismaLedger, serviceLedger }) {
-  const pl = [...prismaLedger].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map((r) => ({ name: r.name, checksum: r.checksum ?? '', finished: !!r.finished, rolledBack: !!r.rolledBack }));
+export function buildSnapshot({ database, takenAt, prismaLedger, serviceLedger, compact = false }) {
+  const full = [...prismaLedger].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map((r) => ({ name: r.name, checksum: r.checksum ?? '', finished: !!r.finished, rolledBack: !!r.rolledBack }));
+  // compact (for the SSM output cap of about 24 KB): one string per row, name|first 12 checksum characters|c clean, u unfinished, r rolled back
+  const pl = compact ? full.map((r) => `${r.name}|${r.checksum.slice(0, COMPACT_CK)}|${r.rolledBack ? 'r' : r.finished ? 'c' : 'u'}`) : full;
   const sl = serviceLedger === null ? null : stableRows(serviceLedger).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
   return {
     schemaVersion: 1,
+    compact,
     database,
     takenAt,
     installed: sl !== null,
@@ -108,6 +112,15 @@ export function buildSnapshot({ database, takenAt, prismaLedger, serviceLedger }
   };
 }
 
+/** Rows of either snapshot form as {name, ck, finished, rolledBack}; checksums are cut to the shortest length present so a compact and a full snapshot compare. */
+export function normalizePrisma(snap, ckLen = Infinity) {
+  return snap.prismaLedger.map((r) => {
+    if (typeof r === 'string') { const [name, ck, f] = r.split('|'); return { name, ck: ck.slice(0, ckLen), finished: f === 'c', rolledBack: f === 'r' }; }
+    return { name: r.name, ck: r.checksum.slice(0, ckLen), finished: r.finished, rolledBack: r.rolledBack };
+  });
+}
+const ckLenOf = (a, b) => (a.compact || b.compact ? COMPACT_CK : Infinity);
+
 /**
  * Compare two snapshots. Pure. Violation codes: LEDGER_SHRUNK, CHECKSUM_CHANGED, ROW_NOT_CLEAN, SERVICE_LEDGER_REWRITTEN, EXPECT_UNCHANGED_VIOLATED, EXPECT_CHANGED_VIOLATED.
  * @returns {{ ok: boolean, violations: {code: string, detail: string}[], newPrismaRows: string[], newServiceRows: object[] }}
@@ -115,14 +128,16 @@ export function buildSnapshot({ database, takenAt, prismaLedger, serviceLedger }
 export function compareSnapshots(before, after, { expectUnchanged = [], expectChanged = [] } = {}) {
   const v = [];
   const add = (code, detail) => v.push({ code, detail });
-  const afterByName = new Map(after.prismaLedger.map((r) => [r.name, r]));
-  for (const b of before.prismaLedger) {
+  const L = ckLenOf(before, after);
+  const bp = normalizePrisma(before, L); const ap = normalizePrisma(after, L);
+  const afterByName = new Map(ap.map((r) => [r.name, r]));
+  for (const b of bp) {
     const a = afterByName.get(b.name);
     if (!a) { add('LEDGER_SHRUNK', `migration ${b.name} was in the ledger before and is gone`); continue; }
-    if (a.checksum !== b.checksum) add('CHECKSUM_CHANGED', `migration ${b.name}: checksum differs`);
+    if (a.ck !== b.ck) add('CHECKSUM_CHANGED', `migration ${b.name}: checksum differs`);
   }
-  for (const a of after.prismaLedger) if (!a.finished || a.rolledBack) add('ROW_NOT_CLEAN', `migration ${a.name} is unfinished or rolled back`);
-  const newPrismaRows = after.prismaLedger.filter((a) => !before.prismaLedger.some((b) => b.name === a.name)).map((a) => a.name);
+  for (const a of ap) if (!a.finished || a.rolledBack) add('ROW_NOT_CLEAN', `migration ${a.name} is unfinished or rolled back`);
+  const newPrismaRows = ap.filter((a) => !bp.some((b) => b.name === a.name)).map((a) => a.name);
   let newServiceRows = [];
   if (before.serviceLedger !== null) {
     if (after.serviceLedger === null) add('SERVICE_LEDGER_REWRITTEN', 'the service ledger existed before and is not installed after');
@@ -174,7 +189,7 @@ async function cmdCompare(f) {
   try { a = JSON.parse(readFileSync(f.before, 'utf8')); b = JSON.parse(readFileSync(f.after, 'utf8')); } catch { say('RELEASE_LEDGER status=REFUSED reason=a snapshot file is missing or not JSON'); return 3; }
   if (a?.schemaVersion !== 1 || b?.schemaVersion !== 1) { say('RELEASE_LEDGER status=REFUSED reason=snapshot schemaVersion must be 1'); return 3; }
   const r = compareSnapshots(a, b, { expectUnchanged: list(f['expect-unchanged']), expectChanged: list(f['expect-changed']) });
-  say(`RELEASE_LEDGER compare status=${r.ok ? 'OK' : 'VIOLATION'} violations=${r.violations.length} newMigrations=${r.newPrismaRows.length} newServiceRows=${r.newServiceRows.length} prismaLedgerSame=${a.prismaLedgerSha256 === b.prismaLedgerSha256}`);
+  say(`RELEASE_LEDGER compare status=${r.ok ? 'OK' : 'VIOLATION'} violations=${r.violations.length} newMigrations=${r.newPrismaRows.length} newServiceRows=${r.newServiceRows.length} prismaLedgerSame=${JSON.stringify(normalizePrisma(a, ckLenOf(a, b))) === JSON.stringify(normalizePrisma(b, ckLenOf(a, b)))}`);
   for (const x of r.violations) say(`  ${x.code}: ${x.detail}`);
   return r.ok ? 0 : 6;
 }
@@ -209,9 +224,9 @@ export async function main(argv, env = process.env) {
   try {
     const st = await readState(c);
     if (cmd === 'snapshot') {
-      const snap = buildSnapshot({ database, takenAt: new Date().toISOString(), prismaLedger: st.prismaLedger, serviceLedger: st.serviceLedger });
-      const text = `${JSON.stringify(snap, null, 2)}\n`;
-      if (f.out) { writeFileSync(f.out, text); say(`RELEASE_LEDGER snapshot status=OK database=${database} prismaRows=${snap.prismaLedger.length} serviceRows=${snap.serviceLedger?.length ?? 'not-installed'} prismaLedgerSha256=${snap.prismaLedgerSha256} out=${f.out}`); } else process.stdout.write(text);
+      const snap = buildSnapshot({ database, takenAt: new Date().toISOString(), prismaLedger: st.prismaLedger, serviceLedger: st.serviceLedger, compact: f.compact !== undefined });
+      const text = `${f.compact !== undefined ? JSON.stringify(snap) : JSON.stringify(snap, null, 2)}\n`;
+      if (f.out) { writeFileSync(f.out, text); say(`RELEASE_LEDGER snapshot status=OK database=${database} prismaRows=${snap.prismaLedger.length} serviceRows=${snap.serviceLedger?.length ?? 'not-installed'} compact=${snap.compact} prismaLedgerSha256=${snap.prismaLedgerSha256} out=${f.out}`); } else process.stdout.write(text);
       return 0;
     }
     if (cmd === 'ensure') {
