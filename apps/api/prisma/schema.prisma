@@ -3330,6 +3330,8 @@ model PayLinkIssue {
   idempotencyKey  String?   @unique
   /// The link token, AES-GCM encrypted (it is a bearer credential): only to answer an idempotent replay of the create call with the same URL. Never returned by a list.
   tokenEnc        String?
+  /// AH-C1 (W342): the Passport subject this link was issued for (the opaque `sub` that `PaymentIntent.sub` already carries, never a name, contact or national id). Written once by the Pay owner when the link is created with a payer; null for a link issued without one (every row before this column, and every non-Passport link). Never returned by a list.
+  payerSub        String?
 
   @@index([organisationId, createdAt])
   @@index([subjectId])
