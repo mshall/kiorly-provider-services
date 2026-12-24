@@ -88,13 +88,14 @@ if docker run -d --rm --name "$CN" -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=
 else echo -e "postgres\t1\tdocker start failed" | tee -a "$EV"; FAILS=$((FAILS + 1)); fi
 # digests of the build output (the artifact this commit produces)
 step digest bash -c "cd '$SRC/apps/api/dist' && find . -type f -print0 | sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1 > '$SCRATCH/dist.sha256' && cat '$SCRATCH/dist.sha256'"
-# 4. network audit: every URL contacted by git and npm during the run
-cat "$LOG"/fetch.log "$LOG"/bootstrap.log "$LOG"/npm-ci.log "$LOG"/prisma-client.log "$LOG"/bootstrap-check.log | grep -o -E "https?://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]+" | sed -E 's#^(https?://[^/]+/[^/]+/[^/ ]*).*#\1#; s#^(https?://[^/]+)/?$#\1#' | sort | uniq -c | sort -rn > "$SCRATCH/urls-contacted.txt"
+# 4. network audit: every URL contacted by git and npm during the run (URLs only: scripts/g02-network-audit.sh, tested by g02-network-audit.test.sh; a bare file name is not a contact)
+AUDIT_LOGS=("$LOG"/fetch.log "$LOG"/bootstrap.log "$LOG"/npm-ci.log "$LOG"/prisma-client.log "$LOG"/bootstrap-check.log)
 if [[ "$ALLOW" == "1" ]]; then
-  grep -h -i -E "kiorly-marketplace" "$LOG"/fetch.log "$LOG"/bootstrap.log "$LOG"/npm-ci.log "$LOG"/prisma-client.log "$LOG"/bootstrap-check.log | grep -E "fetch -q|GET /mshall|POST /mshall" | sed -E 's/^[0-9:.]+ +//' | sort | uniq -c > "$SCRATCH/marketplace-touchpoints.txt"
+  cat "${AUDIT_LOGS[@]}" | grep -o -E "https?://[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]+" | sed -E 's#^(https?://[^/]+/[^/]+/[^/ ]*).*#\1#; s#^(https?://[^/]+)/?$#\1#' | sort | uniq -c | sort -rn > "$SCRATCH/urls-contacted.txt"
+  grep -h -i -E "kiorly-marketplace" "${AUDIT_LOGS[@]}" | grep -E "fetch -q|GET /mshall|POST /mshall" | sed -E 's/^[0-9:.]+ +//' | sort | uniq -c > "$SCRATCH/marketplace-touchpoints.txt"
   step network-audit bash -c "cat '$SCRATCH/marketplace-touchpoints.txt'; true"
 else
-step network-audit bash -c "! grep -i -E 'kiorly-marketplace|blocked\.invalid' '$SCRATCH/urls-contacted.txt' && ! grep -i -l -E 'kiorly-marketplace|blocked\.invalid' '$LOG'/fetch.log '$LOG'/bootstrap.log '$LOG'/npm-ci.log '$LOG'/prisma-client.log '$LOG'/bootstrap-check.log | grep ."
+  step network-audit bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/g02-network-audit.sh" "$SCRATCH/urls-contacted.txt" "${AUDIT_LOGS[@]}"
 fi
 echo -e "total-failed-steps\t$FAILS" | tee -a "$EV"
 exit $((FAILS > 0))

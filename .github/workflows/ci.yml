@@ -85,7 +85,15 @@ jobs:
         # hand-edited or stale (extraction pin / moved[] differs) manifest; same verdict and ceiling as the live fetch (parity: duplicate-manifest.test.mjs). The weekly
         # guard-manifest-refresh workflow keeps it current. The live mode stays available locally (omit --manifest).
         run: node scripts/duplicate-guard.mjs --manifest scripts/ratchet/marketplace-manifest.json --report reports/no-copies-ratchet.md   # the report is also appended to the job summary
+      # G02 Option B (founder 24 Dec 2026): the four historical migration entries are immutable artifacts (exact paths + SHA-256 in scripts/ratchet/historical-migration-artifacts.json, closed split tree,
+      # no allowlist edit in a PR). Runs inside no-copies: no new job, no new required check name.
+      - name: historical artifacts guard (G02 Option B)
+        env:
+          RATCHET_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/historical-artifacts-guard.mjs --report reports/historical-artifacts.md
+      - run: node scripts/historical-artifacts-guard.test.mjs   # mutation proofs: edit, replace, remove, move, symlink, new split file, record/baseline/flag edits, base comparison
       - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
+      - run: bash scripts/g02-network-audit.test.sh   # G02 network audit matches request URLs only (a file name that contains the Marketplace name is not a contact)
       - run: node --test scripts/guard-manifest-wiring.test.mjs   # AH-D4: the step reads the committed manifest, refresh workflow stays manifest-only
       - run: node scripts/duplicate-manifest.test.mjs   # AH-D4 parity: manifest mode == live mode on every fixture, fail closed on a tampered or stale manifest (offline)
       # R7 (W288): handle-based access to a table another zone owns (MARKETPLACE_OWNED_READS / MARKETPLACE_OWNED_ACCESS). Shrink-only ratchet like the step above: a new site, a higher count, a
@@ -97,7 +105,7 @@ jobs:
       - run: node --test scripts/handle-reads-guard.test.mjs   # R7 negative fixtures: new file, more sites, new delegate, shrink without update, raise refused, base-branch comparison
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: no-copies-ratchet-report, path: "reports/no-copies-ratchet.md\nreports/handle-reads-r7.md", if-no-files-found: ignore }
+        with: { name: no-copies-ratchet-report, path: "reports/no-copies-ratchet.md\nreports/handle-reads-r7.md\nreports/historical-artifacts.md", if-no-files-found: ignore }
       - run: node scripts/derive-schema.mjs --check
       - run: node --test scripts/derive-schema.test.mjs   # AH-C2 WS1: owner-aware closure contract (WS1 test)
 

@@ -1,4 +1,4 @@
-import { checklist, consultantRegistry, CONSULTANT_AGENT, FixtureConsultantModel, looksLikeInjection, TOOLS, validateToolCall, type ConsultantContext } from './consultant';
+import { checklist, confidenceBand, consultantLocale, MIN_CONFIDENCE, consultantRegistry, CONSULTANT_AGENT, FixtureConsultantModel, looksLikeInjection, TOOLS, validateToolCall, type ConsultantContext } from './consultant';
 import { aiOrchestration } from '@kiorly/engines';
 
 /** OB-35: the consultant's pure parts. Checklist order, a closed and validated tool catalogue, no approval tool, E42 authorisation, injection screening. */
@@ -43,7 +43,22 @@ describe('onboarding consultant (pure)', () => {
 
   it('the fixture model reads the checklist, proposes only what the applicant stated, and replies with keys', async () => {
     const m = new FixtureConsultantModel();
-    expect(await m.step({ message: 'city: Giza', checklist: [], toolResults: [], locale: 'en' })).toEqual({ toolCalls: [{ name: 'get_checklist', args: {} }, { name: 'propose_answer', args: { key: 'city', value: 'Giza' } }] });
+    expect(await m.step({ message: 'city: Giza', checklist: [], toolResults: [], locale: 'en' })).toEqual({ toolCalls: [{ name: 'get_checklist', args: {} }, { name: 'propose_answer', args: { key: 'city', value: 'Giza' } }], confidence: 0.95 });
     expect(await m.step({ message: null, checklist: [{ kind: 'UPLOAD', key: 'national_id' }], toolResults: [{ name: 'get_checklist', ok: true }], locale: 'en' })).toEqual({ reply: { key: 'consultant.reply.next.UPLOAD' } });
+  });
+  it('W348: four languages (ar/en/fr/es) with Arabic as the fail-safe source, never a silent English', () => {
+    for (const [i, o] of [['ar', 'ar'], ['en', 'en'], ['fr', 'fr'], ['es', 'es'], ['fr-CA', 'fr'], ['ES', 'es'], ['en_GB', 'en'], ['de', 'ar'], ['', 'ar'], [undefined, 'ar'], [null, 'ar']] as const) expect(consultantLocale(i as string)).toBe(o);
+  });
+
+  it('W348: confidence fails closed: only a finite value in [0.7, 1] is HIGH; missing, NaN, negative and above one are LOW', () => {
+    expect(MIN_CONFIDENCE).toBe(0.7);
+    expect(confidenceBand(0.7)).toBe('HIGH'); expect(confidenceBand(1)).toBe('HIGH'); expect(confidenceBand(0.95)).toBe('HIGH');
+    for (const c of [undefined, Number.NaN, Number.POSITIVE_INFINITY, -1, 0, 0.69, 1.01]) expect(confidenceBand(c)).toBe('LOW');
+  });
+
+  it('W348: the fixture model reports confidence (0.95) and hedges on a value ending in a question mark (0.4); a no-proposal step needs none', async () => {
+    const m = new FixtureConsultantModel();
+    expect((await m.step({ message: 'city: Giza', checklist: [], toolResults: [], locale: 'fr' })).confidence).toBe(0.95);
+    expect(confidenceBand((await m.step({ message: 'city: Giza?', checklist: [], toolResults: [], locale: 'es' })).confidence)).toBe('LOW');
   });
 });

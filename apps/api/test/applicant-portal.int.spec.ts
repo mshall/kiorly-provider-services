@@ -171,7 +171,7 @@ describe('applicant portal (OB-14)', () => {
 
   it('OB-35 consultant: flag OFF answers the deterministic checklist; ON (gate fixture) runs the tool loop, proposes only, applies on confirmation; injection, PHI and budget fall back; assistants get the checklist', async () => {
     const v = await ready(); const id = v.draftId;
-    const ask = (message?: string, who = mona) => c.http().post(`${B}/drafts/${id}/consultant`).set(who).send(message ? { message } : {});
+    const ask = (message?: string, who = mona, aiConsent = true) => c.http().post(`${B}/drafts/${id}/consultant`).set(who).send({ ...(message ? { message } : {}), ...(aiConsent ? { aiConsent: true } : {}) });
     const off = (await ask('city: Giza').expect(200)).body;
     expect(off.source).toBe('CHECKLIST');
     expect(off.checklist.map((x: any) => x.kind)).toEqual(['UPLOAD', 'UPLOAD', 'UPLOAD', 'UPLOAD']);
@@ -201,5 +201,36 @@ describe('applicant portal (OB-14)', () => {
     const code = (await c.http().post(`${B}/drafts/${id}/assist-codes`).set(mona).expect(201)).body;
     const grant = (await c.http().post(`${B}/assist/redeem`).set(support).send({ code: code.code }).expect(200)).body;
     expect((await c.http().post(`${B}/drafts/${id}/consultant`).set(support).set('X-Kiorly-Assist', grant.assistId).send({ message: 'city: Luxor' }).expect(200)).body.source).toBe('CHECKLIST');
+  });
+  it('W348 consultant readiness: the portal flag never implies the consultant; AI needs explicit consent; uncertain proposals are dropped for a person; four languages; isolation; text-free audit', async () => {
+    const v = await ready(); const id = v.draftId;
+    const ask = (message?: string, who = mona, o: { consent?: boolean } = {}) => c.http().post(`${B}/drafts/${id}/consultant`).set(who).send({ ...(message ? { message } : {}), ...(o.consent === false ? {} : { aiConsent: true }) });
+    // the parent portal flag is ON (beforeEach) and the consultant has NO gate evidence: it is OFF, whatever the applicant sends (consent included)
+    expect((await ask('city: Giza').expect(200)).body).toMatchObject({ source: 'CHECKLIST' });
+    const admin = await c.as('adm_ob2', { roles: ['super_admin', 'ops_admin'] });
+    await c.http().put('/api/v1/admin/flags/kiorly.onboarding_ai_consultant/gate').set(admin).send({ gateId: 'TEST-FIXTURE', approver: 'test fixture', approvedOn: '2027-01-01', documentUrl: 'https://example.test/fixture' }).expect(200);
+    // consent: without it the AI path is offered, never silently used
+    const noConsent = (await ask('city: Giza', mona, { consent: false }).expect(200)).body;
+    expect(noConsent).toMatchObject({ source: 'CHECKLIST', aiAvailable: true, consentRequired: true });
+    expect(noConsent.refused).toBeUndefined();
+    expect(noConsent.proposals).toEqual([]);
+    // uncertain: the model hedges, so nothing is proposed or stored and a person is suggested
+    const unsure = (await ask('city: Giza?').expect(200)).body;
+    expect(unsure).toMatchObject({ source: 'AI', reply: { key: 'consultant.reply.unsure' }, humanReviewSuggested: true, proposals: [] });
+    expect(await c.prisma.onboardingConsultantProposal.count({ where: { draftId: id } })).toBe(0);
+    // confident: proposes (and still changes nothing until the applicant confirms)
+    const sure = (await ask('city: Giza').expect(200)).body;
+    expect(sure.proposals).toHaveLength(1);
+    expect(sure.humanReviewSuggested).toBeUndefined();
+    // isolation: another applicant cannot ask, read or apply someone else's suggestion; the failure does not reveal that the draft exists
+    expect((await ask('city: Luxor', other).expect(404)).body.code).toBe('APPLICANT_DRAFT_NOT_FOUND');
+    await c.http().post(`${B}/drafts/${id}/consultant/proposals/${sure.proposals[0].proposalId}/apply`).set(other).expect(404);
+    await c.http().post(`${B}/drafts/${id}/consultant/proposals/${sure.proposals[0].proposalId}/discard`).set(other).expect(404);
+    expect((await c.http().get(`${B}/drafts/${id}`).set(mona).expect(200)).body.answers.city).toBe('Maadi');
+    // the audit rows keep who, language, consent and the confidence band, never any text
+    const audits = await c.prisma.auditLog.findMany({ where: { action: 'applicant.consultant_ai_turn', resourceId: id }, orderBy: { createdAt: 'asc' } });
+    expect(audits.map((x) => (x.metadata as any).confidence)).toEqual(['LOW', 'HIGH']);
+    expect(audits[0].metadata).toMatchObject({ consent: true, locale: 'ar' });
+    expect(JSON.stringify(audits)).not.toMatch(/Giza|Luxor|Maadi/);
   });
 });

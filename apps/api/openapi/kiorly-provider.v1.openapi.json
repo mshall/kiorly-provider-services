@@ -33439,6 +33439,7 @@
             "description": "GRW-P2-B2: credit (coupon or patient credit) applied to this deposit, in minor units; absent when none"
           },
           "lines": {
+            "description": "GRW-P2-B2: the ordered checkout lines (PRICE, credit, CARD) whose sum is the deposit; absent when no credit applies",
             "type": "array",
             "items": {
               "type": "object",
@@ -34848,6 +34849,10 @@
             "example": "+20"
           },
           "name": {
+            "example": {
+              "ar": "مصر",
+              "en": "Egypt"
+            },
             "type": "object",
             "properties": {
               "ar": {
@@ -37212,6 +37217,9 @@
           "message": {
             "type": "string",
             "maxLength": 500
+          },
+          "aiConsent": {
+            "type": "boolean"
           }
         }
       },

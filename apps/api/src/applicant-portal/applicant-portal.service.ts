@@ -4,7 +4,12 @@ import { AuthUser } from '@kiorly/platform/common/auth';
 import { ApiError, badRequest, conflict, forbidden, notFound, unprocessable } from '@kiorly/platform/common/errors';
 import { newId } from '@kiorly/platform/common/ids';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
-import { MockMalwareScanner, sniff } from '../onboarding-import/onboarding-import-public';
+import { sniff } from '../onboarding-import/onboarding-import-public';
+import { PgRateLimiter, SlidingWindowLimiter, type RateLimiter } from '@kiorly/platform/common/rate-limit';
+import { purgeDraftDocuments } from './applicant-retention';
+import { applicantScannerFromEnv, ScannerUnavailableError } from './clamd-scanner';
+import { inspectApplicantUpload, type UploadRefusal } from './applicant-upload-inspect';
+import { APPLICANT_LIMITS, type ApplicantBucket } from './applicant-limits';
 import { Prisma } from '@kiorly/prisma-client';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { ProviderApplicationsService } from '../provider-applications/provider-applications-public';
@@ -14,6 +19,8 @@ import { MODE_LETTERS, operatingModeOf, planFor, progressOf, setupProblems, vali
 import { applicantCorrectionReason, applicantRejectionFor, applicantTaskState, type ApplicantRejection } from './applicant-rejection';
 
 const FLAG = 'kiorly.provider_applicant_portal';
+/** The four platform languages (ar is the default; fr and es follow the language chain). */
+const LOCALES = ['ar', 'en', 'fr', 'es'] as const;
 /** The same switch for the `/me/provider-applications` routes (F-02), so both surfaces turn on and off together. */
 export const APPLICANT_PORTAL_FLAG = FLAG;
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
@@ -26,6 +33,8 @@ const ASSIST_ROLES = ['support', 'ops_admin', 'super_admin'];
 const EDITABLE = ['DRAFT', 'AWAITING_SUBMISSION', 'AWAITING_DOCUMENTS', 'AWAITING_PROVIDER_ACTION'];
 /** Document task statuses the applicant may (re)upload for. */
 const UPLOADABLE_TASK = ['REQUIRED', 'SUBMITTED', 'REJECTED', 'EXPIRED', 'UNVERIFIED', 'INCONCLUSIVE', 'REVOKED'];
+
+const REFUSAL_TEXT: Record<UploadRefusal, string> = { IMAGE_TOO_LARGE: 'This image is too large; use a smaller photo or scan', PDF_TOO_MANY_PAGES: 'This PDF has too many pages', ACTIVE_CONTENT: 'This PDF contains active content and cannot be accepted', POLYGLOT: 'This file contains content that is not allowed', MALFORMED: 'This file is not a valid document' };
 
 type Access = { draft: Awaited<ReturnType<PrismaService['providerApplicantDraft']['findUniqueOrThrow']>>; role: 'OWNER' | 'ASSISTANT'; actor: string; onBehalfOf?: string; assistantName?: string };
 type AppView = Awaited<ReturnType<ProviderApplicationsService['get']>>;
@@ -42,12 +51,22 @@ export const isVerifiedAccount = (u: Pick<AuthUser, 'emailVerified' | 'phone'>) 
  */
 @Injectable()
 export class ApplicantPortalService {
-  private readonly mock = new MockMalwareScanner();
+  /** The local scanner (ClamAV clamd; EICAR mock only outside production-like environments). `null` = none usable: every upload is refused. */
+  private readonly scanner = applicantScannerFromEnv();
+  /** Shared across API instances (Postgres); memory only when RATE_LIMIT_STORE=memory. */
+  private readonly limiter: RateLimiter;
   constructor(
     private readonly prisma: PrismaService, private readonly flags: FlagsService, private readonly apps: ProviderApplicationsService,
     @Inject(STORAGE) private readonly storage: StorageAdapter,
     @Optional() @Inject(ProvidersService) private readonly providers?: ProvidersService,
-  ) {}
+  ) { this.limiter = process.env.RATE_LIMIT_STORE === 'memory' ? new SlidingWindowLimiter() : new PgRateLimiter(prisma as never); }
+
+  /** Abuse control per signed-in person (and per bucket): 429 RATE_LIMITED with Retry-After seconds. A refused hit is not counted. */
+  async limit(sub: string, bucket: ApplicantBucket) {
+    const { limit, windowMs } = APPLICANT_LIMITS[bucket];
+    const r = await this.limiter.hit(`applicant:${bucket}:${sub}`, limit, windowMs);
+    if (!r.ok) throw new ApiError(429, 'RATE_LIMITED', 'Too many requests, try again later', { retryAfterSec: r.retryAfterSec });
+  }
 
   private async on(market = 'EG') { await this.flags.assertEnabled(FLAG, { market }); }
   private audit(a: Pick<Access, 'actor' | 'onBehalfOf'>, action: string, id: string, metadata: Record<string, unknown> = {}) {
@@ -83,7 +102,7 @@ export class ApplicantPortalService {
     const open = await this.prisma.providerApplicantDraft.findFirst({ where: { sub: u.sub, closedAt: null } });
     if (open) return this.view({ draft: open, role: 'OWNER', actor: u.sub }, u);
     const id = newId('pad');
-    const draft = await this.prisma.providerApplicantDraft.create({ data: { id, sub: u.sub, orgRef: `kxo_${id.slice(4)}`, locale: locale === 'en' ? 'en' : 'ar' } });
+    const draft = await this.prisma.providerApplicantDraft.create({ data: { id, sub: u.sub, orgRef: `kxo_${id.slice(4)}`, locale: (LOCALES as readonly string[]).includes(String(locale)) ? String(locale) : 'ar' } });
     await this.audit({ actor: u.sub }, 'started', id);
     return this.view({ draft, role: 'OWNER', actor: u.sub }, u);
   }
@@ -118,7 +137,7 @@ export class ApplicantPortalService {
     // a changed setup drops answers to questions that are no longer asked (never ask, never keep, what the pack no longer requires)
     const asked = new Set(plan.questions.map((q) => q.key));
     answers = Object.fromEntries(Object.entries(answers).filter(([k, v]) => asked.has(k) && v !== '' && v !== undefined));
-    const r = await this.prisma.providerApplicantDraft.updateMany({ where: { id: draftId, version: b.version }, data: { setup: setup as Prisma.InputJsonValue, answers: answers as Prisma.InputJsonValue, version: { increment: 1 }, ...(b.locale === 'ar' || b.locale === 'en' ? { locale: b.locale } : {}) } });
+    const r = await this.prisma.providerApplicantDraft.updateMany({ where: { id: draftId, version: b.version }, data: { setup: setup as Prisma.InputJsonValue, answers: answers as Prisma.InputJsonValue, version: { increment: 1 }, ...((LOCALES as readonly string[]).includes(String(b.locale)) ? { locale: b.locale } : {}) } });
     if (!r.count) {
       const cur = await this.prisma.providerApplicantDraft.findUniqueOrThrow({ where: { id: draftId } });
       throw conflict('VERSION_CONFLICT', 'This application changed in another window; your view was refreshed', { draft: await this.view({ ...a, draft: cur }, u) });
@@ -179,6 +198,8 @@ export class ApplicantPortalService {
     const mimes = ALLOWED_TYPES[type];
     if (!mimes) throw new ApiError(415, 'FILE_TYPE_NOT_ALLOWED', 'Upload a PDF, JPEG, PNG or HEIC file', { detected: type });
     if (b.mimeType && !mimes.includes(String(b.mimeType).toLowerCase())) throw new ApiError(415, 'FILE_TYPE_MISMATCH', 'The file is not what its name or type says');
+    const refusal = inspectApplicantUpload(buf, type);
+    if (refusal) throw new ApiError(refusal === 'IMAGE_TOO_LARGE' || refusal === 'PDF_TOO_MANY_PAGES' ? 413 : 422, `FILE_${refusal}`, REFUSAL_TEXT[refusal], { reason: refusal });
     await this.scanOrRefuse(a.actor, b.fileName, buf);
     const id = newId('pdoc'); const storageKey = `applicant/${draftId}/${id}`;
     await this.storage.put(storageKey, buf);
@@ -192,18 +213,28 @@ export class ApplicantPortalService {
     return this.view(a, u);
   }
 
-  /** E47 malware scan, fail closed: the wired provider port when KX_WIRE_MALWARE=true, else the mock scanner (EICAR) so tests and kx-test scan too. */
+  /**
+   * Malware scan, fail closed. Order: the provider-agnostic `malware_scan` port when KX_WIRE_MALWARE=true (an approved external engine), else the local
+   * scanner (ClamAV clamd; the EICAR mock only outside production-like environments). Nothing is stored unless the verdict is CLEAN.
+   */
   private async scanOrRefuse(actor: string, fileName: string, buf: Buffer) {
+    const unavailable = () => new ApiError(503, 'SCAN_UNAVAILABLE', 'The upload scanner is not available; nothing was stored');
     let verdict = 'ERROR';
     if (process.env.KX_WIRE_MALWARE === 'true') {
-      if (!this.providers) throw new ApiError(503, 'SCAN_UNAVAILABLE', 'The upload scanner is not available; nothing was stored');
+      if (!this.providers) throw unavailable();
       try {
         const port = await this.providers.port<never>('malware_scan', { tenantId: 'platform', actor }) as unknown as { scan(x: { filename: string; sizeBytes: number; sha256: string; bytes: Buffer }): Promise<{ value: { verdict: string } }> };
         verdict = (await port.scan({ filename: String(fileName ?? 'document').replace(/[\\/\0]/g, '_').slice(0, 120), sizeBytes: buf.length, sha256: sha(buf), bytes: buf })).value.verdict;
-      } catch { throw new ApiError(503, 'SCAN_UNAVAILABLE', 'The upload scanner is not available; nothing was stored'); }
-    } else verdict = (await this.mock.scan(buf)).clean ? 'CLEAN' : 'INFECTED';
+      } catch { throw unavailable(); }
+    } else {
+      if (!this.scanner) throw unavailable();
+      try { verdict = (await this.scanner.scan(buf)).clean ? 'CLEAN' : 'INFECTED'; } catch (e) {
+        if (!(e instanceof ScannerUnavailableError)) await this.audit({ actor }, 'scan_error', 'scanner', { kind: 'unexpected' });
+        throw unavailable();
+      }
+    }
     if (verdict === 'INFECTED') throw unprocessable('FILE_REJECTED_BY_SCAN', 'This file was rejected by the security scan; nothing was stored');
-    if (verdict !== 'CLEAN') throw new ApiError(503, 'SCAN_UNAVAILABLE', 'The file could not be scanned; nothing was stored');
+    if (verdict !== 'CLEAN') throw unavailable();
   }
 
   /** The applicant (or the assistant) reads back one of their own uploads. */
@@ -257,7 +288,8 @@ export class ApplicantPortalService {
     if (app && !['REJECTED', 'WITHDRAWN', 'EXPIRED', 'ACTIVATED'].includes(app.status)) await this.apps.command(u.sub, app.applicationId, { type: 'TRANSITION', to: 'WITHDRAWN', reason: 'withdrawn by the applicant' }, `withdraw:${app.applicationId}`);
     await this.prisma.providerApplicantDraft.update({ where: { id: draftId }, data: { closedAt: new Date() } });
     await this.prisma.providerApplicantAssist.updateMany({ where: { draftId, revokedAt: null }, data: { revokedAt: new Date() } });
-    await this.audit(a, 'withdrawn', draftId, { applicationId: app?.applicationId ?? null });
+    const documents = await purgeDraftDocuments(this.prisma, this.storage, draftId); // withdrawal deletes what the applicant uploaded
+    await this.audit(a, 'withdrawn', draftId, { applicationId: app?.applicationId ?? null, documentsDeleted: documents });
     return { withdrawn: true };
   }
 
