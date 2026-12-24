@@ -47,7 +47,7 @@ export interface DentalBackend {
   /** Facts for a branch and range. `bookings` includes the clinician's bookings in other branches. Throws NOT_WIRED where the practice system does not offer it yet. */
   resources(t: DentalTarget, branchId: string, from: Date, to: Date): Promise<DentalResources>;
   /** Authoritative: re-runs the clinician + chair + equipment + duration + branch check atomically. Idempotent on `requestKey`. Throws SLOT_TAKEN with conflict codes. */
-  hold(t: DentalTarget, i: { requestKey: string; branchId: string; serviceRef: string; clinicianId: string; chairId: string; equipmentIds: string[]; start: string; end: string; ownerRef: string; holdMinutes: number }): Promise<AppointmentSnap>;
+  hold(t: DentalTarget, i: { requestKey: string; branchId: string; serviceRef: string; clinicianId: string; chairId: string; equipmentIds: string[]; start: string; end: string; ownerRef: string; holdMinutes: number; /** Given by the visitor for this request, so the front desk knows whom to expect. Goes only to the practice system. */ contact?: { name: string; phone: string } }): Promise<AppointmentSnap>;
   confirm(t: DentalTarget, appointmentRef: string): Promise<AppointmentSnap>;
   cancel(t: DentalTarget, appointmentRef: string, reason: string): Promise<AppointmentSnap>;
   appointment(t: DentalTarget, appointmentRef: string): Promise<AppointmentSnap | null>;
@@ -113,7 +113,7 @@ export interface DentalSiteStore {
 export interface SiteFacts { siteServes: boolean; canonicalHost: string | null; hostOrigin: 'INCLUDED' | 'CUSTOM' }
 export interface MediaPurgePort {
   /** `confirmed: false` leaves the job PENDING for the reconcile loop. Never throws for "not configured". */
-  purge(tags: readonly string[], derivativeIds: readonly string[], reason: string): Promise<{ confirmed: boolean }>;
+  purge(tags: readonly string[], derivativeIds: readonly string[], reason: string, organizationId?: string): Promise<{ confirmed: boolean }>;
 }
 export interface DentalSiteDeps {
   backend: DentalBackend; store: DentalSiteStore; purger: MediaPurgePort;
