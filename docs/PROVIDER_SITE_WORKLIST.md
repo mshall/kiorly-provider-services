@@ -26,3 +26,11 @@ An account holding the `SCHEDULE` permission on the organisation (and the reques
 
 ## Safety
 One action at a time per request; the same key repeats the stored answer for 24 hours and a reused key with another action is refused. Each action writes `request.staff_action` (who, ids, states, code) to the site event log before it runs; these events are not shown in website history.
+
+## CI guards (V6 B11)
+| Guard | Fails when | Runs in |
+|---|---|---|
+| `apps/api/src/provider-site-worklist/inbox-coverage.unit.spec.ts` | a product's real request reaches staff differently from [PROVIDER_SITE_INBOX_GAPS.json](PROVIDER_SITE_INBOX_GAPS.json) (new, changed or closed gap; new product; broken source; quick-launch action on a module the journey does not serve) | `ci`, job `unit` |
+| `apps/site-renderer/test/cta-guard.test.ts` | the public page shows a dead or stand-in action in any locale, product and journey state | `site-renderer`, job `image` (not part of `ci-required`) |
+
+Not covered: hosted pages; content an owner types outside the action label; arrival in the Pharmacy or Laboratory system's own inbox; the staff screen itself (marketplace web).
