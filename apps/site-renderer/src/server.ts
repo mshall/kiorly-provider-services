@@ -1,12 +1,13 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { loadConfig } from "./config";
 import { handleProviderSite } from "./handler";
+import { readyAnswer } from "./ready";
 import { isJourneyPath, JOURNEY_BODY_LIMIT } from "./journey/proxy";
 
 /**
  * Standalone entry of the provider-site renderer (`npm run build` -> dist/server.cjs). It serves only behind the platform ingress, which signs the visitor's host.
  * Health: `/healthz` (liveness) and `/readyz` (configuration valid) answer only requests WITHOUT the ingress host header, so a provider site can never be shadowed
- * by them and a visitor path never reaches them. No call to any upstream is made by a health check.
+ * by them and a visitor path never reaches them. `/healthz` never calls an upstream; `/readyz` calls the provider API readiness only when READYZ_CHECK_UPSTREAM=true (default off, see ready.ts).
  */
 const cfg = loadConfig(process.env);
 const EDGE_HOST = "x-kiorly-edge-host";
@@ -28,7 +29,10 @@ const server = createServer((req, res) => {
   const path = (req.url ?? "/").split("?")[0];
   if (req.headers[EDGE_HOST] === undefined && (req.method === "GET" || req.method === "HEAD")) {
     if (path === "/healthz") { health(res, "ok"); return; }
-    if (path === "/readyz") { health(res, cfg.enabled ? "ready" : "ready (sites disabled)"); return; }
+    if (path === "/readyz") {
+      void readyAnswer(cfg).then((a) => { res.writeHead(a.status, { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" }).end(req.method === "HEAD" ? undefined : a.body); });
+      return;
+    }
   }
   const url = req.url ?? "/";
   void (req.method === "POST" && isJourneyPath(url) ? readBody(req) : Promise.resolve(undefined))
