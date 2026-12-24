@@ -84,6 +84,7 @@ jobs:
         if: always()
         with: { name: no-copies-ratchet-report, path: reports/no-copies-ratchet.md, if-no-files-found: ignore }
       - run: node scripts/derive-schema.mjs --check
+      - run: node --test scripts/derive-schema.test.mjs   # AH-C2 WS1: owner-aware closure contract (WS1 test)
 
   typecheck:
     needs: changes
