@@ -51,11 +51,11 @@ describe('D09 wave 3 — analytics.event.recorded.v1 outbox write', () => {
     await svc.track('results_viewed', { actionId: 'abc', market: 'EG', district: 'maadi' });
     await svc.track('results_viewed', { actionId: 'abc', market: 'EG' });
     expect(enqueue).toHaveBeenCalledTimes(2);
-    const e = enqueue.mock.calls[0][1];
+    const e: any = (enqueue.mock.calls as any[])[0][1];
     expect(e.type).toBe('analytics.event.recorded.v1');
     expect(e.payload.eventKey).toBe(analyticsEventKey('results_viewed', 'abc'));
     expect(e.dedupeKey).toBe(e.payload.eventKey);
-    expect(enqueue.mock.calls[1][1].dedupeKey).toBe(e.dedupeKey);
+    expect((enqueue.mock.calls as any[])[1][1].dedupeKey).toBe(e.dedupeKey);
     expect(e.payload.action).toBe('results_viewed');
   });
 
