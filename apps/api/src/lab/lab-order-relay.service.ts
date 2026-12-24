@@ -63,6 +63,25 @@ export class LabOrderRelayService {
     return 'APPLIED';
   }
 
+  /**
+   * The Clinic withdrew RECORD_SHARE_LAB_RESULTS (same rule as radiology referrals, G-P0-02): every live order that Clinic issued for the patient is cancelled exactly as a
+   * Clinic cancellation would be, so it can no longer be booked or sent to a lab, and a lab that already holds it is told. A later grant does not bring it back (the Clinic
+   * issues again). Orders are found through the patient links, not through the tenant's listed clinics, so a Clinic with no marketplace listing is covered too.
+   */
+  async onClinicConsentRevoked(patientId: string, consentId: string): Promise<Outcome> {
+    if (!patientId) return 'IGNORED';
+    const links = await this.prisma.kiorlyPatientLink.findMany({ where: { kiorlyPatientId: patientId } });
+    if (!links.length) return 'UNMAPPED_PATIENT';
+    const live = await this.prisma.labOrder.findMany({ where: { OR: links.map((l) => ({ sub: l.sub, clinicId: l.clinicId })), issuerKind: { in: ['KIORLY_CLINIC', 'KIORLY_TELEMEDICINE'] }, status: 'ISSUED' } });
+    let applied = false;
+    for (const o of live) {
+      const labOrderId = contractId(rootOf(o.labOrderId), o.version);
+      const o2 = await this.onClinicOrderEvent('LabOrderCancelled', { eventId: `consent:${consentId}:${labOrderId}`, data: { labOrderId, clinicId: o.clinicId, patientRef: patientId, version: o.version, reasonCode: 'PATIENT_REQUEST', cancelledAt: new Date().toISOString() } });
+      if (o2 === 'APPLIED') applied = true;
+    }
+    return applied ? 'APPLIED' : 'IGNORED';
+  }
+
   /** Lifecycle of a booked order to the lab that received it. Best effort per lab; a transient failure throws so the sender retries. */
   private async lifecycleToLab(order: LabOrder, type: string, eventId: string, data: Record<string, unknown>) {
     if (!order.labBookingId) return;

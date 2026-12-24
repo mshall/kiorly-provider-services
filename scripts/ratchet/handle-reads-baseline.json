@@ -1,0 +1,372 @@
+{
+ "schema": 1,
+ "rule": "R7",
+ "ceiling": 62,
+ "files": 19,
+ "entries": [
+  {
+   "file": "apps/api/src/booking/booking.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/catalog/catalog.service.ts",
+   "delegate": "MARKETPLACE_OWNED_ACCESS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/lab/lab.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/lab/lab.service.ts",
+   "delegate": "sharedRecord",
+   "op": "findFirst",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/lab/nurse-lab-relay.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/lab/nurse-lab-relay.service.ts",
+   "delegate": "recordShareConsent",
+   "op": "count",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/onboarding-kpis/onboarding-kpis.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/onboarding-kpis/onboarding-kpis.service.ts",
+   "delegate": "verticalBooking",
+   "op": "groupBy",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/access.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/access.service.ts",
+   "delegate": "surgicalActorScope",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/inbox.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/inbox.service.ts",
+   "delegate": "surgicalActorScope",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/inbox.service.ts",
+   "delegate": "travelAgency",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/inbox.service.ts",
+   "delegate": "travelAgencyMember",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/organization.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/organization.service.ts",
+   "delegate": "surgicalActorScope",
+   "op": "findFirst",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/organization.service.ts",
+   "delegate": "travelAgencyMember",
+   "op": "findFirst",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/organization.service.ts",
+   "delegate": "travelAgreement",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/profile.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/profile.service.ts",
+   "delegate": "surgicalProcedure",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/review-guard.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/review-guard.service.ts",
+   "delegate": "surgicalActorScope",
+   "op": "findFirst",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/review-guard.service.ts",
+   "delegate": "travelAgencyMember",
+   "op": "findFirst",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/workspace.service.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/workspace.service.ts",
+   "delegate": "raDispute",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/workspace.service.ts",
+   "delegate": "surgicalActorScope",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/professional/workspace.service.ts",
+   "delegate": "surgicalCase",
+   "op": "findMany",
+   "kind": "read",
+   "count": 2
+  },
+  {
+   "file": "apps/api/src/professional/workspace.service.ts",
+   "delegate": "surgicalProcedure",
+   "op": "findMany",
+   "kind": "read",
+   "count": 2
+  },
+  {
+   "file": "apps/api/src/professional/workspace.service.ts",
+   "delegate": "surgicalQuotation",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-registry/provider-registry.service.ts",
+   "delegate": "MARKETPLACE_OWNED_ACCESS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-registry/provider-registry.service.ts",
+   "delegate": "surgicalCase",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-site-clinic/marketplace-clinic-backend.ts",
+   "delegate": "MARKETPLACE_OWNED_ACCESS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-site-clinic/marketplace-clinic-backend.ts",
+   "delegate": "sharedRecord",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-site-clinic/provider-site-clinic.module.ts",
+   "delegate": "*",
+   "op": "*bare*",
+   "kind": "bare",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-site-clinic/provider-site-clinic.module.ts",
+   "delegate": "MARKETPLACE_OWNED_ACCESS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-site-dental/provider-site-dental.module.ts",
+   "delegate": "*",
+   "op": "*bare*",
+   "kind": "bare",
+   "count": 2
+  },
+  {
+   "file": "apps/api/src/provider-site-dental/provider-site-dental.module.ts",
+   "delegate": "MARKETPLACE_OWNED_READS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 2
+  },
+  {
+   "file": "apps/api/src/provider-site-lab/marketplace-lab-backend.ts",
+   "delegate": "sharedRecord",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-site-lab/marketplace-lab-backend.ts",
+   "delegate": "sharedRecord",
+   "op": "findUnique",
+   "kind": "read",
+   "count": 2
+  },
+  {
+   "file": "apps/api/src/provider-site-lab/provider-site-lab.module.ts",
+   "delegate": "*",
+   "op": "*bare*",
+   "kind": "bare",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/provider-site-lab/provider-site-lab.module.ts",
+   "delegate": "MARKETPLACE_OWNED_ACCESS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/verticals/vertical-events.service.ts",
+   "delegate": "MARKETPLACE_OWNED_ACCESS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/verticals/vertical-events.service.ts",
+   "delegate": "verticalBooking",
+   "op": "findFirst",
+   "kind": "read",
+   "count": 2
+  },
+  {
+   "file": "apps/api/src/verticals/vertical-events.service.ts",
+   "delegate": "verticalBooking",
+   "op": "findMany",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/verticals/vertical-events.service.ts",
+   "delegate": "verticalBooking",
+   "op": "update",
+   "kind": "write",
+   "count": 2
+  },
+  {
+   "file": "apps/api/src/verticals/verticals.service.ts",
+   "delegate": "MARKETPLACE_OWNED_ACCESS",
+   "op": "*token*",
+   "kind": "token",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/verticals/verticals.service.ts",
+   "delegate": "verticalBooking",
+   "op": "findFirst",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/verticals/verticals.service.ts",
+   "delegate": "verticalBooking",
+   "op": "findMany",
+   "kind": "read",
+   "count": 2
+  },
+  {
+   "file": "apps/api/src/verticals/verticals.service.ts",
+   "delegate": "verticalBooking",
+   "op": "findUnique",
+   "kind": "read",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/verticals/verticals.service.ts",
+   "delegate": "verticalBooking",
+   "op": "update",
+   "kind": "write",
+   "count": 3
+  },
+  {
+   "file": "apps/api/src/verticals/verticals.service.ts",
+   "delegate": "verticalBooking",
+   "op": "updateMany",
+   "kind": "write",
+   "count": 1
+  },
+  {
+   "file": "apps/api/src/verticals/verticals.service.ts",
+   "delegate": "verticalBooking",
+   "op": "upsert",
+   "kind": "write",
+   "count": 1
+  }
+ ]
+}

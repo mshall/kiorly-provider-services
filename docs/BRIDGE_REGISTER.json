@@ -152,6 +152,24 @@
       "removal": "owner-read-marketplace port is remote in every environment",
       "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
       "cleanup": "remove NO_ROWS and the onModuleInit registration"
+    },
+    {
+      "id": "handle.growthOwner",
+      "token": "SVC.growthOwner",
+      "methods": "slugSnapshot, widgetPolicy (deny)",
+      "reason": "growth slug projections and the widget policy are marketplace-owned (growthOwner handle, D09 wave 1)",
+      "removal": "marketplace serves the growthOwner handle over service-handle-marketplace and this repo's OwnerClientsModule binds the remote client",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the growthOwner entry from BRIDGED_HANDLES"
+    },
+    {
+      "id": "handle.reviewsPublic",
+      "token": "SVC.reviewsPublic",
+      "methods": "publicSummary, orgFeedback (deny)",
+      "reason": "public review summaries and org feedback are marketplace-owned (reviewsPublic handle, D09 wave 2)",
+      "removal": "marketplace serves the reviewsPublic handle over service-handle-marketplace and this repo's OwnerClientsModule binds the remote client",
+      "expiry": "2027-01-31 (confirmed by the coordinator, 2026-12-21)",
+      "cleanup": "delete the reviewsPublic entry from BRIDGED_HANDLES"
     }
   ],
   "expiryConfirmedBy": "coordinator",

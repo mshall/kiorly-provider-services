@@ -53,7 +53,7 @@ There is NO seed script in this repository today. Existing entry points:
 
 ## What a two-service job must do
 
-1. Start a Postgres 16 service container; give the provider and the marketplace each their own database.
+1. Start a Postgres 18 service container; give the provider and the marketplace each their own database.
 2. Provider: build, `prisma migrate deploy` on its database, start with the table above; wait for `/api/v1/health/live`.
 3. Marketplace: same pair secret, `SEPARATION_PEER_PROVIDER_URL=http://127.0.0.1:<provider port>`, `SEPARATION_PORT_<NAME>_REMOTE=true` for the provider-owned ports (or `KIORLY_PORT_TRANSPORT=http`).
 4. A wrong secret must be refused with 401 and a replayed nonce with 409 (asserted by `scripts/smoke.mjs`).

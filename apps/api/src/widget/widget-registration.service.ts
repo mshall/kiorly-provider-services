@@ -1,7 +1,7 @@
 import { Injectable, Logger, Inject } from '@nestjs/common';
-import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
 import type { WidgetRegistration } from '@kiorly/prisma-client';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
+import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 import { WidgetAuditService } from './widget-audit.service';
 import { allowedOrigins, sanitizeRegisteredOrigins } from './widget-origins';
 
@@ -17,7 +17,7 @@ export interface ProfileUpdate { clinicId?: unknown; widgetOrigins?: unknown; cl
 @Injectable()
 export class WidgetRegistrationService {
   private readonly log = new Logger('widget');
-  constructor(private readonly prisma: PrismaService, private readonly audit: WidgetAuditService, @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads) {}
+  constructor(private readonly prisma: PrismaService, private readonly audit: WidgetAuditService, @Inject(SVC.growthOwner) private readonly growthOwner: ServiceHandles['growthOwner']) {}
 
   /** Called by the Kiorly webhook consumer on PROVIDER_PROFILE_UPDATED. Idempotent: the same payload twice writes no second audit row. */
   async upsertFromProfile(data: ProfileUpdate): Promise<'APPLIED' | 'IGNORED'> {
@@ -44,8 +44,9 @@ export class WidgetRegistrationService {
     if (!key || key.length > 80) return null;
     const direct = await this.prisma.widgetRegistration.findFirst({ where: { OR: [{ orgSlug: key }, { orgRef: key }] } });
     if (direct) return direct;
-    const gs = await this.marketOwned.growthSlug.findFirst({ where: { entityType: 'CLINIC', slug: key }, select: { entityId: true } });
-    return gs ? this.prisma.widgetRegistration.findUnique({ where: { orgRef: gs.entityId } }) : null;
+    const snap = await this.growthOwner.slugSnapshot({ entityType: 'CLINIC', slug: key });
+    const row = snap?.items?.find((r) => r.entityType === 'CLINIC' && r.slug === key);
+    return row ? this.prisma.widgetRegistration.findUnique({ where: { orgRef: row.entityId } }) : null;
   }
 
   byOrg(orgRef: string) { return this.prisma.widgetRegistration.findUnique({ where: { orgRef } }); }

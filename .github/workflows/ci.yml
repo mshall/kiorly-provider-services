@@ -31,6 +31,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 1 }
+      # Prisma CLI pin (W243, workspace prisma-pin W223): fails on an unpinned runner call to the Prisma CLI (the npm latest tag is Prisma 8) or a pin of another major.
+      # Offline, no install, runs on every PR including docs-only. Change `major` in the same PR as any move to another Prisma major.
+      - uses: mshall/kiorly-workspace/.github/actions/prisma-pin@9e8394bc8439e361ba1aa8b40963a4bfff30b5c1
+        with: { major: "7" }
       - id: c
         uses: mshall/kiorly-workspace/.github/actions/changes@88d1e5c71857eff6a2c2fd537da72728a1a9774f
         with:
@@ -53,7 +57,11 @@ jobs:
       - run: node scripts/bridge-register.mjs   # V20.1 section 06: every bridge to the marketplace is registered with owner, reason, removal, expiry
       - run: node scripts/data-ownership-check.mjs   # V20.1 section 07: no undeclared write to a model another service owns
       - run: node --test scripts/ci-docs-only-polarity.test.mjs   # AH-V3: aggregate docs-only polarity
+      - run: node --test scripts/provider-migrate.test.mjs   # W189 R3: guarded Provider migration step (unit; database tests run when PROVIDER_MIGRATE_TEST_PG is set)
+      - run: node --test scripts/partner-registry-backfill.test.mjs   # V20.2 F-01 / D10: partner registry backfill (unit; the database test runs in the integration job)
       - run: node --test scripts/launch-guard-wiring.test.mjs   # V20 G19: deploy workflows run the launch guard before credentials
+      - run: node --test scripts/platform-artifact-install.test.mjs   # AH-D3 P3 (G02): platform release-asset install: pin rules, digest, host, gzip, stamps (offline)
+      - run: node --test scripts/schema-source-install.test.mjs   # G02 / AH-C2: schema-source release-asset install: pin rules, digest, entries, recorded digests, tamper (offline) + derive-schema --check with the marketplace URL blocked
 
   # No duplicated code across repositories (founder rule): no tracked file here is byte-identical to a marketplace file, and the schema is exactly the one derived
   # from the marketplace schema at the commit @kiorly/platform was extracted from.
@@ -77,13 +85,29 @@ jobs:
         # hand-edited or stale (extraction pin / moved[] differs) manifest; same verdict and ceiling as the live fetch (parity: duplicate-manifest.test.mjs). The weekly
         # guard-manifest-refresh workflow keeps it current. The live mode stays available locally (omit --manifest).
         run: node scripts/duplicate-guard.mjs --manifest scripts/ratchet/marketplace-manifest.json --report reports/no-copies-ratchet.md   # the report is also appended to the job summary
+      # G02 Option B (founder 24 Dec 2026): the four historical migration entries are immutable artifacts (exact paths + SHA-256 in scripts/ratchet/historical-migration-artifacts.json, closed split tree,
+      # no allowlist edit in a PR). Runs inside no-copies: no new job, no new required check name.
+      - name: historical artifacts guard (G02 Option B)
+        env:
+          RATCHET_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/historical-artifacts-guard.mjs --report reports/historical-artifacts.md
+      - run: node scripts/historical-artifacts-guard.test.mjs   # mutation proofs: edit, replace, remove, move, symlink, new split file, record/baseline/flag edits, base comparison
       - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
+      - run: bash scripts/g02-network-audit.test.sh   # G02 network audit matches request URLs only (a file name that contains the Marketplace name is not a contact)
       - run: node --test scripts/guard-manifest-wiring.test.mjs   # AH-D4: the step reads the committed manifest, refresh workflow stays manifest-only
       - run: node scripts/duplicate-manifest.test.mjs   # AH-D4 parity: manifest mode == live mode on every fixture, fail closed on a tampered or stale manifest (offline)
-      - uses: actions/upload-artifact@v5
+      # R7 (W288): handle-based access to a table another zone owns (MARKETPLACE_OWNED_READS / MARKETPLACE_OWNED_ACCESS). Shrink-only ratchet like the step above: a new site, a higher count, a
+      # higher ceiling (also against the PR base) or a delegate without a contract row fails; the count only falls. No new job and no new required check name (runs inside no-copies).
+      - name: R7 handle reads guard (ratchet)
+        env:
+          RATCHET_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: node scripts/handle-reads-guard.mjs --report reports/handle-reads-r7.md
+      - run: node --test scripts/handle-reads-guard.test.mjs   # R7 negative fixtures: new file, more sites, new delegate, shrink without update, raise refused, base-branch comparison
+      - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: no-copies-ratchet-report, path: reports/no-copies-ratchet.md, if-no-files-found: ignore }
+        with: { name: no-copies-ratchet-report, path: "reports/no-copies-ratchet.md\nreports/handle-reads-r7.md\nreports/historical-artifacts.md", if-no-files-found: ignore }
       - run: node scripts/derive-schema.mjs --check
+      - run: node --test scripts/derive-schema.test.mjs   # AH-C2 WS1: owner-aware closure contract (WS1 test)
 
   typecheck:
     needs: changes
@@ -108,9 +132,12 @@ jobs:
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
       - run: npx prisma generate
         working-directory: apps/api
+      # W346: the document-intelligence tests read synthetic pages with the real local engine; the suite fails (not skips) when it is missing
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-spa poppler-utils
       - run: npm run test:unit
+        env: { KX_DOC_INTEL_REQUIRE_REAL: "1" }
 
-  # Own process, own database (Postgres 16 service container), own config: build, apply the baseline migrations, boot, health, onboarding read/write, signed port call.
+  # Own process, own database (Postgres 18 service container), own config: build, apply the baseline migrations, boot, health, onboarding read/write, signed port call.
   build-and-boot-smoke:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -118,7 +145,7 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: provider_smoke
@@ -140,7 +167,7 @@ jobs:
         env:
           SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
 
-  # The whole integration suite (every spec under apps/api/test) against a private Postgres 16 service container: the test kit creates and migrates its own throwaway database
+  # The whole integration suite (every spec under apps/api/test) against a private Postgres 18 service container: the test kit creates and migrates its own throwaway database
   # per run on port 5433 (KX_TEST_ADMIN_URL), so nothing here touches any other database. Public repository: standard runners, no cost.
   integration:
     needs: changes
@@ -150,7 +177,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports: ["5433:5432"]
@@ -164,7 +191,19 @@ jobs:
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
       - run: npx prisma generate
         working-directory: apps/api
+      # W286: a real login + SELECT 1 inside a bounded deadline, with the target and every distinct error on failure (the service health check only proves the socket is open),
+      # and a refusal of an admin URL that disagrees with the address the test kit connects the tests to. Same file the suite's globalSetup uses.
+      - run: node scripts/pg-ready.cjs --server-diagnostics
+      - run: node --test scripts/pg-ready.test.mjs scripts/path-sequencer.test.mjs
+      # The suite runs as INTEGRATION_SHARDS (default 4) sequential jest processes in path order, not one process for ~107 files: see apps/api/scripts/test-integration.mjs. Every shard runs
+      # (one pass reports every failure); a [diag] reporter prints the event-loop stall, GC pause, heap and Postgres sessions of any connection-class failure.
       - run: npm run test:integration -w apps/api
+      - run: node --test scripts/partner-registry-backfill.test.mjs   # F-01 / D10 backfill against the throwaway Postgres service (idempotence, conflicts, dry-run)
+        env:
+          PARTNER_BACKFILL_TEST_PG: postgresql://postgres:postgres@127.0.0.1:5433/postgres
+      - run: node --test scripts/release-ledger.test.mjs   # W263 B6: release ledger (unit + database tests incl. the emulated G13 case G/H database halves) on the private Postgres 18 service
+        env:
+          RELEASE_LEDGER_TEST_PG: ${{ env.KX_TEST_ADMIN_URL }}
 
   # The widget browser suite (embed host, SDK, popup sign-in with a Passport stand-in, origin allow-list, axe): server.cts boots the real provider API on :4393 with its own
   # throw-away database in the Postgres service, a Passport stand-in on :4394 and the provider test sites on :4392. Public repository: standard runners, no cost.
@@ -176,7 +215,7 @@ jobs:
     timeout-minutes: 30
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
         ports: ["5433:5432"]
@@ -194,7 +233,7 @@ jobs:
       - name: booking widget (embed, SDK, popup sign-in with the stand-in Passport, origin allow-list, a11y)
         run: npx playwright test -c playwright.config.ts
         working-directory: apps/widget
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: failure()
         with: { name: playwright-traces, path: apps/widget/test-results, retention-days: 7 }
 

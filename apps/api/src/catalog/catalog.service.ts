@@ -15,6 +15,10 @@ import { detectEmergency, EMERGENCY_GUIDANCE, isSpecialtyCode, mapSymptomToSpeci
 import { DENTAL_CATEGORY, DENTAL_LABELS, DENTAL_MARKETPLACE_FLAG, DENTAL_SPECIALTY, isDentalCategory } from './dental-category';
 import { CARE_TYPES, CareType, careTypeOf, mapProviderDto, normalizeDistrict, ServiceLocation } from './provider-mapper';
 import type { LocaleSupport } from '@kiorly/contracts/i18n';
+import { ANALYTICS_EVENT_TYPE, analyticsEventKey } from '@kiorly/contracts';
+import type { AnalyticsEventName } from '@kiorly/contracts';
+import { randomUUID } from 'node:crypto';
+import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
 import { careTypeDraft, professionBadgeDraft, PROVIDER_COPY, providerDraft, specialtyDraft } from '../i18n/provider-copy';
 import { readProviderLocaleSupport } from '../i18n/provider-locale';
 
@@ -80,7 +84,7 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
   private async fireSupplyStopped(providerId: string, newStatus: string) {
     for (const fn of this.supplyStopped) await fn(providerId, newStatus).catch((e) => this.log.warn(`supply-stopped hook failed for ${providerId}: ${(e as Error).message}`));
   }
-  constructor(private readonly prisma: PrismaService, private readonly kiorly: KiorlyClient, private readonly flags: FlagsService, private readonly markets: MarketService, private readonly policy: PolicyService, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess, @Optional() @Inject(SVC.availability) private readonly availability?: ServiceHandles['availability'], @Optional() private readonly signals?: ProviderSignalsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly kiorly: KiorlyClient, private readonly flags: FlagsService, private readonly markets: MarketService, private readonly policy: PolicyService, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess, @Optional() @Inject(SVC.availability) private readonly availability?: ServiceHandles['availability'], @Optional() private readonly signals?: ProviderSignalsService, @Optional() private readonly outbox?: OutboxService) {}
   /** Read-only flag evaluation through the provider's own FlagsService; null when the fr/es language gate is OFF (the default). */
   private async copySupport(market = 'EG'): Promise<LocaleSupport | null> {
     const s = await readProviderLocaleSupport(this.flags, { market });
@@ -521,8 +525,13 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
   // ───────────── analytics (KXM-DS-08) — never records free text ─────────────
 
   /** RULE (Rev 2.3): no patient addresses in analytics; location is the DISTRICT code only (a slug), plus care type and visit location. */
-  async track(name: string, d: { specialtyCode?: string; providerId?: string; code?: string; market?: string; district?: string | null; careType?: string; serviceLocation?: string } = {}) {
-    await this.marketAccess.analyticsEvent().create({ data: { name, specialtyCode: d.specialtyCode, providerId: d.providerId, code: d.code, market: d.market ?? 'EG', district: normalizeDistrict(d.district) ?? undefined, careType: d.careType, serviceLocation: d.serviceLocation } }).catch(() => undefined);
+  async track(name: string, d: { specialtyCode?: string; providerId?: string; code?: string; market?: string; district?: string | null; careType?: string; serviceLocation?: string; actionId?: string } = {}) {
+    // D09 wave 3: emit analytics.event.recorded.v1 through the outbox (the marketplace owns analytics); best effort, never failed by analytics.
+    if (!this.outbox) return;
+    const action = name as AnalyticsEventName;
+    const eventKey = analyticsEventKey(action, d.actionId ?? randomUUID());
+    const data = { eventKey, action, market: d.market ?? 'EG', occurredAt: new Date().toISOString(), specialtyCode: d.specialtyCode, providerId: d.providerId, code: d.code, district: normalizeDistrict(d.district) ?? undefined, careType: d.careType, serviceLocation: d.serviceLocation };
+    await this.outbox.enqueue(this.prisma, { type: ANALYTICS_EVENT_TYPE, aggregateType: 'AnalyticsEvent', aggregateId: eventKey, payload: data, dedupeKey: eventKey }).catch(() => undefined);
   }
 
   async recordProfileView(providerId: string) {

@@ -38,7 +38,7 @@ jobs:
         run: echo "tag=$(git rev-parse --short=8 HEAD)-sites" >> "$GITHUB_OUTPUT"
       - name: Launch block (fail closed, V20 G19/G20; guard bundle pinned to a Clinic main SHA, no copy in this repository)
         env:
-          LAUNCH_BLOCK_PIN: c526a788e5cb7ebf92ed84fc895189c70dd14183
+          LAUNCH_BLOCK_PIN: c40758acbba876097f00aef6136803206416dc23
           GUARD_RESOURCES: "kx-test/platform"
         run: |
           set -euo pipefail
@@ -56,9 +56,9 @@ jobs:
       - id: ecr
         uses: aws-actions/amazon-ecr-login@v2
         if: inputs.push
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Build (and push when asked) the renderer image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: apps/site-renderer/Dockerfile

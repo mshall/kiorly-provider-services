@@ -3,8 +3,8 @@
   "libs": {
     "contracts": {
       "repo": "https://github.com/mshall/kiorly-contracts.git",
-      "ref": "c2a96638bae339a1db05c0a52ca07f34b824d884",
-      "version": "2.0.0",
+      "ref": "b33ab097f4d69c99b039680403d7b91234733402",
+      "version": "2.3.0",
       "dir": ".",
       "install": [
         "npm",
@@ -50,7 +50,7 @@
     },
     "engines": {
       "repo": "https://github.com/mshall/kiorly-workspace.git",
-      "ref": "f6afd865f24811beb7a2e41fc107cf5bcb0e7a40",
+      "ref": "e9b0088da95e3ff6a28922457008fd65131ee6bb",
       "version": "1.0.0",
       "dir": "@engines",
       "paths": [
@@ -90,8 +90,21 @@
   },
   "platform": {
     "repo": "https://github.com/mshall/kiorly-backend-components.git",
-    "ref": "409d25c3033004d3900f954cf54a65abc344640b",
-    "version": "0.1.0"
+    "ref": "7fee655b4f5d2689234ad84c31290a5102cdf516",
+    "version": "0.10.0"
+  },
+  "artifacts": {
+    "platform": {
+      "version": "0.10.0",
+      "url": "https://github.com/mshall/kiorly-backend-components/releases/download/platform-v0.10.0/kiorly-platform-0.10.0.tgz",
+      "sha256": "3572e0794e4c26790cc2a54ef8ae4e0972ce6a27a7528f73f7e565db4e23dd69",
+      "source": "7fee655b4f5d2689234ad84c31290a5102cdf516"
+    },
+    "schemaSource": {
+      "url": "https://github.com/mshall/kiorly-backend-components/releases/download/schema-source-1b336308f104/kiorly-schema-source-1b336308f104.tgz",
+      "sha256": "f8170b1ef4a3db4a342d5af575f54238d75f4b1befca50b0c8c529429ac4b39c",
+      "schemaCommit": "1b336308f1048e0c25b48e811ef7e32a96b178b8"
+    }
   },
   "prismaClient": {
     "schema": "apps/api/prisma/schema.prisma"

@@ -18,19 +18,18 @@ import { signSnapshot, verifyControlPlaneRequest } from '@kiorly/contracts';
 import {
   BREAKER_PROBE_MS,
   BREAKER_THRESHOLD,
-  DEFAULT_MAX_STALE_MS,
-  FlagSnapshotConsumer,
-  type SnapshotMeta,
-} from './flag-snapshot-consumer';
-import {
   CACHE_SCHEMA_VERSION,
+  DEFAULT_MAX_STALE_MS,
   FileFlagSnapshotStore,
   MemoryFlagSnapshotStore,
+  SNAPSHOT_PATH,
   flagSnapshotCacheFile,
+  type FlagSnapshot,
   type FlagSnapshotStore,
+  type SnapshotMeta,
   type StoredFlagSnapshot,
-} from './flag-snapshot-store';
-import { SNAPSHOT_PATH, type FlagSnapshot } from './flag-snapshot';
+} from '@kiorly/platform/flag-snapshot/flag-snapshot-public';
+import { PROVIDER_CACHE_FILE_NAME, createProviderFlagSnapshotConsumer, providerFlagSnapshotConfig } from './provider-flag-snapshot.factory';
 import { ProviderHealthController } from '../provider-runtime/provider-health';
 import { snapshotOverlay } from './provider-flag-snapshot.module';
 import { flagShadowStats, shadowCompare } from '@kiorly/platform/control-plane/flag-decision-overlay';
@@ -96,8 +95,9 @@ function harness(opts: { env?: Record<string, string | undefined>; store?: FlagS
     ...(opts.env ?? {}),
   };
   const store = opts.store ?? new MemoryFlagSnapshotStore();
-  const consumer = new FlagSnapshotConsumer(
+  const consumer = createProviderFlagSnapshotConsumer(
     store,
+    env,
     {
       fetch: fetchImpl,
       now: () => now,
@@ -106,11 +106,11 @@ function harness(opts: { env?: Record<string, string | undefined>; store?: FlagS
         logs.push({ level, message });
       },
     },
-    env,
   );
   return {
     consumer,
     store,
+    env,
     logs,
     requests,
     setNow: (value: number) => {
@@ -133,6 +133,8 @@ const META_KEYS: Array<keyof SnapshotMeta> = [
   'launchLockedHeldOff', 'launchLockedHeldOffReads', 'maxStaleSeconds', 'staleAfterSeconds', 'pollSeconds',
   'breakerThreshold', 'breakerProbeSeconds', 'refreshOk', 'refreshFailed', 'consecutiveFailures',
   'servedStaleReads', 'breakerOpen', 'lastError', 'rejectedRollback', 'coldDefaultReads', 'expiredHeldReads',
+  // additive fields of the shared consumer (W218): counters and the (always null here) gate-satisfied extension; still counts, states and timestamps only
+  'gateSatisfiedMaxStaleSeconds', 'persistFailed', 'refreshNotModified', 'rejectedSignature', 'restoreRejected', 'restored',
 ];
 
 describe('provider flag snapshot consumer (LKG cache)', () => {
@@ -548,10 +550,10 @@ describe('AH-B8 phase 2: anti-rollback, expired OFF, cold default, hard validity
     const { h, store } = await withLkg(10);
     h.respondWith(async () => okSnapshot(buildSnapshot({ version: 7, gateSatisfied: false })));
     expect(await h.consumer.refresh('poll')).toBe(false);
-    expect(h.consumer.meta()).toMatchObject({ version: 10, rejectedRollback: 1, refreshFailed: 1, lastError: 'snapshot rollback rejected' });
+    expect(h.consumer.meta()).toMatchObject({ version: 10, rejectedRollback: 1, refreshFailed: 1, lastError: 'snapshot version 7 is lower than the applied 10: refused (anti-rollback)' });
     expect(h.consumer.evaluate(LOCKED)).toMatchObject({ enabled: true });
     expect((await store.load())?.payload).toMatchObject({ version: 10 });
-    expect(h.logs.some((l) => l.level === 'warn' && l.message.includes('rollback rejected'))).toBe(true);
+    expect(h.logs.some((l) => l.level === 'warn' && l.message.includes('refused (anti-rollback)'))).toBe(true);
   });
 
   it('an equal version is idempotent and a higher one is applied', async () => {
@@ -619,7 +621,90 @@ describe('AH-B8 phase 2: anti-rollback, expired OFF, cold default, hard validity
     expect(h.consumer.evaluate(ORDINARY_OFF)).toMatchObject({ enabled: false, reason: 'global_off' });
     expect(h.consumer.evaluate(LOCKED)).toMatchObject({ enabled: false, heldOff: true });
     expect(h.consumer.meta().expiredHeldReads).toBe(3);
-    expect(h.consumer.hardValidityMs()).toBe(72 * HOUR);
+    expect(providerFlagSnapshotConfig(h.env).hardValidityMs).toBe(72 * HOUR);
+  });
+});
+
+describe('W218: shared consumer wiring (provider settings pinned) and the accepted behaviour changes', () => {
+  const cfgOf = (env: Record<string, string | undefined>) => providerFlagSnapshotConfig(env);
+
+  it('provider settings: product default, URL and credential names, strict shape, 24 h bound, 72 h hard validity, breaker, 8 s timeout', () => {
+    const c = cfgOf({ KIORLY_FLAGS_SECRET: SECRET, KIORLY_CONTROL_PLANE_URL: 'http://control-plane.test/' });
+    expect(c).toMatchObject({ product: 'kiorly', controlPlaneUrl: 'http://control-plane.test', productKey: 'ff_kiorly_dev', snapshotPath: SNAPSHOT_PATH, strictShape: true, maxStaleMs: 24 * HOUR, hardValidityMs: 72 * HOUR, timeoutMs: 8000, backoff: 'breaker', pollMs: 30_000, expiredOffHold: 'always', gateSatisfiedMaxStaleMs: null });
+    expect(cfgOf({ KIORLY_FLAGS_URL: 'http://legacy.test', KIORLY_FLAGS_PRODUCT: 'other', KIORLY_FLAGS_PRODUCT_KEY: 'k1' })).toMatchObject({ controlPlaneUrl: 'http://legacy.test', product: 'other', productKey: 'k1' });
+    expect(cfgOf({ KIORLY_FLAGS_MAX_STALE_MS: '0' }).maxStaleMs).toBeNull();
+  });
+
+  it('the shared module\'s NEW env switches cannot loosen the provider: sticky OFF stays always, no gate-satisfied extension', async () => {
+    const c = cfgOf({ KIORLY_FLAGS_HOLD_EXPIRED_OFF: '0', KIORLY_FLAGS_GATE_SATISFIED_MAX_STALE_MS: String(100 * HOUR) });
+    expect(c.expiredOffHold).toBe('always');
+    expect(c.gateSatisfiedMaxStaleMs).toBeNull();
+    // behaviour, not only config: a 25 h old snapshot with a satisfied non-MFA launch-locked flag is still held OFF at EXPIRED
+    const store = new MemoryFlagSnapshotStore();
+    await store.save(stored(buildSnapshot({ version: 7, gateSatisfied: true }), T0 - 25 * HOUR));
+    const h = harness({ store, env: { KIORLY_FLAGS_HOLD_EXPIRED_OFF: '0', KIORLY_FLAGS_GATE_SATISFIED_MAX_STALE_MS: String(100 * HOUR) } });
+    expect(await h.consumer.loadPersisted()).toBe(true);
+    expect(h.consumer.cacheState()).toBe('EXPIRED');
+    expect(h.consumer.evaluate(LOCKED)).toMatchObject({ enabled: false, reason: 'launch_locked_held_off', heldOff: true });
+  });
+
+  it('an old-format cache file written by the former local store loads unchanged (schemaVersion 1, same fields)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'psvc-old-cache-'));
+    try {
+      const file = join(dir, 'provider-flag-snapshot.json');
+      // literal record exactly as the former local FileFlagSnapshotStore wrote it
+      writeFileSync(file, `${JSON.stringify(stored(buildSnapshot({ version: 12 }), T0 - 2 * MIN, { etag: '"v12:kiorly"' }))}\n`, { mode: 0o600 });
+      const h = harness({ store: new FileFlagSnapshotStore(file) });
+      expect(await h.consumer.loadPersisted()).toBe(true);
+      expect(h.consumer.meta()).toMatchObject({ version: 12, cacheState: 'FRESH', fetchedAt: new Date(T0 - 2 * MIN).toISOString() });
+      expect(h.consumer.evaluate(LOCKED)).toMatchObject({ enabled: true });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // D-PSV-1 (accepted by the coordinator, W218): no control plane URL plus a verified snapshot reads FRESH instead of ageing to EXPIRED.
+  describe('D-PSV-1: no control plane URL, verified persisted snapshot', () => {
+    const noUrl = { KIORLY_CONTROL_PLANE_URL: undefined, KIORLY_FLAGS_URL: undefined };
+
+    it('stays FRESH however old it is (nothing is expected to refresh it) and polls nothing', async () => {
+      const store = new MemoryFlagSnapshotStore();
+      await store.save(stored(buildSnapshot({ version: 7 }), T0 - 30 * 24 * HOUR));
+      const h = harness({ store, env: noUrl });
+      expect(await h.consumer.loadPersisted()).toBe(true);
+      expect(h.consumer.cacheState()).toBe('FRESH');
+      h.consumer.startPolling();
+      expect(h.requests).toHaveLength(0);
+      h.consumer.stopPolling();
+    });
+
+    it('cannot open anything the signed snapshot keeps closed: gate not satisfied and explicit OFF stay OFF', async () => {
+      const store = new MemoryFlagSnapshotStore();
+      await store.save(stored(buildSnapshot({ version: 7, gateSatisfied: false }), T0 - 30 * 24 * HOUR));
+      const h = harness({ store, env: noUrl });
+      await h.consumer.loadPersisted();
+      expect(h.consumer.evaluate(LOCKED)).toMatchObject({ enabled: false });
+      expect(h.consumer.evaluate(ORDINARY_OFF)).toMatchObject({ enabled: false, reason: 'global_off' });
+    });
+
+    it('a persisted copy that does not verify (no secret, wrong secret, edited gate bit) is ignored: COLD or UNMANAGED, never FRESH', async () => {
+      const good = buildSnapshot({ version: 7, gateSatisfied: false });
+      const flipped = { ...good, flags: good.flags.map((f) => (f.key === LOCKED ? { ...f, gateSatisfied: true } : f)) } as FlagSnapshot;
+      for (const [name, env, payload] of [
+        ['no secret', { ...noUrl, KIORLY_FLAGS_SECRET: undefined }, good],
+        ['wrong secret', { ...noUrl, KIORLY_FLAGS_SECRET: 'some-other-secret' }, good],
+        ['edited gate bit', { ...noUrl }, flipped],
+      ] as const) {
+        const store = new MemoryFlagSnapshotStore();
+        await store.save(stored(payload, T0));
+        const h = harness({ store, env });
+        expect(await h.consumer.loadPersisted()).toBe(false);
+        expect(['COLD', 'UNMANAGED']).toContain(h.consumer.cacheState());
+        expect(h.consumer.evaluate(LOCKED).enabled).toBe(false);
+        expect(h.consumer.cacheState()).not.toBe('FRESH');
+        void name;
+      }
+    });
   });
 });
 
@@ -635,8 +720,8 @@ describe('provider flag snapshot persisted LKG store', () => {
   });
 
   it('resolves KIORLY_FLAGS_CACHE_FILE or defaults under <cwd>/.cache', () => {
-    expect(flagSnapshotCacheFile({ KIORLY_FLAGS_CACHE_FILE: 'relative/cache.json' })).toBe(resolve('relative/cache.json'));
-    expect(flagSnapshotCacheFile({})).toBe(resolve(process.cwd(), '.cache', 'provider-flag-snapshot.json'));
+    expect(flagSnapshotCacheFile({ KIORLY_FLAGS_CACHE_FILE: 'relative/cache.json' }, PROVIDER_CACHE_FILE_NAME)).toBe(resolve('relative/cache.json'));
+    expect(flagSnapshotCacheFile({}, PROVIDER_CACHE_FILE_NAME)).toBe(resolve(process.cwd(), '.cache', 'provider-flag-snapshot.json'));
   });
 
   it('missing file means no cache; saves are atomic, mode 0600, and round-trip through a new consumer', async () => {

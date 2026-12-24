@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, UseGuards, Get, Headers, HttpCode, Param, Post } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsString, MaxLength } from 'class-validator';
 import { AuthUser, CurrentUser } from '@kiorly/platform/common/auth';
+import { ApplicantRateLimitGuard } from './applicant-rate-limit.guard';
 import { ApplicantMeService } from './applicant-me.service';
 
 const OBJ = { schema: { type: 'object', additionalProperties: true } } as const;
@@ -15,6 +16,7 @@ class MeEvidenceBody { @IsString() @MaxLength(200) evidenceRef!: string }
  * and changes the applications of their own portal draft. Verification and activation stay with Kiorly people; nothing here can verify a task.
  */
 @ApiTags('applicant')
+@UseGuards(ApplicantRateLimitGuard)
 @Controller('me/provider-applications')
 export class ApplicantMeController {
   constructor(private readonly svc: ApplicantMeService) {}

@@ -84,7 +84,7 @@ try {
   const known = await call(SECRET, 'getProvider', { id: 'prov_smoke_unknown' });
   check('signed port call provider-directory.getProvider: signature accepted, handler ran (404 for an unknown synthetic id, never 401)', known.status === 404, `${known.status} ${JSON.stringify(known.body)?.slice(0, 160)}`);
   const degraded = await call(SECRET, 'search', {});
-  check('graceful degradation: search needs the marketplace availability handle, answers 503 MARKETPLACE_HANDLE_UNAVAILABLE (fail closed, not open)', degraded.status === 503 && degraded.body?.code === 'MARKETPLACE_HANDLE_UNAVAILABLE', `${degraded.status} ${JSON.stringify(degraded.body)?.slice(0, 160)}`);
+  check('standalone (no marketplace availability handle): search answers from the provider-owned availability, not 503', degraded.status === 200 && degraded.body?.code !== 'MARKETPLACE_HANDLE_UNAVAILABLE', `${degraded.status} ${JSON.stringify(degraded.body)?.slice(0, 160)}`);
   check('signed port call with a wrong secret: 401', (await call(randomBytes(24).toString('hex'), 'search', {})).status === 401);
   const fixed = randomBytes(8).toString('hex'); await call(SECRET, 'search', {}, fixed);
   check('signed port call replaying a nonce: 409', (await call(SECRET, 'search', {}, fixed)).status === 409);

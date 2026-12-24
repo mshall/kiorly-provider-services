@@ -24,9 +24,12 @@ npm run test:unit
 npm run build
 ```
 
-Integration suites need Postgres 16: `TEST_DATABASE_URL=postgresql://.../<empty database> npm run test:integration -w apps/api`
+Integration suites need Postgres 18 (the newest engine RDS offers): `TEST_DATABASE_URL=postgresql://.../<empty database> npm run test:integration -w apps/api`
 (or a Postgres at `127.0.0.1:5433`, one private database per run). The marketplace is replaced by test doubles
 (`apps/api/test/fake-marketplace.ts`); the harness itself comes from `@kiorly/platform/test-kit`.
+`npm run test:integration` waits for Postgres to answer (`scripts/pg-ready.cjs`, bounded, prints the target and every distinct error), then runs the files in path order as `INTEGRATION_SHARDS`
+(default 4) sequential jest processes so one process never carries ~107 files' worth of heap (`apps/api/scripts/test-integration.mjs`); `-- --shard=2/4` runs one shard; `INTEGRATION_SHARDS=1` is the old single process.
+The admin URL and the test kit's database address must agree: the kit connects the tests to `127.0.0.1:5433` unless `TEST_DATABASE_URL` is set, and the runner refuses a mismatch with a message.
 
 Guards (CI): `scripts/duplicate-guard.mjs` (no file byte-identical to a marketplace file, no allowlist), `scripts/derive-schema.mjs --check`
 (the schema is exactly the one derived from the marketplace schema at the commit the package was extracted from), `scripts/tree-gate.mjs`
