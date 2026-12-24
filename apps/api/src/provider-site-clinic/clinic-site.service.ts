@@ -7,6 +7,7 @@ import {
 } from './clinic-site-core';
 import { StoreConflict, type BookingSnapshot, type ClinicSiteDeps, type ClinicTarget, type FeeEntry, type ProviderRow, type ReleasedDocument, type SiteBookingRecord, type SiteScope, type StoredQuote } from './clinic-site.ports';
 import { providerSiteDraft } from '../i18n/provider-copy';
+import { offeringRef } from '../provider-sites/provider-sites-public';
 
 /** A refusal the patient can act on. The adapter turns it into a typed AdapterError; `code` is stable and never carries another tenant's data. */
 export class ClinicSiteError extends Error {
@@ -51,6 +52,13 @@ export class ClinicSiteService {
   }
   private guestSub(siteId: string, sessionId: string): string { return `${GUEST_PREFIX}${guestSessionHash(siteId, sessionId).slice(0, 32)}`; }
 
+  /** V6 B15: the rows whose practitioner is approved for this organisation or branch. */
+  private async affiliated<T extends ProviderRow>(ctx: CallContext, rows: readonly T[]): Promise<T[]> {
+    const ref = (p: T) => offeringRef('cl', refOf({ kind: 'PRACTITIONER', providerId: p.providerId }));
+    const ok = await this.d.practitioners.approved(this.scopeOf(ctx), rows.map(ref));
+    return rows.filter((p) => ok.has(ref(p)));
+  }
+
   // ───────────── catalog ─────────────
   async catalog(ctx: CallContext, q: { search?: string; category?: string; cursor?: string }) {
     const t = await this.target(ctx);
@@ -58,15 +66,17 @@ export class ClinicSiteService {
     if (!['practitioners', 'specialties', 'branches', 'services', 'insurance'].includes(cat)) fail('CATEGORY_UNKNOWN', 'Unknown catalog category');
     const rows = (await this.d.backend.listProviders(t, { ...(q.search ? { search: q.search.slice(0, 80) } : {}) })).filter((p) => p.status === 'LIVE');
     const off = Math.max(0, Number.parseInt(q.cursor ?? '0', 10) || 0);
+    // only the lists that name a practitioner are narrowed; counts and branches name nobody
+    const named = cat === 'practitioners' || cat === 'services' ? await this.affiliated(ctx, rows) : [];
     let items: Array<Record<string, unknown>> = [];
     if (cat === 'practitioners') {
-      items = rows.map((p) => ({
+      items = named.map((p) => ({
         kind: 'PRACTITIONER', ref: refOf({ kind: 'PRACTITIONER', providerId: p.providerId }), name: text(p.nameEn, p.nameAr), specialty: p.specialty, languages: p.languages,
         branchRef: refOf({ kind: 'BRANCH', clinicId: p.clinicId }), branchName: text(p.clinicNameEn, p.clinicNameAr), nextSlotAt: p.nextSlotAt,
         services: p.fees.map((f) => this.serviceView(p, f)),
       }));
     } else if (cat === 'services') {
-      items = rows.flatMap((p) => p.fees.map((f) => ({ ...this.serviceView(p, f), practitionerRef: refOf({ kind: 'PRACTITIONER', providerId: p.providerId }), branchRef: refOf({ kind: 'BRANCH', clinicId: p.clinicId }) })));
+      items = named.flatMap((p) => p.fees.map((f) => ({ ...this.serviceView(p, f), practitionerRef: refOf({ kind: 'PRACTITIONER', providerId: p.providerId }), branchRef: refOf({ kind: 'BRANCH', clinicId: p.clinicId }) })));
     } else if (cat === 'specialties') {
       const m = new Map<string, number>(); for (const p of rows) if (p.specialty) m.set(p.specialty, (m.get(p.specialty) ?? 0) + 1);
       items = [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([code, n]) => ({ kind: 'SPECIALTY', code, practitionerCount: n, earliestRef: refOf({ kind: 'EARLIEST', specialty: code, branch: null, durationMinutes: null }) }));
@@ -93,7 +103,7 @@ export class ClinicSiteService {
     const t = await this.target(ctx);
     if (r.kind === 'PRACTITIONER' || r.kind === 'SERVICE') {
       const p = await this.d.backend.getProvider(t, r.providerId);
-      if (!p || p.status !== 'LIVE') return null;
+      if (!p || p.status !== 'LIVE' || !(await this.affiliated(ctx, [p])).length) return null;
       if (r.kind === 'PRACTITIONER') return { kind: 'PRACTITIONER', ref, name: text(p.nameEn, p.nameAr), specialty: p.specialty, languages: p.languages, branch: { ref: refOf({ kind: 'BRANCH', clinicId: p.clinicId }), name: text(p.clinicNameEn, p.clinicNameAr), address: text(p.addressEn, p.addressAr) }, services: p.fees.map((f) => this.serviceView(p, f)), cancellationTerms: p.cancellationPolicy };
       const f = p.fees.find((x) => x.typeId === r.typeId); if (!f) return null;
       return { kind: 'SERVICE', ...this.serviceView(p, f), practitionerRef: refOf({ kind: 'PRACTITIONER', providerId: p.providerId }), branchRef: refOf({ kind: 'BRANCH', clinicId: p.clinicId }), followUp: f.followUpWindowDays ? { freeWithinDays: f.followUpWindowDays, appliesTo: 'the same doctor after a completed visit, for signed-in patients' } : null, deposit: f.depositRequired && f.depositMinor > 0 ? { amountMinor: Math.min(f.depositMinor, f.amountMinor), refundRule: 'set by the clinic cancellation policy' } : null, cancellationTerms: p.cancellationPolicy };
@@ -127,7 +137,7 @@ export class ClinicSiteService {
       if (ref!.kind === 'SERVICE') typeOnly = (ref as Extract<Ref, { kind: 'SERVICE' }>).typeId;
       if (!p) return { options: [], emptyReason: 'NO_AVAILABILITY' as const };
     }
-    const live = providers.filter((p) => p.status === 'LIVE');
+    const live = await this.affiliated(ctx, providers.filter((p) => p.status === 'LIVE'));
     const options: Array<Record<string, unknown> & { startsAt: string; providerId: string }> = [];
     for (const p of live) {
       const abs = await this.d.backend.absences(p, win.from, win.to);
@@ -147,7 +157,7 @@ export class ClinicSiteService {
     const p = await this.d.backend.getProvider(t, slot.providerId);
     if (!p) return fail('NOT_FOUND', 'Practitioner not found');
     const prov = p as ProviderRow;
-    if (prov.status !== 'LIVE') return fail('PRACTITIONER_NOT_BOOKABLE', 'This practitioner is not taking bookings right now');
+    if (prov.status !== 'LIVE' || !(await this.affiliated(ctx, [prov])).length) return fail('PRACTITIONER_NOT_BOOKABLE', 'This practitioner is not taking bookings right now');
     const fee = prov.fees.find((f) => f.typeId === slot.typeId);
     if (!fee) return fail('SERVICE_NOT_FOUND', 'Visit type not found');
     const start = new Date(slot.startsAt);

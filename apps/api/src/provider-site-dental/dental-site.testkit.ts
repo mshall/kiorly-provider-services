@@ -193,7 +193,9 @@ export function build(o: { serving?: boolean } = {}) {
   let n = 0; const clock = { now: T0 };
   const backend = new FixtureDentalBackend(() => clock.now); const store = new MemoryDentalStore(); const purger = new FakePurger(); const bs = new DentalMemoryBookingSite();
   const facts = { v: o.serving === false ? { siteServes: false, canonicalHost: null, hostOrigin: 'INCLUDED' as const } : { siteServes: true, canonicalHost: 'nile-smile.test.kiorly.example', hostOrigin: 'INCLUDED' as const } };
-  const deps: DentalSiteDeps = { backend, store, purger, siteFacts: async () => facts.v, directAgreement: async () => ({ version: 'DIRECT_ZERO_V1', contracted: false, percentBps: 0 }), now: () => clock.now, newId: (p) => `${p}_${++n}`, leadMinutes: 30 };
+  const unapproved = new Set<string>();
+  const practitioners = { approved: async (_s: unknown, refs: readonly string[]) => new Set(refs.filter((r) => !unapproved.has(r))) };
+  const deps: DentalSiteDeps = { backend, practitioners, store, purger, siteFacts: async () => facts.v, directAgreement: async () => ({ version: 'DIRECT_ZERO_V1', contracted: false, percentBps: 0 }), now: () => clock.now, newId: (p) => `${p}_${++n}`, leadMinutes: 30 };
   const siteBooking = new ProviderSiteBookingService(bs, 'https://app.test.kiorly.example', () => clock.now);
   const svc = new DentalSiteService(deps, siteBooking); const adapter = new DentalSiteAdapter(svc);
   const gateway = new AdapterGateway(undefined, () => `corr_${++n}`); gateway.register(adapter);
@@ -201,5 +203,5 @@ export function build(o: { serving?: boolean } = {}) {
   const priv = new DentalPrivateService(backend, () => clock.now);
   const call = <T>(scope: SiteScope, op: Parameters<AdapterGateway['call']>[1], actor: CallContext['actor'], input: unknown, idem?: string, corr?: string) =>
     gateway.call<T>({ siteId: scope.siteId, organizationId: scope.organizationId, branchId: scope.branchId, product: 'DENTAL', source: 'DIRECT' }, op, { locale: 'en', actor, ...(idem ? { idempotencyKey: idem } : {}), ...(corr ? { correlationId: corr } : {}) }, input);
-  return { backend, store, purger, bs, svc, adapter, gateway, media, mediaPort, priv, deps, siteBooking, facts, call, setNow: (d: Date) => { clock.now = d; }, clock };
+  return { backend, unapproved, store, purger, bs, svc, adapter, gateway, media, mediaPort, priv, deps, siteBooking, facts, call, setNow: (d: Date) => { clock.now = d; }, clock };
 }

@@ -1,4 +1,4 @@
-import { AdapterError, OPERATIONS, checkAdapterDeclaration, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
+import { offeringRef, AdapterError, OPERATIONS, checkAdapterDeclaration, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
 import {
   availableActions, decideClaim, decideTransfer, deriveAxes, earliestOptions, emptyReason, followUpDecision, normaliseWindow, normalisePhone, parseRef, phoneHash, priceVisit, refOf, slotIsAbsent, usableSlots, validContact, validateDeposit,
 } from './clinic-site-core';
@@ -569,5 +569,21 @@ describe('Clinic adapter on the gateway', () => {
       env.facts.v = { ...env.facts.v!, siteServes: false };
       expect(await code(env.call(SITE_A, 'PORTAL_HANDOFF', guest(), {}))).toBe('SITE_NOT_SERVING');
     });
+  });
+});
+
+describe('V6 B15: an unapproved practitioner is not public in the Clinic journey', () => {
+  it('leaves the lists, detail, times and booking; other practitioners and counts stay', async () => {
+    const env = build(); const ctx = guest();
+    const ref = refOf({ kind: 'PRACTITIONER', providerId: 'p1' });
+    const names = async () => (await env.call<{ items: Array<{ ref: string }> }>(SITE_A, 'PUBLIC_CATALOG', ctx, {})).items.map((i) => i.ref);
+    expect(await names()).toContain(ref);
+    env.unapproved.add(offeringRef('cl', ref));
+    expect(await names()).toEqual([refOf({ kind: 'PRACTITIONER', providerId: 'p2' })]);
+    const services = await env.call<{ items: Array<{ practitionerRef: string }> }>(SITE_A, 'PUBLIC_CATALOG', ctx, { category: 'services' });
+    expect(JSON.stringify(services)).not.toContain(ref);
+    expect(await env.call(SITE_A, 'SERVICE_DETAIL', ctx, { ref })).toBeNull();
+    const window = { from: T0.toISOString(), to: new Date(T0.getTime() + 7 * 86_400_000).toISOString() };
+    expect((await env.call<{ options: unknown[] }>(SITE_A, 'AVAILABLE_RESOURCES', ctx, { serviceRef: ref, ...window })).options).toEqual([]);
   });
 });

@@ -29,6 +29,7 @@ async function center(products: readonly ProductKey[] = PRODUCTS, slug = 'sample
   const e = await buildEngine({ clock: () => NOW });
   const site = await e.provision(slug, org);
   e.world.grant('u-owner', ['OWNER']);
+  e.world.approvedPractitioners.add('dr-one');
   const actor = actorOf('u-owner', [org], ['OWNER']);
   const draft = await e.svc.openDraft(actor, site.siteId, { preset: { product: products[0]!, seed: { displayNameI18n: { en: 'Sample Center', ar: 'مركز تجريبي' } } } });
   const model: SiteModel = structuredClone(draft.model);

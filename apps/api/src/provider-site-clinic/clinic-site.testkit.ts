@@ -133,8 +133,11 @@ export function build(o: { facts?: Partial<SiteFacts> | null } = {}) {
   const backend = new FakeBackend(); const store = new MemoryStore(); const bs = new MemoryBookingSite();
   let n = 0; let clock = T0;
   const facts: { v: SiteFacts | null } = { v: o.facts === null ? null : { siteServes: true, canonicalHost: 'dr-a.test.kiorly.example', hostOrigin: 'INCLUDED', slug: 'dr-a', locale: 'ar', ...(o.facts ?? {}) } };
+  // every practitioner is approved unless a test withdraws one (`unapproved` holds offering refs)
+  const unapproved = new Set<string>();
+  const practitioners = { approved: async (_s: unknown, refs: readonly string[]) => new Set(refs.filter((r) => !unapproved.has(r))) };
   const deps: ClinicSiteDeps = {
-    backend, store, siteFacts: async () => facts.v, directAgreement: async () => ({ version: 'DIRECT_ZERO_V1', contracted: false, percentBps: 0 }),
+    backend, store, practitioners, siteFacts: async () => facts.v, directAgreement: async () => ({ version: 'DIRECT_ZERO_V1', contracted: false, percentBps: 0 }),
     now: () => clock, newId: (p) => `${p}_${++n}`, transferNoticeMinutes: 120, leadMinutes: 30,
   };
   backend.now = () => clock;
@@ -146,7 +149,7 @@ export function build(o: { facts?: Partial<SiteFacts> | null } = {}) {
   backend.providers = [p1, p2, pb];
   const call = <T>(scope: SiteScope, op: Parameters<AdapterGateway['call']>[1], actor: CallContext['actor'], input: unknown, idem?: string, corr?: string) =>
     gateway.call<T>({ siteId: scope.siteId, organizationId: scope.organizationId, branchId: scope.branchId, product: 'CLINIC', source: 'DIRECT' }, op, { locale: 'ar', actor, ...(idem ? { idempotencyKey: idem } : {}), ...(corr ? { correlationId: corr } : {}) }, input);
-  return { backend, store, bs, svc, adapter, gateway, deps, siteBooking, p1, p2, pb, call, facts, setNow: (d: Date) => { clock = d; }, phoneHash };
+  return { backend, unapproved, store, bs, svc, adapter, gateway, deps, siteBooking, p1, p2, pb, call, facts, setNow: (d: Date) => { clock = d; }, phoneHash };
 }
 export const guest = (id = 'sess-1'): CallContext['actor'] => ({ kind: 'GUEST', subjectId: id });
 export const passport = (sub = 'u-1'): CallContext['actor'] => ({ kind: 'PASSPORT', subjectId: sub });

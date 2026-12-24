@@ -1,3 +1,4 @@
+import type { PractitionerGate } from '../provider-sites/provider-sites-public';
 import type { I18nText, JourneyState } from '../provider-sites/provider-sites-public';
 import type { DBooking, DentalResources, MediaAsset, PaymentRow, PlanVersion, DelegateScope, Window } from './dental-site-core';
 
@@ -116,6 +117,8 @@ export interface MediaPurgePort {
   purge(tags: readonly string[], derivativeIds: readonly string[], reason: string, organizationId?: string): Promise<{ confirmed: boolean }>;
 }
 export interface DentalSiteDeps {
+  /** V6 B15: a practitioner is shown on a site only while their affiliation is approved. */
+  practitioners: PractitionerGate;
   backend: DentalBackend; store: DentalSiteStore; purger: MediaPurgePort;
   siteFacts(siteId: string): Promise<SiteFacts | null>;
   /** Direct commission is zero unless an explicit agreement says otherwise. */

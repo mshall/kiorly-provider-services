@@ -9,7 +9,7 @@ import { PrismaModule } from '@kiorly/platform/prisma/prisma.module';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { ProviderDomainsModule, ProviderDomainsRepoToken, SERVING_STATES, type RegistryRepo } from '../provider-domains/provider-domains-public';
 import { ProviderSiteBookingModule, ProviderSiteBookingService } from '../provider-site-booking/provider-site-booking-public';
-import { AdapterGateway, ProductBindingRegistry, ProviderSitesModule } from '../provider-sites/provider-sites-public';
+import { AdapterGateway, ProductBindingRegistry, ProviderSitesModule, PractitionerGateToken, type PractitionerGate } from '../provider-sites/provider-sites-public';
 import { ClinicSiteAdapter } from './clinic-site.adapter';
 import { clinicOfferings } from './clinic-site-offerings';
 import type { ClinicSiteBackend, ClinicSiteDeps, SiteFacts } from './clinic-site.ports';
@@ -30,8 +30,8 @@ const ClinicSiteBackendToken = Symbol('CLINIC_SITE_BACKEND');
   providers: [
     { provide: ClinicSiteBackendToken, inject: [PrismaService, BookingService, CatalogService, PayService, FlagsService, MARKETPLACE_OWNED_ACCESS], useFactory: (db: PrismaService, booking: BookingService, catalog: CatalogService, pay: PayService, flags: FlagsService, marketAccess: MarketplaceOwnedAccess) => new MarketplaceClinicBackend(db, booking, catalog, pay, flags, marketAccess) },
     {
-      provide: ClinicSiteService, inject: [PrismaService, ClinicSiteBackendToken, ProviderSiteBookingService, ProviderDomainsRepoToken],
-      useFactory: (db: PrismaService, backend: ClinicSiteBackend, siteBooking: ProviderSiteBookingService, registry: RegistryRepo) => {
+      provide: ClinicSiteService, inject: [PrismaService, ClinicSiteBackendToken, ProviderSiteBookingService, ProviderDomainsRepoToken, PractitionerGateToken],
+      useFactory: (db: PrismaService, backend: ClinicSiteBackend, siteBooking: ProviderSiteBookingService, registry: RegistryRepo, practitioners: PractitionerGate) => {
         const siteFacts = async (siteId: string): Promise<SiteFacts | null> => {
           const site = await registry.getSite(siteId); if (!site) return null;
           const hosts = (await registry.listBindings(siteId)).filter((b) => (SERVING_STATES as readonly string[]).includes(b.state));
@@ -39,7 +39,7 @@ const ClinicSiteBackendToken = Symbol('CLINIC_SITE_BACKEND');
           return { siteServes: site.publication === 'PUBLISHED' && !!primary, canonicalHost: primary?.host ?? null, hostOrigin: primary?.origin ?? 'INCLUDED', slug: site.slug, locale: 'ar' };
         };
         const deps: ClinicSiteDeps = {
-          backend, store: new PrismaClinicSiteStore(db), siteFacts, directAgreement: async () => DIRECT_AGREEMENT,
+          backend, practitioners, store: new PrismaClinicSiteStore(db), siteFacts, directAgreement: async () => DIRECT_AGREEMENT,
           now: () => new Date(), newId: (p) => `${p}_${randomBytes(12).toString('base64url')}`, transferNoticeMinutes: 120, leadMinutes: 30,
         };
         return new ClinicSiteService(deps, siteBooking);

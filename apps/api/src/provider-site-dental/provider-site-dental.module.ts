@@ -7,7 +7,7 @@ import { PrismaModule } from '@kiorly/platform/prisma/prisma.module';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { ProviderDomainsModule, ProviderDomainsRepoToken, SERVING_STATES, type RegistryRepo, type SiteRecord } from '../provider-domains/provider-domains-public';
 import { ProviderSiteBookingModule, ProviderSiteBookingService } from '../provider-site-booking/provider-site-booking-public';
-import { AdapterGateway, MediaConsentRegistry, ProductBindingRegistry, ProviderSitesModule } from '../provider-sites/provider-sites-public';
+import { AdapterGateway, MediaConsentRegistry, ProductBindingRegistry, ProviderSitesModule, PractitionerGateToken, type PractitionerGate } from '../provider-sites/provider-sites-public';
 import { edgeMediaPurger } from './dental-media-purge';
 import { DentalPrivateService } from './dental-private.service';
 import { DentalMediaConsentPort, DentalMediaService } from './dental-site-media';
@@ -42,15 +42,15 @@ export const DENTAL_MODULES = ['dental.request'] as const;
     { provide: StoreToken, inject: [PrismaService], useFactory: (db: PrismaService) => new PrismaDentalSiteStore(db) },
     { provide: BackendToken, inject: [PrismaService, DentalCareService, MARKETPLACE_OWNED_READS], useFactory: (db: PrismaService, care: DentalCareService, mr: MarketplaceOwnedReads) => new MarketplaceDentalBackend(db, care, mr, plane()) },
     {
-      provide: DentalSiteService, inject: [BackendToken, StoreToken, ProviderSiteBookingService, ProviderDomainsRepoToken],
-      useFactory: (backend: DentalBackend, store: DentalSiteStore, siteBooking: ProviderSiteBookingService, registry: RegistryRepo) => {
+      provide: DentalSiteService, inject: [BackendToken, StoreToken, ProviderSiteBookingService, ProviderDomainsRepoToken, PractitionerGateToken],
+      useFactory: (backend: DentalBackend, store: DentalSiteStore, siteBooking: ProviderSiteBookingService, registry: RegistryRepo, practitioners: PractitionerGate) => {
         const siteFacts = async (siteId: string): Promise<SiteFacts | null> => {
           const site = await registry.getSite(siteId); if (!site) return null;
           const hosts = (await registry.listBindings(siteId)).filter((b) => (SERVING_STATES as readonly string[]).includes(b.state));
           const primary = hosts.find((b) => b.isPrimary) ?? hosts[0] ?? null;
           return { siteServes: site.publication === 'PUBLISHED' && !!primary, canonicalHost: primary?.host ?? null, hostOrigin: primary?.origin === 'CUSTOM' ? 'CUSTOM' : 'INCLUDED' };
         };
-        const deps: DentalSiteDeps = { backend, store, purger: pendingPurger, siteFacts, directAgreement: async () => DIRECT_AGREEMENT, now: () => new Date(), newId: (p) => `${p}_${randomBytes(12).toString('base64url')}`, leadMinutes: 30 };
+        const deps: DentalSiteDeps = { backend, practitioners, store, purger: pendingPurger, siteFacts, directAgreement: async () => DIRECT_AGREEMENT, now: () => new Date(), newId: (p) => `${p}_${randomBytes(12).toString('base64url')}`, leadMinutes: 30 };
         return new DentalSiteService(deps, siteBooking);
       },
     },
