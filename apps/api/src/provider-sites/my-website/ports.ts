@@ -16,7 +16,9 @@ export class ProductBindingRegistry {
   register(b: ProductBinding): void { const i = this.all.findIndex((x) => x.product === b.product); if (i >= 0) this.all[i] = b; else this.all.push(b); }
   list(): readonly ProductBinding[] { return this.all; }
 }
-export interface Offering { ref: string; product: ProductKey; label: I18nText }
+/** Which page section a chosen offering belongs to. Absent = SERVICE. */
+export type OfferingKind = 'SERVICE' | 'PRACTITIONER' | 'BRANCH';
+export interface Offering { ref: string; product: ProductKey; label: I18nText; kind?: OfferingKind }
 /**
  * What a product lane (V6-E..L) binds to make its modules publishable: which modules this organisation is entitled to RIGHT NOW (server-side truth, never the stored model)
  * and which offerings are eligible for public display. Without a binding a product has no entitled module, so nothing of it can publish: the safe default.

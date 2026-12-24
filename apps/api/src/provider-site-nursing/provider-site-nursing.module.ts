@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from '@nestjs/common';
+import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { FamilyHubModule, FamilyHubService } from '@kiorly/platform/family-hub/family-hub-public';
 import { PayModule, PayService } from '@kiorly/platform/pay/pay-public';
@@ -9,7 +9,8 @@ import { ProviderSiteBookingModule, ProviderSiteBookingService } from '../provid
 import { AdapterGateway, ProductBindingRegistry, ProviderSitesModule } from '../provider-sites/provider-sites-public';
 import { MarketplaceNursingBackend } from './marketplace-nursing-backend';
 import { NursingSiteAdapter } from './nursing-site.adapter';
-import type { NursingSiteDeps, SiteFacts, StaffAuthPort } from './nursing-site.ports';
+import { nursingOfferings } from './nursing-site-offerings';
+import type { NursingSiteBackend, NursingSiteDeps, SiteFacts, StaffAuthPort } from './nursing-site.ports';
 import { NursingSiteService } from './nursing-site.service';
 import { PrismaNursingSiteStore } from './prisma-store';
 
@@ -22,6 +23,7 @@ const DIRECT_AGREEMENT = { version: 'direct-none-v1', contracted: false, percent
  */
 const DENY_STAFF: StaffAuthPort = { rolesOf: async () => ({ roles: new Set<'DISPATCHER' | 'NURSE'>(), staffId: null, branchIds: null }) };
 export const NursingStaffAuthToken = Symbol('NURSING_SITE_STAFF_AUTH');
+const NursingSiteBackendToken = Symbol('NURSING_SITE_BACKEND');
 
 /**
  * V6-L Nursing adapter of the provider-sites engine. No HTTP route and no job of its own: the engine's renderer and the V6-C workspace call the adapter through AdapterGateway.
@@ -32,9 +34,10 @@ export const NursingStaffAuthToken = Symbol('NURSING_SITE_STAFF_AUTH');
   imports: [PrismaModule, ProviderDomainsModule, PayModule, FamilyHubModule, ProviderSitesModule, ProviderSiteBookingModule],
   providers: [
     { provide: NursingStaffAuthToken, useValue: DENY_STAFF },
+    { provide: NursingSiteBackendToken, inject: [PrismaService, FamilyHubService, PayService], useFactory: (db: PrismaService, family: FamilyHubService, pay: PayService) => new MarketplaceNursingBackend(db, family, pay) },
     {
-      provide: NursingSiteService, inject: [PrismaService, FamilyHubService, PayService, ProviderSiteBookingService, ProviderDomainsRepoToken, NursingStaffAuthToken],
-      useFactory: (db: PrismaService, family: FamilyHubService, pay: PayService, siteBooking: ProviderSiteBookingService, registry: RegistryRepo, staffAuth: StaffAuthPort) => {
+      provide: NursingSiteService, inject: [PrismaService, NursingSiteBackendToken, ProviderSiteBookingService, ProviderDomainsRepoToken, NursingStaffAuthToken],
+      useFactory: (db: PrismaService, backend: NursingSiteBackend, siteBooking: ProviderSiteBookingService, registry: RegistryRepo, staffAuth: StaffAuthPort) => {
         const siteFacts = async (siteId: string): Promise<SiteFacts | null> => {
           const site = await registry.getSite(siteId); if (!site) return null;
           const hosts = (await registry.listBindings(siteId)).filter((b) => (SERVING_STATES as readonly string[]).includes(b.state));
@@ -42,7 +45,7 @@ export const NursingStaffAuthToken = Symbol('NURSING_SITE_STAFF_AUTH');
           return { siteServes: site.publication === 'PUBLISHED' && !!primary, canonicalHost: primary?.host ?? null, hostOrigin: primary?.origin ?? 'INCLUDED', slug: site.slug, locale: 'ar' };
         };
         const deps: NursingSiteDeps = {
-          backend: new MarketplaceNursingBackend(db, family, pay), store: new PrismaNursingSiteStore(db), staffAuth, siteFacts, directAgreement: async () => DIRECT_AGREEMENT,
+          backend, store: new PrismaNursingSiteStore(db), staffAuth, siteFacts, directAgreement: async () => DIRECT_AGREEMENT,
           now: () => new Date(), newId: (p) => `${p}_${randomBytes(12).toString('base64url')}`, requestExpiryHours: 48,
         };
         return new NursingSiteService(deps, siteBooking);
@@ -52,7 +55,7 @@ export const NursingStaffAuthToken = Symbol('NURSING_SITE_STAFF_AUTH');
   exports: [NursingSiteService],
 })
 export class ProviderSiteNursingModule implements OnModuleInit {
-  constructor(private readonly svc: NursingSiteService, private readonly gateway: AdapterGateway, private readonly bindings: ProductBindingRegistry, private readonly db: PrismaService) {}
+  constructor(private readonly svc: NursingSiteService, private readonly gateway: AdapterGateway, private readonly bindings: ProductBindingRegistry, private readonly db: PrismaService, @Inject(NursingSiteBackendToken) private readonly backend: NursingSiteBackend) {}
   onModuleInit(): void {
     this.gateway.register(new NursingSiteAdapter(this.svc));
     this.bindings.register({
@@ -64,13 +67,7 @@ export class ProviderSiteNursingModule implements OnModuleInit {
         const n = await this.db.provider.count({ where: { clinicId: { in: maps.map((m) => m.localId) }, careType: 'HOME_NURSING', status: 'LIVE', serviceLocations: { has: 'HOME' } } });
         return n > 0 ? ['nursing.visit_request', 'nursing.coverage', 'nursing.packages', 'nursing.family_request'] : [];
       },
-      offerings: async (site) => {
-        const maps = await this.db.identityMapping.findMany({ where: { product: 'KIORLY_CLINIC', status: 'ACTIVE', entityType: 'ORGANIZATION', canonicalId: site.organizationId }, select: { localId: true }, take: 200 });
-        if (!maps.length) return [];
-        const rows = await this.db.provider.findMany({ where: { clinicId: { in: maps.map((m) => m.localId) }, careType: 'HOME_NURSING', status: 'LIVE', serviceLocations: { has: 'HOME' } }, select: { id: true, nameEn: true, nameAr: true }, take: 100 });
-        // Opaque id plus a label; never a price, a coverage list or a staff name.
-        return rows.map((r) => ({ ref: `nursing:${r.id}`, product: 'NURSING' as const, label: { ...(r.nameEn ? { en: r.nameEn } : {}), ...(r.nameAr ? { ar: r.nameAr } : {}) } }));
-      },
+      offerings: (site) => nursingOfferings(this.backend, { siteId: site.siteId, organizationId: site.organizationId, branchId: site.branchId ?? null, market: site.market }),
     });
   }
 }
