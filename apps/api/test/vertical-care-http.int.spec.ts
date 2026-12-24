@@ -1,4 +1,3 @@
-import { MARKETPLACE_OWNED_DELEGATES, readViews } from '@kiorly/platform/common/ports/owner-reads.port';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { verifyKiorlyRequest } from '@kiorly/contracts';
@@ -46,7 +45,7 @@ describe('verticals HTTP adapter against stub products (wc-patient)', () => {
     const base = await s.start();
     try {
       await register('pr_dental_a', base, 'sec_a');
-      const a = new HttpVerticalAdapter(c.prisma, readViews(c.prisma, MARKETPLACE_OWNED_DELEGATES));
+      const a = new HttpVerticalAdapter(c.prisma);
       expect(await a.providers('DENTAL')).toEqual([expect.objectContaining({ orgRef: 'org-a', product: 'DENTAL', registrationId: 'pr_dental_a' })]);
       const t = { product: 'DENTAL' as const, registrationId: 'pr_dental_a', orgRef: 'org-a' };
       expect(await a.createHold(t, { holdRef: 'kxh_1', serviceRef: 's', startsAt: '2030-01-01T08:00:00Z', endsAt: '2030-01-01T08:30:00Z', patientRef: 'kxpr_x', channel: 'KIORLY_APP' })).toMatchObject({ holdId: 'h1', status: 'HELD' });
@@ -69,7 +68,7 @@ describe('verticals HTTP adapter against stub products (wc-patient)', () => {
       await register('pr_dental_down', d, 'sec_down');
       await register('pr_dental_up', u, 'sec_up');
       await register('pr_dental_paused', u, 'sec_up', false);
-      const a = new HttpVerticalAdapter(c.prisma, readViews(c.prisma, MARKETPLACE_OWNED_DELEGATES));
+      const a = new HttpVerticalAdapter(c.prisma);
       expect((await a.providers('DENTAL')).map((p) => p.orgRef)).toEqual(['org-up']);
       expect(up.seen).toHaveLength(1); // the paused registration was not called
       await expect(a.services({ product: 'DENTAL', registrationId: 'pr_nope', orgRef: 'o' })).rejects.toMatchObject({ code: 'PROVIDER_NOT_REGISTERED', transient: false });

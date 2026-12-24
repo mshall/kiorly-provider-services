@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
 import { createHash } from 'node:crypto';
 import { ApiError, badRequest, conflict, forbidden, notFound, unavailable, unprocessable } from '@kiorly/platform/common/errors';
 import { decryptField, encryptField } from '@kiorly/platform/common/crypto';
@@ -32,7 +31,7 @@ const CANCEL_REASONS = ['ISSUED_IN_ERROR', 'CLINICAL_CHANGE', 'PATIENT_REQUEST',
 @Injectable()
 export class ImagingService {
   private readonly log = new Logger('imaging');
-  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, private readonly engagement: EngagementService, @Inject(IMAGING_PORT) private readonly port: ImagingPort, private readonly http: HttpImagingAdapter, @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads) {}
+  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, private readonly engagement: EngagementService, @Inject(IMAGING_PORT) private readonly port: ImagingPort, private readonly http: HttpImagingAdapter) {}
 
   private async market(sub: string) { return (await this.prisma.patientProfile.findUnique({ where: { sub }, select: { market: true } }))?.market ?? 'EG'; }
   private async port_<T>(fn: () => Promise<T>): Promise<T> {
@@ -371,11 +370,11 @@ export class ImagingService {
   }
   // ───────── G-XP-01 2c-A: facility -> Radiology registration links (ops, audited) ─────────
   async radiologyRegistrations() {
-    return (await this.marketOwned.partnerRegistration.findMany({ where: { kind: 'RADIOLOGY' }, orderBy: { name: 'asc' } })).map((r) => ({ id: r.id, name: r.name, active: r.active, baseUrl: r.baseUrl }));
+    return (await this.prisma.partnerRegistration.findMany({ where: { kind: 'RADIOLOGY' }, orderBy: { name: 'asc' } })).map((r) => ({ id: r.id, name: r.name, active: r.active, baseUrl: r.baseUrl }));
   }
   async radiologyLinks() {
     const links = await this.prisma.imagingFacilityLink.findMany({ orderBy: { facilityId: 'asc' } });
-    const regs = new Map((await this.marketOwned.partnerRegistration.findMany({ where: { id: { in: [...new Set(links.map((l) => l.registrationId))] } } })).map((r) => [r.id, r]));
+    const regs = new Map((await this.prisma.partnerRegistration.findMany({ where: { id: { in: [...new Set(links.map((l) => l.registrationId))] } } })).map((r) => [r.id, r]));
     const recs = new Map((await this.prisma.imagingFacilityRecord.findMany({ where: { facilityId: { in: links.map((l) => l.facilityId) } } })).map((r) => [r.facilityId, r]));
     return links.map((l) => ({ facilityId: l.facilityId, facilityName: recs.get(l.facilityId)?.name ?? null, registrationId: l.registrationId, registrationName: regs.get(l.registrationId)?.name ?? null, registrationActive: regs.get(l.registrationId)?.active ?? false, radiologyOrgId: l.radiologyOrgId, linkedBy: l.linkedBy, note: l.note, updatedAt: l.updatedAt.toISOString() }));
   }
@@ -389,7 +388,7 @@ export class ImagingService {
     const orgId = typeof b.radiologyOrgId === 'string' ? b.radiologyOrgId.trim() : '';
     const note = typeof b.note === 'string' ? b.note.trim().slice(0, 300) : '';
     if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(facilityId) || !orgId || orgId.length > 128) throw badRequest('VALIDATION_FAILED', 'facilityId and radiologyOrgId are required');
-    const reg = await this.marketOwned.partnerRegistration.findUnique({ where: { id: regId } });
+    const reg = await this.prisma.partnerRegistration.findUnique({ where: { id: regId } });
     if (!reg || reg.kind !== 'RADIOLOGY' || !reg.active) throw notFound('REGISTRATION_NOT_FOUND', 'No active Radiology registration with that id');
     const prev = await this.prisma.imagingFacilityLink.findUnique({ where: { facilityId } });
     if (prev && prev.registrationId === regId && prev.radiologyOrgId === orgId) return { ...prev, unchanged: true };

@@ -25,7 +25,7 @@ import { PortError } from '@kiorly/platform/service-ports/service-ports-public';
 const deny = (what: string) => () => Promise.reject(new PortError(503, MARKETPLACE_HANDLE_UNAVAILABLE, `${what} is owned by the marketplace and not reachable from the provider service`));
 /** A table view whose every operation is refused: used for MARKETPLACE_OWNED_READS / MARKETPLACE_OWNED_ACCESS while the marketplace port is not remote. */
 const NOT_A_TABLE = new Set(['then', 'catch', 'finally', 'toJSON', 'constructor', 'asymmetricMatch']); // a view must never look like a promise or a serialisable value to Nest or Jest
-const deniedTables = (what: string) => new Proxy({}, { get: (_t, table) => (typeof table === 'string' && !NOT_A_TABLE.has(table) ? new Proxy(deny(`${what}.${table}`), { get: (_x, op) => (typeof op === 'string' && !NOT_A_TABLE.has(op) ? deny(`${what}.${table}.${op}`) : undefined), apply: () => new Proxy({}, { get: (_x, op) => (typeof op === 'string' && !NOT_A_TABLE.has(op) ? deny(`${what}.${table}.${op}`) : undefined) }) }) : undefined) });
+export const deniedTables = (what: string) => new Proxy({}, { get: (_t, table) => (typeof table === 'string' && !NOT_A_TABLE.has(table) ? new Proxy(deny(`${what}.${table}`), { get: (_x, op) => (typeof op === 'string' && !NOT_A_TABLE.has(op) ? deny(`${what}.${table}.${op}`) : undefined), apply: () => new Proxy({}, { get: (_x, op) => (typeof op === 'string' && !NOT_A_TABLE.has(op) ? deny(`${what}.${table}.${op}`) : undefined) }) }) : undefined) });
 
 const env = process.env;
 const providers: Provider[] = [];
