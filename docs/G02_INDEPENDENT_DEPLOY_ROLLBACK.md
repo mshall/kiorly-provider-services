@@ -32,6 +32,14 @@ Alternatives examined (not adopted here, all outside this repository):
 
 Until then the honest status of "clean build with only declared dependencies and the Marketplace absent" is NOT MET, and G02 stays NOT PROVEN on that criterion. The script keeps the blocked mode as the default so a re-run after the artifact path lands shows PASS without any change.
 
+### 2.2 Schema derivation without the Marketplace (W309, 26 Dec 2026)
+After the platform package became a pinned release asset (`artifacts.platform`), the last Marketplace touchpoint of a clean build was `scripts/derive-schema.mjs`, which fetched the Marketplace repository at the platform's `schemaSource` commit to read two files (`schema.prisma`, `table-database-map.json`). They now come from `libs.lock.json` `artifacts.schemaSource`: a content-addressed release asset (`schema-source-<12 hex>` of `mshall/kiorly-backend-components`, workflow `release-schema-source`, docs `docs/SCHEMA_SOURCE_ARTIFACT.md` there) that the PRODUCER published once, verbatim, with each file's SHA-256 in `SOURCE.json`.
+- Install: `node scripts/bootstrap.mjs` downloads the asset (host allowlist, size cap, gzip check), checks the pinned SHA-256, the exact entry list, the recorded file digests and that the recorded Marketplace commit equals the pin (`scripts/schema-source-install.mjs`, offline tests `scripts/schema-source-install.test.mjs`). Nothing is installed on any mismatch.
+- Use: `derive-schema` re-verifies the installed files on every run, requires the pinned commit to equal the platform package's `schemaSource` commit (a platform bump without a new schema-source release fails there), then derives exactly as before. The drift check stays meaningful: a changed committed schema, an edited asset, or a pin/platform mismatch each fail (all three exercised locally).
+- The result is identical to the live fetch: 274 models, 121 provider-owned at Marketplace `09132404e549` (the existing contract test passes unchanged).
+- Rollback: remove `artifacts.schemaSource` from `libs.lock.json`; `derive-schema` then fetches the pinned Marketplace commit as before (exercised locally).
+- Not done here: the PRODUCER job still reads the two Marketplace blobs once per release (recorded in `SOURCE.json`); `scripts/duplicate-manifest.mjs` (weekly manifest refresh, not a build or CI step) and the guard's live mode still read the Marketplace by design.
+
 ## 3. Independent deploy and rollback on TEST: exact steps (PREPARED, NOT RUN)
 Preconditions: a coordinator mailbox ANSWER granting a TEST window for this repository and the candidate sha (one window at a time; the W231 release train owns TEST until it reports done); no `Deploy to kx-test` run in progress in any product repository; the launch guard in the workflow stays on.
 

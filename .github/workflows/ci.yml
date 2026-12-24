@@ -61,6 +61,7 @@ jobs:
       - run: node --test scripts/partner-registry-backfill.test.mjs   # V20.2 F-01 / D10: partner registry backfill (unit; the database test runs in the integration job)
       - run: node --test scripts/launch-guard-wiring.test.mjs   # V20 G19: deploy workflows run the launch guard before credentials
       - run: node --test scripts/platform-artifact-install.test.mjs   # AH-D3 P3 (G02): platform release-asset install: pin rules, digest, host, gzip, stamps (offline)
+      - run: node --test scripts/schema-source-install.test.mjs   # G02 / AH-C2: schema-source release-asset install: pin rules, digest, entries, recorded digests, tamper (offline) + derive-schema --check with the marketplace URL blocked
 
   # No duplicated code across repositories (founder rule): no tracked file here is byte-identical to a marketplace file, and the schema is exactly the one derived
   # from the marketplace schema at the commit @kiorly/platform was extracted from.

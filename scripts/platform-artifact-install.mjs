@@ -30,7 +30,7 @@ export function checkPin(pin, platformRef) {
 
 export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
-async function download(url, fetchImpl) {
+export async function download(url, fetchImpl) {
   const res = await fetchImpl(url, { redirect: 'follow' });
   if (!res.ok) throw new Error(`download failed: HTTP ${res.status}`);
   const host = new URL(res.url || url).host;
