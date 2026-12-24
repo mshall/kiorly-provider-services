@@ -6,6 +6,7 @@ import { newId } from '@kiorly/platform/common/ids';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { sniff } from '../onboarding-import/onboarding-import-public';
 import { PgRateLimiter, SlidingWindowLimiter, type RateLimiter } from '@kiorly/platform/common/rate-limit';
+import { purgeDraftDocuments } from './applicant-retention';
 import { applicantScannerFromEnv, ScannerUnavailableError } from './clamd-scanner';
 import { inspectApplicantUpload, type UploadRefusal } from './applicant-upload-inspect';
 import { APPLICANT_LIMITS, type ApplicantBucket } from './applicant-limits';
@@ -287,7 +288,8 @@ export class ApplicantPortalService {
     if (app && !['REJECTED', 'WITHDRAWN', 'EXPIRED', 'ACTIVATED'].includes(app.status)) await this.apps.command(u.sub, app.applicationId, { type: 'TRANSITION', to: 'WITHDRAWN', reason: 'withdrawn by the applicant' }, `withdraw:${app.applicationId}`);
     await this.prisma.providerApplicantDraft.update({ where: { id: draftId }, data: { closedAt: new Date() } });
     await this.prisma.providerApplicantAssist.updateMany({ where: { draftId, revokedAt: null }, data: { revokedAt: new Date() } });
-    await this.audit(a, 'withdrawn', draftId, { applicationId: app?.applicationId ?? null });
+    const documents = await purgeDraftDocuments(this.prisma, this.storage, draftId); // withdrawal deletes what the applicant uploaded
+    await this.audit(a, 'withdrawn', draftId, { applicationId: app?.applicationId ?? null, documentsDeleted: documents });
     return { withdrawn: true };
   }
 
