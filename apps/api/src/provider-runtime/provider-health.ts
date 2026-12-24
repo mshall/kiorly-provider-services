@@ -5,7 +5,7 @@ import { BRIDGED_HANDLES } from '../marketplace-bridge/marketplace-handles';
 import { assertPortTransportConfig } from '@kiorly/platform/service-ports/service-ports-public';
 import { FLAG_SNAPSHOT_CONSUMER, ProviderFlagSnapshotModule } from '../provider-flag-snapshot/provider-flag-snapshot.module';
 import { flagShadowStats } from '@kiorly/platform/control-plane/flag-decision-overlay';
-import type { FlagSnapshotConsumer } from '../provider-flag-snapshot/flag-snapshot-consumer';
+import type { FlagSnapshotConsumer } from '@kiorly/platform/flag-snapshot/flag-snapshot-public';
 
 /**
  * GET /api/v1/health/service: what this process is and which marketplace-owned dependencies run degraded. Informational only: /health/ready (this service's
