@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readSchemaSource } from './schema-source-install.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = path.join(ROOT, 'vendor/kiorly-platform');
@@ -29,8 +30,22 @@ function walk(dir, out = []) {
   }
   return out;
 }
-/** The marketplace files this derivation reads, from a local checkout or from the pinned public commit (blobs only). */
+// The pin: when libs.lock.json has `artifacts.schemaSource`, the two marketplace-owned inputs come from that verified release asset (published once by the producer, installed by bootstrap)
+// and the Marketplace is never contacted. Remove the pin to roll back to the live fetch below. The pinned commit must equal the schema commit the platform package names, so a platform bump
+// without a matching schema-source pin fails here instead of silently deriving from an older schema.
+const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'libs.lock.json'), 'utf8'));
+const pin = lock.artifacts?.schemaSource;
+let pinned = null;
+if (pin && !opt('--source')) { try { pinned = readSchemaSource(ROOT, pin); } catch (e) { console.error(`derive-schema: schema source asset rejected: ${e.message}`); process.exit(1); } }
+if (pinned && pinned.commit !== schemaSource.sha) { console.error(`derive-schema: libs.lock.json pins schema source ${pinned.commit.slice(0, 12)} but the platform package derives from ${schemaSource.sha.slice(0, 12)}: publish a schema-source release for the new commit and update artifacts.schemaSource`); process.exit(1); }
+const FROM = pinned ? 'pinned schema-source asset' : 'marketplace';
+/** The marketplace files this derivation reads: from the pinned asset, from a local checkout, or (no pin) from the pinned public commit (blobs only). */
 function marketplaceFile(rel) {
+  if (pinned) {
+    if (rel === 'apps/api/prisma/schema.prisma') return pinned.schema;
+    if (rel === 'apps/api/boundaries/table-database-map.json') return pinned.map;
+    throw new Error(`derive-schema: ${rel} is not part of the schema-source asset`);
+  }
   const local = opt('--source');
   if (local) return fs.readFileSync(path.join(local, rel), 'utf8');
   const tmp = marketplaceFile.tmp ??= (() => {
@@ -120,5 +135,5 @@ const ds = deriveSchema(full, map, [...seen].filter((f) => !/\.spec\.ts$/.test(f
 const out = path.join(ROOT, SCHEMA_OUT);
 if (args.includes('--check')) {
   if (!fs.existsSync(out) || fs.readFileSync(out, 'utf8') !== ds.text) { console.error(`derive-schema --check: ${SCHEMA_OUT} differs from the schema derived at marketplace ${schemaSource.sha.slice(0, 12)} (run node scripts/derive-schema.mjs)`); process.exit(1); }
-  console.log(`derive-schema --check: OK ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${schemaSource.sha.slice(0, 12)}`);
-} else { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, ds.text); console.log(`derive-schema: ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${schemaSource.sha.slice(0, 12)}`); }
+  console.log(`derive-schema --check: OK ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${schemaSource.sha.slice(0, 12)} (${FROM})`);
+} else { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, ds.text); console.log(`derive-schema: ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${schemaSource.sha.slice(0, 12)} (${FROM})`); }

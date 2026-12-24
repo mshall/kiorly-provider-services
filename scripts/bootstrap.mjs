@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { installPlatformArtifact } from './platform-artifact-install.mjs';
+import { installSchemaSource } from './schema-source-install.mjs';
 
 const REPO = 'kiorly-provider-services'; // this repository's identity (every message below names it)
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,4 +27,6 @@ if (head() !== platform.ref) {
 // AH-D3 / ADR-214 P3 (G02): when libs.lock.json pins `artifacts.platform` (release asset, SHA-256), the package is installed from that verified tarball and libs.mjs skips its
 // source build (which fetches another product repository's schema). Only the default run installs; --check and --prisma-client never download. Remove the pin to roll back.
 if (artifacts?.platform && !process.argv.slice(2).some((a) => a === '--check' || a === '--prisma-client')) await installPlatformArtifact({ root: ROOT, pin: artifacts.platform, platformRef: platform.ref });
+// G02 / AH-C2: the schema inputs of scripts/derive-schema.mjs come from the pinned `artifacts.schemaSource` release asset (verified by SHA-256) instead of the Marketplace repository.
+if (artifacts?.schemaSource && !process.argv.slice(2).some((a) => a === '--check' || a === '--prisma-client')) await installSchemaSource({ root: ROOT, pin: artifacts.schemaSource });
 execFileSync('node', [path.join(src, 'tools/libs.mjs'), '--root', ROOT, ...process.argv.slice(2)], { stdio: 'inherit', cwd: ROOT });
