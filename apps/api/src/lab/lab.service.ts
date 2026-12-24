@@ -167,7 +167,10 @@ export class LabService implements OnModuleInit {
 
   async submit(bookingId: string) {
     const b = await this.prisma.labBooking.findUniqueOrThrow({ where: { id: bookingId } });
-    if (b.status !== 'PAID') return b.status;
+    if (b.status !== 'PAID') {
+      if (b.status === 'SUBMITTED') await this.confirmationNotice(b); // V6 B17: a retry after a failed notify step sends it (deduplicated per booking), never a second order
+      return b.status;
+    }
     const prof = await this.patients.profileBySub(b.sub);
     const addr = (b.address ?? {}) as { line1?: string; area?: string; governorate?: string; notes?: string; phone?: string };
     const home = b.collectionType === 'HOME';
@@ -192,12 +195,16 @@ export class LabService implements OnModuleInit {
       const { data } = await this.client.createOrder(b.id, intent, b.registrationId);
       if (data.status === 'CANCELLED') return this.reject(b, 'LAB_CANCELLED');
       await this.move(b, ['PAID'], 'SUBMITTED', { partnerOrderId: data.orderId });
-      await this.engagement.notify(b.sub, { kind: 'LAB_BOOKING_CONFIRMED', params: { time: b.slotStartsAt.toISOString() }, dedupeKey: `LAB_BOOKING_CONFIRMED:${b.id}` });
+      await this.confirmationNotice(b);
       return 'SUBMITTED';
     } catch (e) {
       if (e instanceof PartnerHttpError && e.status !== 401) return this.reject(b, e.code ?? `LAB_${e.status}`); // 401 = our credentials: never auto-refund
       throw e; // transient: outbox retry, same Idempotency-Key
     }
+  }
+
+  private confirmationNotice(b: LabBooking) {
+    return this.engagement.notify(b.sub, { kind: 'LAB_BOOKING_CONFIRMED', params: { time: b.slotStartsAt.toISOString() }, dedupeKey: `LAB_BOOKING_CONFIRMED:${b.id}` });
   }
 
   /** An electronic order is booked once, for exactly its tests, by its own patient, while ISSUED and unexpired. Nothing is added automatically. */
