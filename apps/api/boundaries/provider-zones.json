@@ -1,0 +1,29 @@
+{
+  "_doc": "Provider-owned zone map (W211, 24 Dec 2026): hand-written, additive companion to boundaries/generated/module-zones.json (which is generated and never edited by hand). Same shape as the marketplace classification.json so the R1-R6 scanner (kiorly-workspace tools/fitness/boundary-r1-r6.mjs) reads it as a further --classification; the first map that knows a module wins, so list this file AFTER the generated map. It only adds modules that no other map classifies; it carries no allow-list, no baseline and no exception.",
+  "modules": {
+    "i18n": {
+      "zone": "PROVIDER",
+      "note": "provider fr/es copy catalogue and locale gate (provider-copy.ts, provider-locale.ts). Imports only @kiorly/contracts, no Prisma access, no other module; imported only by provider modules (catalog, widget, provider-site-clinic, provider-site-nursing). Not the shared content-i18n library.",
+      "evidence": "CODE-READ"
+    },
+    "marketplace-bridge": {
+      "zone": "PROVIDER",
+      "note": "provider-side anti-corruption adapter, TRANSITIONAL: binds degraded stand-ins (fail closed 503) for marketplace-owned handles and tokens through shared ports, so the provider starts while the marketplace is down. Imports only @kiorly/platform ports and service-ports, no marketplace module; its one table access is the provider-owned Provider table (provider-availability.ts). Every binding is listed in docs/BRIDGE_REGISTER.json with a removal condition and expiry 2027-01-31; classifying it as MARKETPLACE would be wrong (code, deploy and data all provider-side) and would not retire it.",
+      "evidence": "CODE-READ",
+      "transitional": true,
+      "register": "docs/BRIDGE_REGISTER.json"
+    },
+    "ops-staff": {
+      "zone": "PROVIDER",
+      "note": "provider-side port client: an interceptor reports console users served by this service to the marketplace round-robin through the optional SVC.opsStaff handle (unbound means no-op, never fails a request). Imports only @kiorly/platform common auth and ports, no Prisma access, no marketplace module. The staff registry itself is marketplace state and is reached only through the signed handle.",
+      "evidence": "CODE-READ"
+    },
+    "media-purge": {
+      "zone": "SHARED",
+      "note": "@kiorly/platform shared package module (backend-components src/media-purge, reg-ps-b06-1): product-neutral, cloud-neutral withdraw/purge capability (service, worker, plan, job store contract, CDN adapters). Imports only the shared platform adapters, no Prisma model access, no provider or marketplace module. The worker runs under its own isolated IAM role (founder decision reg-ps-b06-1, constraint 1), so it is a separately deployed shared capability, not provider code; provider consumers (dental purge) stay thin clients.",
+      "evidence": "CODE-READ",
+      "registeredDecision": "reg-ps-b06-1"
+    }
+  },
+  "prefixRules": []
+}
