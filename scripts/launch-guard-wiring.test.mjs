@@ -44,3 +44,38 @@ test('both workflows pin the same Clinic SHA', () => {
   const pins = FILES.map((f) => /LAUNCH_BLOCK_PIN: ([0-9a-f]{40})/.exec(readFileSync(join(WF, f), 'utf8'))?.[1]);
   assert.ok(pins[0] && pins[0] === pins[1], `pins differ: ${pins}`);
 });
+
+// R-G1 (W189): `image_tag` re-releases an existing pinned tag without a rebuild; the guard stays first and every default is unchanged.
+import { spawnSync } from 'node:child_process';
+const RESOLVE = join(resolve(dirname(fileURLToPath(import.meta.url))), 'resolve-provider-tag.sh');
+const resolveTag = (...args) => spawnSync('bash', [RESOLVE, ...args], { encoding: 'utf8' });
+
+test('resolve-provider-tag: default is the main HEAD build tag, unchanged', () => {
+  const r = resolveTag('', 'false', 'abcdef12');
+  assert.equal(r.status, 0); assert.equal(r.stdout.trim(), 'abcdef12-provider-svc');
+  assert.equal(resolveTag('', 'true', 'abcdef12').stdout.trim(), 'abcdef12-provider-svc');
+});
+test('resolve-provider-tag: an older pinned tag is accepted only with release=true', () => {
+  const ok = resolveTag('0123abcd-provider-svc', 'true', 'abcdef12');
+  assert.equal(ok.status, 0); assert.equal(ok.stdout.trim(), '0123abcd-provider-svc');
+  assert.notEqual(resolveTag('0123abcd-provider-svc', 'false', 'abcdef12').status, 0, 'a re-release without release=true would silently do nothing');
+});
+test('resolve-provider-tag: floating or malformed tags are refused', () => {
+  for (const t of ['latest', 'main', '0123abcd', '0123ABCD-provider-svc', '0123abcd-provider-svc-x', 'x/0123abcd-provider-svc', '0123abc-provider-svc', '$(id)-provider-svc', '0123abcd-provider-svc\nlatest']) {
+    assert.notEqual(resolveTag(t, 'true', 'abcdef12').status, 0, `must refuse ${JSON.stringify(t)}`);
+  }
+});
+test('deploy-kx-test.yml: image_tag input defaults to empty, skips the build, keeps the guard before credentials and the main-only gate', () => {
+  const text = readFileSync(join(WF, 'deploy-kx-test.yml'), 'utf8');
+  assert.match(text, /image_tag:\n(?:\s+.*\n)*?\s+type: string\n\s+default: ""/);
+  const build = jobsOf(text).find((j) => j.name === 'build-push').body;
+  assert.match(build, /^    if: github\.ref == 'refs\/heads\/main'$/m, 'main-only gate unchanged');
+  assert.match(build, /resolve-provider-tag\.sh/);
+  for (const step of ['amazon-ecr-login', 'docker/setup-buildx-action', 'docker/build-push-action']) {
+    const block = build.split('\n      - ').find((b) => b.includes(step)); assert.ok(block, step);
+    assert.match(block, /if: inputs\.image_tag == ''/, `${step} must be skipped when re-releasing`);
+  }
+  assert.ok(build.indexOf('launch-guard.mjs') < build.indexOf('describe-images'), 'guard before the registry check');
+  assert.match(build, /if: inputs\.image_tag != ''/);
+  assert.match(text, /tags: platform-provider=\$\{\{ needs\.build-push\.outputs\.tag \}\}/, 'release still pins the resolved tag');
+});
