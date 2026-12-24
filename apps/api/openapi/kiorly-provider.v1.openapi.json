@@ -11893,6 +11893,161 @@
         ]
       }
     },
+    "/api/v1/me/provider-applications": {
+      "get": {
+        "operationId": "ApplicantMeController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Your provider applications (applicant side)",
+        "tags": [
+          "applicant"
+        ]
+      }
+    },
+    "/api/v1/me/provider-applications/{id}/activation-gates": {
+      "get": {
+        "operationId": "ApplicantMeController_gates",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Activation gates of your application, with reason codes",
+        "tags": [
+          "applicant"
+        ]
+      }
+    },
+    "/api/v1/me/provider-applications/{id}/documents": {
+      "post": {
+        "operationId": "ApplicantMeController_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeUploadBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Upload one document (JSON with base64 content, up to 5 MB, scanned); returns the evidence reference",
+        "tags": [
+          "applicant"
+        ]
+      }
+    },
+    "/api/v1/me/provider-applications/{id}/tasks/{taskKey}/evidence": {
+      "post": {
+        "operationId": "ApplicantMeController_evidence",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskKey",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeEvidenceBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Attach one of your uploads to a task; a Kiorly person verifies it",
+        "tags": [
+          "applicant"
+        ]
+      }
+    },
     "/api/v1/provider-applications": {
       "post": {
         "operationId": "ProviderApplicationsController_create",
@@ -30122,6 +30277,19 @@
           "subject"
         ]
       },
+      "PayLinkPayer": {
+        "type": "object",
+        "properties": {
+          "sub": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "sub"
+        ]
+      },
       "PayProductLinkBody": {
         "type": "object",
         "properties": {
@@ -30155,6 +30323,12 @@
             "type": "number",
             "minimum": 300,
             "maximum": 2592000
+          },
+          "payer": {
+            "$ref": "#/components/schemas/PayLinkPayer"
+          },
+          "exclusive": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -37040,6 +37214,44 @@
             "maxLength": 500
           }
         }
+      },
+      "MeUploadBody": {
+        "type": "object",
+        "properties": {
+          "taskKey": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "fileName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "mimeType": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "contentBase64": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskKey",
+          "fileName",
+          "mimeType",
+          "contentBase64"
+        ]
+      },
+      "MeEvidenceBody": {
+        "type": "object",
+        "properties": {
+          "evidenceRef": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "evidenceRef"
+        ]
       },
       "ProviderApplicationCreateBody": {
         "type": "object",

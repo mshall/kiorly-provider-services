@@ -14,6 +14,8 @@ import { MODE_LETTERS, operatingModeOf, planFor, progressOf, setupProblems, vali
 import { applicantCorrectionReason, applicantRejectionFor, applicantTaskState, type ApplicantRejection } from './applicant-rejection';
 
 const FLAG = 'kiorly.provider_applicant_portal';
+/** The same switch for the `/me/provider-applications` routes (F-02), so both surfaces turn on and off together. */
+export const APPLICANT_PORTAL_FLAG = FLAG;
 export const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES: Record<string, string[]> = { pdf: ['application/pdf'], jpeg: ['image/jpeg'], png: ['image/png'], heic: ['image/heic', 'image/heif'] };
 /** Assist codes: 8 characters without look-alikes, valid 30 minutes; an accepted grant lasts 24 hours unless revoked. */
