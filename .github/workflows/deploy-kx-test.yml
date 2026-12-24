@@ -22,7 +22,7 @@ on:
         description: "Provider schema migration step before the release (W189): off (default, nothing changes), dry-run (plan only) or apply. TEST host only, runs scripts/provider-migrate.mjs from the migrate image under the host deploy lock. Not allowed together with image_tag."
         required: false
         type: choice
-        options: [off, dry-run, apply]
+        options: ["off", dry-run, apply]
         default: "off"
 
 permissions:
