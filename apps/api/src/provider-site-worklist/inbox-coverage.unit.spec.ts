@@ -16,8 +16,6 @@ import { refOf as pharmacyRef } from '../provider-site-pharmacy/pharmacy-site-co
 import { buildWorld as radiologyWorld, DAY } from '../provider-site-radiology/radiology-site.testkit';
 import { buildNursing, SITE as NURSING_SITE } from '../provider-site-nursing/nursing-site.testkit';
 import { refOf as nursingRef } from '../provider-site-nursing/nursing-site-core';
-import { NursingStaffAuthToken, ProviderSiteNursingModule } from '../provider-site-nursing/provider-site-nursing.module';
-import type { StaffAuthPort } from '../provider-site-nursing/nursing-site.ports';
 import { JOURNEY_MODULES } from '../provider-site-journey/journey.service';
 import { LOCALES, MODULE_REGISTRY, PRODUCTS, presetModel, type ProductKey, type Quote, type RequestAck } from '../provider-sites/provider-sites-public';
 import { ProviderSiteWorklistModule } from './worklist.module';
@@ -76,7 +74,8 @@ const SEND: Record<ProductKey, () => Promise<Sent>> = {
     const q = await r.svc.quote(ctx(), { serviceRefs: [nursingRef({ kind: 'SERVICE', providerId: 'prv-1', typeId: 'inj' })], district: 'nasr-city', visits: 1, perWeek: 1 });
     const a = await r.svc.request(ctx('b11-nursing'), { quoteId: q.quoteId, contact, payload: { consent: true, careNeed: 'INJECTION', preferredFrom: '2027-01-04T08:00:00.000Z', preferredTo: '2027-01-04T12:00:00.000Z' } });
     expect(await r.store.getRequest(NURSING_SITE.siteId, a.requestId)).not.toBeNull(); // it IS stored: a patient can send it
-    return { site: NURSING_SITE, requestId: a.requestId, service: {} };
+    r.staffAuth.map.set('staff', { roles: new Set(['DISPATCHER']), staffId: null, branchIds: null });
+    return { site: NURSING_SITE, requestId: a.requestId, service: { nursing: r.svc } };
   },
 };
 
@@ -84,11 +83,11 @@ const SEND: Record<ProductKey, () => Promise<Sent>> = {
 function productionWorklist(sent: Sent): SiteWorklistService {
   const providers = Reflect.getMetadata('providers', ProviderSiteWorklistModule) as Array<{ provide?: unknown; useFactory?: (...a: unknown[]) => SiteWorklistService }>;
   const factory = providers.find((p) => p.provide === SiteWorklistService)!.useFactory!;
-  const idle = { staffList: async () => [], staffGet: async () => null, centreBranch: async () => null };
+  const idle = { staffList: async () => [], staffGet: async () => null, centreBranch: async () => null, mayDispatch: async () => false };
   const identity = { authorize: async () => ({ allowed: true }) };
   const registry = { listSitesByOrganization: async () => [sent.site], getSite: async () => sent.site };
   const s = (name: string) => sent.service[name] ?? idle;
-  return factory({}, identity, registry, { addEvent: async () => undefined }, s('clinic'), s('dental'), s('lab'), s('pharmacy'), s('radiology'));
+  return factory({}, identity, registry, { addEvent: async () => undefined }, s('clinic'), s('dental'), s('lab'), s('pharmacy'), s('radiology'), s('nursing'));
 }
 
 async function observe(product: ProductKey): Promise<{ level: Level; support: string; unavailable: string[] }> {
@@ -122,13 +121,6 @@ describe('V6-B11: a website request has a path into a staff inbox, or a written 
     expect([product, seen.level]).toEqual([product, gap?.level ?? 'ACTIONS']);
     expect(seen.support === 'NOT_AVAILABLE').toBe(seen.level === 'NONE');
     if (gap) console.warn(`INBOX GAP ${product}: ${gap.level} (${gap.item}) ${gap.reason}`);
-  });
-
-  it('Nursing staff authorisation still denies everyone (B05): when that changes, give Nursing a worklist source and remove its gap', async () => {
-    const providers = Reflect.getMetadata('providers', ProviderSiteNursingModule) as Array<{ provide?: unknown; useValue?: unknown }>;
-    const auth = providers.find((p) => p.provide === NursingStaffAuthToken)!.useValue as StaffAuthPort;
-    const who = await auth.rolesOf('anyone', NURSING_SITE);
-    expect([who.roles.size, register.gaps.some((g) => g.product === 'NURSING' && g.level === 'NONE')]).toEqual([0, true]);
   });
 
   it.each([...PRODUCTS])('%s: the quick-launch primary action opens a module the journey serves, with real wording', (product) => {
