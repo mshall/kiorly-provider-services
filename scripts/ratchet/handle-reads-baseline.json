@@ -1,8 +1,8 @@
 {
  "schema": 1,
  "rule": "R7",
- "ceiling": 69,
- "files": 20,
+ "ceiling": 68,
+ "files": 19,
  "entries": [
   {
    "file": "apps/api/src/booking/booking.service.ts",
@@ -268,13 +268,6 @@
    "delegate": "MARKETPLACE_OWNED_ACCESS",
    "op": "*token*",
    "kind": "token",
-   "count": 1
-  },
-  {
-   "file": "apps/api/src/provider-site-dental/marketplace-dental-backend.ts",
-   "delegate": "review",
-   "op": "findMany",
-   "kind": "read",
    "count": 1
   },
   {
