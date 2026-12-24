@@ -34,13 +34,13 @@ jobs:
         id: verify
         run: |
           set +e
-          node scripts/duplicate-manifest.mjs --verify --exit-code | tee verify.txt
+          node scripts/duplicate-manifest.mjs --verify --exit-code | tee "$RUNNER_TEMP/verify.txt"
           rc=${PIPESTATUS[0]}
           set -e
           if [ "$rc" = "0" ]; then echo "stale=false" >> "$GITHUB_OUTPUT"
           elif [ "$rc" = "3" ]; then echo "stale=true" >> "$GITHUB_OUTPUT"
           else echo "::error::duplicate-manifest --verify failed (exit $rc)"; exit "$rc"; fi
-          { echo '### guard manifest freshness'; echo; echo '```'; cat verify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '### guard manifest freshness'; echo; echo '```'; cat "$RUNNER_TEMP/verify.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Skip when a refresh PR is already open
         id: open
         if: steps.verify.outputs.stale == 'true'
@@ -98,8 +98,8 @@ jobs:
             echo "- If the gate is red, marketplace main gained a file that a provider file duplicates: fix the duplicate (never raise the ceiling or edit the baseline by hand)."
             echo
             echo "Opened by the scheduled \`guard-manifest-refresh\` workflow (default \`GITHUB_TOKEN\`, no secret)."
-          } > pr-body.md
-          if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "chore(no-copies): refresh marketplace manifest to main@$sha (AH-D4)" --body-file pr-body.md; then
+          } > "$RUNNER_TEMP/pr-body.md"
+          if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "chore(no-copies): refresh marketplace manifest to main@$sha (AH-D4)" --body-file "$RUNNER_TEMP/pr-body.md"; then
             echo "::error::Branch $branch was pushed but the PR could not be opened with GITHUB_TOKEN. Repository setting needed (owner): Settings > Actions > General > Workflow permissions > 'Allow GitHub Actions to create and approve pull requests'. Until then open the PR from the branch by hand."
             { echo "### refresh branch pushed, PR NOT opened"; echo "Branch \`$branch\`. Enable 'Allow GitHub Actions to create and approve pull requests' (owner action) or open the PR by hand."; } >> "$GITHUB_STEP_SUMMARY"
             exit 1
