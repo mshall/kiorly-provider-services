@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
+import { Body, Controller, UseGuards, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
 import { ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser } from '@kiorly/platform/common/auth';
+import { ApplicantRateLimitGuard } from './applicant-rate-limit.guard';
 import { AssistId } from './assist-header';
 import { ApplicantPortalService } from './applicant-portal.service';
 import { ConsultantService } from './consultant.service';
@@ -21,9 +22,9 @@ export class ApplicantSaveBody {
   @IsInt() version!: number;
   @IsOptional() @IsObject() setup?: ApplicantSetupBody;
   @IsOptional() @IsObject() answers?: Record<string, string | number>;
-  @IsOptional() @IsIn(['ar', 'en']) locale?: 'ar' | 'en';
+  @IsOptional() @IsIn(['ar', 'en', 'fr', 'es']) locale?: 'ar' | 'en' | 'fr' | 'es';
 }
-export class ApplicantStartBody { @IsOptional() @IsIn(['ar', 'en']) locale?: 'ar' | 'en' }
+export class ApplicantStartBody { @IsOptional() @IsIn(['ar', 'en', 'fr', 'es']) locale?: 'ar' | 'en' | 'fr' | 'es' }
 export class ApplicantUploadBody {
   @IsString() @MaxLength(60) taskKey!: string;
   @IsString() @MaxLength(200) fileName!: string;
@@ -37,6 +38,7 @@ export class ApplicantConsultantBody { @IsOptional() @IsString() @MaxLength(500)
 
 /** OB-14 self-service applicant portal (kiorly.provider_applicant_portal): any verified Passport account applies as a provider (AR/EN web). */
 @ApiTags('applicant')
+@UseGuards(ApplicantRateLimitGuard)
 @Controller('applicant')
 export class ApplicantPortalController {
   constructor(private readonly svc: ApplicantPortalService, private readonly consultant: ConsultantService) {}

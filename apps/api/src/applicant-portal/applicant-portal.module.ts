@@ -4,6 +4,7 @@ import { ProviderApplicationsModule, isProductionLikeEnv } from '../provider-app
 import { STORAGE, storageAdapter } from '@kiorly/platform/common/storage';
 import { ApplicantMeController } from './applicant-me.controller';
 import { ApplicantMeService } from './applicant-me.service';
+import { ApplicantRateLimitGuard } from './applicant-rate-limit.guard';
 import { ApplicantPortalController } from './applicant-portal.controller';
 import { ApplicantPortalService } from './applicant-portal.service';
 import { FixtureConsultantModel } from './consultant';
@@ -13,5 +14,5 @@ import { CONSULTANT_MODEL, ConsultantService } from './consultant.service';
 const consultantModel = () => (isProductionLikeEnv() ? null : new FixtureConsultantModel());
 
 /** OB-14 self-service applicant portal on the OB-09 provider applications (kiorly.provider_applicant_portal). */
-@Module({ imports: [ProvidersModule, ProviderApplicationsModule], controllers: [ApplicantPortalController, ApplicantMeController], providers: [ApplicantMeService, ApplicantPortalService, ConsultantService, { provide: CONSULTANT_MODEL, useFactory: consultantModel }, { provide: STORAGE, useFactory: storageAdapter }], exports: [ApplicantPortalService] })
+@Module({ imports: [ProvidersModule, ProviderApplicationsModule], controllers: [ApplicantPortalController, ApplicantMeController], providers: [ApplicantRateLimitGuard, ApplicantMeService, ApplicantPortalService, ConsultantService, { provide: CONSULTANT_MODEL, useFactory: consultantModel }, { provide: STORAGE, useFactory: storageAdapter }], exports: [ApplicantPortalService] })
 export class ApplicantPortalModule {}
