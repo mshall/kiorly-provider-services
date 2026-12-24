@@ -1063,7 +1063,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
         ? this.analyticsAggregate.aggregate({ since: since.toISOString(), ...(markets ? { markets } : {}), names: [...ANALYTICS_AGGREGATE_DEFAULT_NAMES] }).catch(() => null)
         : Promise.resolve(null),
     ]);
-    const analyticsDegraded = aggregate === null;
+    const analyticsDegraded = aggregate === null && !emptyMarkets;
     const answer: AnalyticsAggregateAnswer = aggregate ?? { totals: [], groups: [], asOf: new Date().toISOString() };
     const searches = analyticsTotal(answer, 'results_viewed');
     const booked = analyticsTotal(answer, 'booking_confirmed');
