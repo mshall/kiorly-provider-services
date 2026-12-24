@@ -83,7 +83,7 @@ test('deploy-kx-test.yml: image_tag input defaults to empty, skips the build, ke
 // W189 R3: the optional Provider migration step runs behind the same guard, is off by default, cannot be combined with a re-release, and gates the release.
 test('deploy-kx-test.yml: provider_migrate is off by default; the migrate job is guarded, TEST-host only and gates the release', () => {
   const text = readFileSync(join(WF, 'deploy-kx-test.yml'), 'utf8');
-  assert.match(text, /provider_migrate:\n(?:\s+.*\n)*?\s+options: \[off, dry-run, apply\]\n\s+default: "off"/);
+  assert.match(text, /provider_migrate:\n(?:\s+.*\n)*?\s+options: \["off", dry-run, apply\]\n\s+default: "off"/);
   const jobs = jobsOf(text);
   const m = jobs.find((j) => j.name === 'migrate'); assert.ok(m, 'migrate job');
   assert.match(m.body, /if: inputs\.provider_migrate != 'off' && inputs\.image_tag == ''/);
