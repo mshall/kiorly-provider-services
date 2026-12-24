@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // AH-D4: writes the versioned marketplace manifest that `scripts/duplicate-guard.mjs --manifest` reads instead of fetching another repository at CI time.
 //   node scripts/duplicate-manifest.mjs [--out scripts/ratchet/marketplace-manifest.json] [--main-ref main]   regenerate (deliberate refresh, needs network)
-//   node scripts/duplicate-manifest.mjs --verify [--manifest <file>]                                           report-only: is the committed manifest still equal to marketplace main?
+//   node scripts/duplicate-manifest.mjs --verify [--manifest <file>] [--exit-code]                             is the committed manifest still equal to marketplace main? report-only (exit 0); with --exit-code: 0 FRESH, 3 STALE
 // The manifest holds exactly what the guard compares against: the git blob ids and paths of (1) every file of marketplace `main` at the recorded sha and
 // (2) the `moved[]` paths of the extraction commit named in vendor/kiorly-platform/moved.json. No file content, no secret. It is generated, never hand-edited:
 // the guard checks a sha256 digest and the extraction pin and fails closed. It never touches the ratchet baseline or backlog (those only shrink, via the guard).
@@ -71,7 +71,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const fresh = build();
     const same = committed.digest === fresh.digest;
     console.log(`duplicate-manifest: ${same ? 'FRESH' : 'STALE'} — committed main@${committed.main.sha.slice(0, 8)} vs live main@${fresh.main.sha.slice(0, 8)}${same ? '' : ' (regenerate deliberately: node scripts/duplicate-manifest.mjs; a stale manifest never weakens the guard, it only misses marketplace files added since)'}`);
-    process.exit(0); // report-only: freshness is advisory, the ratchet decides pass/fail
+    // Report-only by default: freshness is advisory, the ratchet decides pass/fail. `--exit-code` (used by the weekly refresh workflow) turns STALE into exit 3 so it can branch; any other failure stays exit 1.
+    process.exit(argv.includes('--exit-code') && !same ? 3 : 0);
   }
   const m = build();
   const out = path.resolve(ROOT, arg('--out') ?? DEFAULT_OUT);

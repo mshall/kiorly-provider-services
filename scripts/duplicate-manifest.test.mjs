@@ -128,6 +128,12 @@ try {
   write(m, 'apps/api/src/main-only/new-file.ts', 'N'.repeat(200)); git(m, 'add', '-A'); git(m, 'commit', '-q', '-m', 'marketplace moves on');
   const v = run(gp, 'duplicate-manifest.mjs', ['--verify']);
   check('verify reports STALE after marketplace main moved (report-only, exit 0)', /STALE/.test(v.out) && v.code === 0, v.out);
+  const ve = run(gp, 'duplicate-manifest.mjs', ['--verify', '--exit-code']);
+  check('verify --exit-code exits 3 when STALE (refresh workflow trigger), 0 when FRESH', ve.code === 3 && /STALE/.test(ve.out), ve.out);
+  // refresh = regenerate: the new manifest is FRESH and passes the guard in manifest mode (what the refresh PR's gate runs)
+  gen(gp);
+  const vf = run(gp, 'duplicate-manifest.mjs', ['--verify', '--exit-code']);
+  check('after regeneration the manifest is FRESH (exit 0) and the guard passes with it', vf.code === 0 && /FRESH/.test(vf.out) && run(gp, 'duplicate-guard.mjs', ['--manifest', MAN]).code === 0, vf.out);
   check('generator never touches the baseline or the backlog', fs.readFileSync(path.join(gp, 'scripts/ratchet/duplicate-baseline.json'), 'utf8') === canonical({ schema: 1, ceiling: 0, entries: [] }) && JSON.parse(fs.readFileSync(path.join(gp, 'scripts/ratchet/remediation-backlog.json'), 'utf8')).items.length === 2);
 
   // 11. optional: the real tree, both modes, marketplace pinned to the manifest's recorded sha (network). Requires `node scripts/bootstrap.mjs` first.

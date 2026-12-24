@@ -72,8 +72,12 @@ jobs:
       - name: duplicate guard (ratchet) + report
         env:
           RATCHET_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: node scripts/duplicate-guard.mjs --report reports/no-copies-ratchet.md   # the report is also appended to the job summary
+        # AH-D4 slice 2: marketplace side comes from the committed, digest-checked manifest (no CI-time fetch of another repository). Fails closed on a missing, invalid,
+        # hand-edited or stale (extraction pin / moved[] differs) manifest; same verdict and ceiling as the live fetch (parity: duplicate-manifest.test.mjs). The weekly
+        # guard-manifest-refresh workflow keeps it current. The live mode stays available locally (omit --manifest).
+        run: node scripts/duplicate-guard.mjs --manifest scripts/ratchet/marketplace-manifest.json --report reports/no-copies-ratchet.md   # the report is also appended to the job summary
       - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
+      - run: node --test scripts/guard-manifest-wiring.test.mjs   # AH-D4: the step reads the committed manifest, refresh workflow stays manifest-only
       - run: node scripts/duplicate-manifest.test.mjs   # AH-D4 parity: manifest mode == live mode on every fixture, fail closed on a tampered or stale manifest (offline)
       - uses: actions/upload-artifact@v5
         if: always()

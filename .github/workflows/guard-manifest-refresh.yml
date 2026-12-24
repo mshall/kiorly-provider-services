@@ -1,0 +1,108 @@
+# AH-D4 slice 3: weekly freshness check of the committed marketplace manifest (scripts/ratchet/marketplace-manifest.json) that the `no-copies` job reads
+# instead of fetching marketplace code. When marketplace `main` moved, the manifest is regenerated deterministically (scripts/duplicate-manifest.mjs) and a
+# refresh pull request is opened. The PR changes ONLY the manifest: never the ratchet baseline, never the backlog, never the ceiling (a scope check fails the
+# job otherwise). The PR then runs the same gates as any PR (ci-required); the gates are never weakened and a new duplicate that the refresh reveals fails them.
+# Runs only on schedule or by hand. It never deploys, never merges, uses only the default GITHUB_TOKEN and no secret.
+name: guard-manifest-refresh
+
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guard-manifest-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write        # push the refresh branch
+      pull-requests: write   # open the refresh PR
+      actions: write         # dispatch ci on the branch (PRs opened with GITHUB_TOKEN do not trigger pull_request workflows)
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: main, fetch-depth: 1 }
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - name: Is the committed manifest still equal to marketplace main?
+        id: verify
+        run: |
+          set +e
+          node scripts/duplicate-manifest.mjs --verify --exit-code | tee verify.txt
+          rc=${PIPESTATUS[0]}
+          set -e
+          if [ "$rc" = "0" ]; then echo "stale=false" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" = "3" ]; then echo "stale=true" >> "$GITHUB_OUTPUT"
+          else echo "::error::duplicate-manifest --verify failed (exit $rc)"; exit "$rc"; fi
+          { echo '### guard manifest freshness'; echo; echo '```'; cat verify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Skip when a refresh PR is already open
+        id: open
+        if: steps.verify.outputs.stale == 'true'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          n=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json headRefName --jq '[.[] | select(.headRefName | startswith("automation/guard-manifest-"))] | length')
+          echo "open=$n" >> "$GITHUB_OUTPUT"
+          if [ "$n" != "0" ]; then echo "A guard-manifest refresh PR is already open; nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"; fi
+      - name: Regenerate the manifest (deterministic)
+        if: steps.verify.outputs.stale == 'true' && steps.open.outputs.open == '0'
+        run: node scripts/duplicate-manifest.mjs
+      - name: Scope check - only the manifest may change
+        if: steps.verify.outputs.stale == 'true' && steps.open.outputs.open == '0'
+        run: |
+          changed=$(git status --porcelain | sed 's/^...//' | sort)
+          echo "$changed"
+          if [ "$changed" != "scripts/ratchet/marketplace-manifest.json" ]; then
+            echo "::error::the refresh may change only scripts/ratchet/marketplace-manifest.json (never the ratchet baseline or backlog)"; exit 1
+          fi
+          node scripts/duplicate-manifest.mjs --verify --exit-code   # regenerated manifest must now be FRESH
+      - name: Same gate as ci (ratchet guard in manifest mode + parity tests) - reported in the PR, never altered here
+        id: gate
+        if: steps.verify.outputs.stale == 'true' && steps.open.outputs.open == '0'
+        env:
+          RATCHET_BASE_REF: origin/main
+        run: |
+          set +e
+          node scripts/duplicate-guard.mjs --manifest scripts/ratchet/marketplace-manifest.json --report "$RUNNER_TEMP/no-copies-ratchet.md"
+          g=$?
+          node scripts/duplicate-guard.test.mjs && node scripts/duplicate-manifest.test.mjs
+          t=$?
+          set -e
+          echo "guard=$g tests=$t" >> "$GITHUB_OUTPUT"
+          git status --porcelain | sed 's/^...//' | grep -qx 'scripts/ratchet/marketplace-manifest.json' && [ "$(git status --porcelain | wc -l | tr -d ' ')" = "1" ] || { echo "::error::the gate run changed files other than the manifest"; exit 1; }
+          exit 0
+      - name: Push the refresh branch and open the PR
+        if: steps.verify.outputs.stale == 'true' && steps.open.outputs.open == '0'
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          GATE: ${{ steps.gate.outputs.guard }} ${{ steps.gate.outputs.tests }}
+        run: |
+          sha=$(node -e "console.log(JSON.parse(require('fs').readFileSync('scripts/ratchet/marketplace-manifest.json','utf8')).main.sha.slice(0,8))")
+          branch="automation/guard-manifest-$sha"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add scripts/ratchet/marketplace-manifest.json
+          git commit -m "chore(no-copies): refresh marketplace manifest to main@$sha (AH-D4)"
+          git push origin "HEAD:refs/heads/$branch"
+          {
+            echo "Automatic refresh of \`scripts/ratchet/marketplace-manifest.json\` (AH-D4): marketplace \`main\` moved to \`$sha\`."
+            echo
+            echo "- Generated by \`node scripts/duplicate-manifest.mjs\` (deterministic, digest-checked). Only this file changed; the ratchet baseline, the backlog and the ceiling are untouched."
+            echo "- Gate run in the refresh job (manifest mode, ratchet base \`origin/main\`): guard exit / test exit = \`$GATE\` (0 = pass). The authoritative check is \`ci-required\` on this PR."
+            echo "- If the gate is red, marketplace main gained a file that a provider file duplicates: fix the duplicate (never raise the ceiling or edit the baseline by hand)."
+            echo
+            echo "Opened by the scheduled \`guard-manifest-refresh\` workflow (default \`GITHUB_TOKEN\`, no secret)."
+          } > pr-body.md
+          if ! gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "chore(no-copies): refresh marketplace manifest to main@$sha (AH-D4)" --body-file pr-body.md; then
+            echo "::error::Branch $branch was pushed but the PR could not be opened with GITHUB_TOKEN. Repository setting needed (owner): Settings > Actions > General > Workflow permissions > 'Allow GitHub Actions to create and approve pull requests'. Until then open the PR from the branch by hand."
+            { echo "### refresh branch pushed, PR NOT opened"; echo "Branch \`$branch\`. Enable 'Allow GitHub Actions to create and approve pull requests' (owner action) or open the PR by hand."; } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          # PRs created with GITHUB_TOKEN do not trigger pull_request workflows: run the full ci on the branch (workflow_dispatch) so ci-required reports on the PR head.
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
