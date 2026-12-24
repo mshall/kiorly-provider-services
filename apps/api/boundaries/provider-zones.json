@@ -23,6 +23,11 @@
       "note": "@kiorly/platform shared package module (backend-components src/media-purge, reg-ps-b06-1): product-neutral, cloud-neutral withdraw/purge capability (service, worker, plan, job store contract, CDN adapters). Imports only the shared platform adapters, no Prisma model access, no provider or marketplace module. The worker runs under its own isolated IAM role (founder decision reg-ps-b06-1, constraint 1), so it is a separately deployed shared capability, not provider code; provider consumers (dental purge) stay thin clients.",
       "evidence": "CODE-READ",
       "registeredDecision": "reg-ps-b06-1"
+    },
+    "flag-snapshot": {
+      "zone": "SHARED",
+      "note": "@kiorly/platform shared package module (backend-components src/flag-snapshot, consumed here since PR 116 via @kiorly/platform/flag-snapshot): the one signed flag snapshot consumer with a last-known-good cache, used by every Kiorly product. Imports only @kiorly/contracts and its own files, no Nest, no Prisma client: the database store is three callbacks the product maps onto its OWN table, so the package never touches a model. No provider or marketplace module import. Provider-specific settings stay in provider-flag-snapshot (PROVIDER).",
+      "evidence": "CODE-READ"
     }
   },
   "prefixRules": []
