@@ -11,6 +11,31 @@ const NURSE = { market: 'EG', providerType: 'PROFESSIONAL', organizationType: 'I
 const NURSE_ANSWERS = { practice_name_ar: 'منى عادل', governorate: 'CAIRO', city: 'Maadi', professional_licence_number: 'N-12345', professional_licence_expiry: '2031-05-01', syndicate_number: '778899' };
 const NURSE_DOCS = ['national_id', 'bank_proof', 'professional_licence', 'syndicate_card'];
 
+/**
+ * Structural leak checks. A substring check for a number such as `0.87` on the serialised view is not a proof: the view carries
+ * generated ids and ISO timestamps (`...:30.870Z` contains `0.87`), so it fails about once in a hundred runs for no reason.
+ * These helpers look at real keys and real values instead.
+ */
+type Leaf = { path: string; value: unknown };
+const walk = (node: unknown, path = '$', out: { keys: string[]; leaves: Leaf[] } = { keys: [], leaves: [] }) => {
+  if (Array.isArray(node)) node.forEach((v, i) => walk(v, `${path}[${i}]`, out));
+  else if (node !== null && typeof node === 'object') {
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) { out.keys.push(k); walk(v, `${path}.${k}`, out); }
+  } else out.leaves.push({ path, value: node });
+  return out;
+};
+/** A standalone score token: not glued to other digits or a decimal point, so it never matches inside `30.870Z`. */
+const SCORE_TOKEN = (n: string) => new RegExp(`(?<![\\d.])${n.replace('.', '\\.')}(?!\\d)`);
+/** Paths of every key named in `names` and every leaf that IS the number (or a string carrying it as its own token). */
+const leaksOf = (view: unknown, names: string[], score: string): string[] => {
+  const { keys, leaves } = walk(view);
+  const re = SCORE_TOKEN(score);
+  return [
+    ...keys.filter((k) => names.includes(k)).map((k) => `key:${k}`),
+    ...leaves.filter((l) => l.value === Number(score) || (typeof l.value === 'string' && re.test(l.value))).map((l) => `value:${l.path}`),
+  ];
+};
+
 describe('D-67 applicant-facing rejection reasons (HTTP)', () => {
   let c: TestCtx; let mona: { Authorization: string }; let ops: { Authorization: string };
   beforeAll(async () => { c = await createCtx(); });
@@ -56,7 +81,9 @@ describe('D-67 applicant-facing rejection reasons (HTTP)', () => {
     for (const k of NURSE_DOCS) expect(missing.find((x) => x.key === k)).toMatchObject({ kind: 'DOCUMENT', state: 'UPLOADED' });
     expect(missing.every((x) => ['MISSING', 'UPLOADED', 'IN_REVIEW', 'NEEDS_REPLACEMENT', 'EXPIRED', 'WAITING', 'CHECKING', 'NOT_CONFIRMED', 'LAPSED'].includes(x.state))).toBe(true);
     const json = JSON.stringify(view);
-    for (const secret of ['KYC_REJECT', 'NAME_MISMATCH', 'riskSignals', 'duplicateScore', '0.87', 'synthetic', 'applicant-rejection:v1']) expect(json).not.toContain(secret);
+    for (const secret of ['KYC_REJECT', 'NAME_MISMATCH', 'riskSignals', 'duplicateScore', 'synthetic', 'applicant-rejection:v1']) expect(json).not.toContain(secret);
+    // the stored duplicate score: neither its field nor its value may appear anywhere in the applicant view (structural, not a substring)
+    expect(leaksOf(view, ['duplicateScore', 'riskSignals'], '0.87')).toEqual([]);
     // a rejected application cannot be resubmitted or have its documents changed — the rejection gate is not weakened
     expect((await c.http().post(`${B}/drafts/${draftId}/resubmit`).set(mona).expect(409)).body.code).toBe('NOTHING_TO_RESUBMIT');
     expect((await c.http().post(`${B}/drafts/${draftId}/documents`).set(mona).send({ taskKey: 'national_id', fileName: 'id.pdf', mimeType: 'application/pdf', contentBase64: pdf() }).expect(409)).body.code).toBe('APPLICATION_LOCKED');
@@ -73,7 +100,9 @@ describe('D-67 applicant-facing rejection reasons (HTTP)', () => {
     expect(view.rejection).toMatchObject({ reasonCode: 'NOT_APPROVED', messageKey: 'apply.rejection.NOT_APPROVED' });
     expect(view.rejection.missingRequirements.length).toBeGreaterThan(0);
     const json = JSON.stringify(view);
-    for (const secret of ['HIGH_RISK', 'KYC mismatched', '0.87', 'score']) expect(json).not.toContain(secret);
+    for (const secret of ['HIGH_RISK', 'KYC mismatched', 'score']) expect(json).not.toContain(secret);
+    // the score inside the ops note: no key, no number and no string in the view carries it as its own value
+    expect(leaksOf(view, ['duplicateScore', 'riskSignals', 'note'], '0.87')).toEqual([]);
   });
 
   it('the existing correction loop keeps a human sentence but hides an internal ops queue code', async () => {
