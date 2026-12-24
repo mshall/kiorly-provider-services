@@ -1,3 +1,4 @@
+import type { PractitionerGate } from '../provider-sites/provider-sites-public';
 import type { JourneyState } from '../provider-sites/provider-sites-public';
 import type { Window, PriorVisit, SlotRow } from './clinic-site-core';
 
@@ -86,6 +87,8 @@ export interface ClinicSiteStore {
 /** Facts about the site that only the registry knows. */
 export interface SiteFacts { siteServes: boolean; canonicalHost: string | null; hostOrigin: 'INCLUDED' | 'CUSTOM'; slug: string; locale: string }
 export interface ClinicSiteDeps {
+  /** V6 B15: a practitioner is shown or bookable on a site only while their affiliation is approved. */
+  practitioners: PractitionerGate;
   backend: ClinicSiteBackend; store: ClinicSiteStore;
   siteFacts(siteId: string): Promise<SiteFacts | null>;
   /** Direct commission is zero unless an explicit agreement says otherwise. */

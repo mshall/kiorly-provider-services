@@ -4,6 +4,9 @@ import { SITE_ROLES, type SiteRole } from '../revision-core';
 import { mediaOf, type I18nText, type ProductKey, type PublishContext, type SiteModel } from '../site-model';
 import { checkAppearance } from './appearance-catalog';
 import type { MyWebsiteStore } from './store.port';
+import { denyPractitioners, type PractitionerGate } from '../governance/gate';
+import { effectiveProducts } from '../governance/rules-core';
+import type { GovernanceStore } from '../governance/store.port';
 
 export const MyWebsiteStoreToken = Symbol('MY_WEBSITE_STORE');
 export const MediaConsentToken = Symbol('MY_WEBSITE_MEDIA_CONSENT');
@@ -49,7 +52,11 @@ export const denyProfile: ProfilePort = { verifiedProfile: async () => null };
 
 /** Roles of a member, read fresh from the owner right and the grant table. null = not a member at all (revoked). */
 export class MyWebsiteAccess implements AccessPort {
-  constructor(private readonly store: MyWebsiteStore, private readonly owners: OwnerPort) {}
+  constructor(private readonly store: MyWebsiteStore, private readonly owners: OwnerPort, private readonly governance?: Pick<GovernanceStore, 'listRights'>) {}
+  async publishableProducts(sub: string, site: SiteRecord): Promise<ReadonlySet<ProductKey> | null> {
+    if (!this.governance || (await this.owners.isOwner(sub, site.organizationId))) return null;
+    return effectiveProducts(await this.governance.listRights(site.organizationId), sub, site);
+  }
   async currentRoles(sub: string, site: SiteRecord): Promise<readonly SiteRole[] | null> {
     if (await this.owners.isOwner(sub, site.organizationId)) return [...SITE_ROLES];
     const g = await this.store.getGrant(site.siteId, sub);
@@ -61,7 +68,19 @@ export class MyWebsiteAccess implements AccessPort {
 
 /** Server-side truth for the engine's publish checks, assembled from the platform and the bound product lanes. */
 export class CompositeContext implements ContextPort {
-  constructor(private readonly bindings: Pick<ProductBindingRegistry, 'list'>, private readonly media: MediaConsentPort, private readonly profile: ProfilePort) {}
+  constructor(private readonly bindings: Pick<ProductBindingRegistry, 'list'>, private readonly media: MediaConsentPort, private readonly profile: ProfilePort, private readonly practitioners: PractitionerGate = denyPractitioners) {}
+  /** V6 B15: which refs of the model are practitioners, and which of them are approved for this organisation or branch. */
+  private async affiliations(site: SiteRecord, model: SiteModel): Promise<Pick<PublishContext, 'approvedPractitioners' | 'practitionerRefs'>> {
+    const sections = model.pages.flatMap((p) => p.sections).filter((s) => s.refs?.length);
+    if (!sections.length) return {};
+    const known = new Set<string>();
+    if (sections.some((s) => s.type !== 'TEAM')) {
+      const products = new Set(model.products.filter((p) => p.enabled).map((p) => p.product));
+      for (const b of this.bindings.list()) if (products.has(b.product)) for (const o of await b.offerings(site)) if (o.kind === 'PRACTITIONER') known.add(o.ref);
+    }
+    const asked = sections.flatMap((s) => (s.refs ?? []).filter((r) => s.type === 'TEAM' || known.has(r)));
+    return { practitionerRefs: known, approvedPractitioners: await this.practitioners.approved(site, [...new Set(asked)]) };
+  }
   async offeringLabels(site: SiteRecord, model: SiteModel): Promise<Offering[]> {
     const shown = new Set(model.products.filter((p) => p.enabled && p.visibility === 'PUBLIC').map((p) => p.product));
     const out: Offering[] = [];
@@ -81,6 +100,6 @@ export class CompositeContext implements ContextPort {
     const prof = await this.profile.verifiedProfile(site.organizationId);
     if (!prof?.verified) prerequisites.push({ code: 'PROFILE_NOT_VERIFIED', fixLink: 'profile' });
     for (const i of checkAppearance(model)) prerequisites.push({ code: i.code, fixLink: 'my-website/appearance' });
-    return { entitledModules: entitled, consentedMedia: ids.length ? await this.media.consentedMedia(site, ids) : new Set(), prerequisites };
+    return { entitledModules: entitled, consentedMedia: ids.length ? await this.media.consentedMedia(site, ids) : new Set(), prerequisites, ...(await this.affiliations(site, model)) };
   }
 }

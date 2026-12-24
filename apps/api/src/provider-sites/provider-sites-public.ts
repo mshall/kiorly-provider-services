@@ -16,3 +16,5 @@ export { MasterOrganizationProfilePort } from './my-website/prisma-ports';
 export { mapSitesError } from './my-website/my-website.controller';
 export * from './staff-worklist';
 export { offeringRef, sourceLabel } from './offering-ref';
+export { PractitionerGateToken, StorePractitionerGate, denyPractitioners, type PractitionerGate } from './governance/gate';
+export { MemoryGovernanceStore } from './governance/store.port';

@@ -27608,6 +27608,164 @@
         ]
       }
     },
+    "/api/v1/provider/my-website/sites/{siteId}/practitioners": {
+      "get": {
+        "operationId": "SiteGovernanceController_practitioners",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Practitioners and whether their link to this organisation is approved for public display",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/sites/{siteId}/practitioners/request": {
+      "post": {
+        "operationId": "SiteGovernanceController_request",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Ask for a practitioner to be shown (nothing is public until approved)",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/sites/{siteId}/practitioners/decide": {
+      "post": {
+        "operationId": "SiteGovernanceController_decide",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Owner approves, rejects or revokes a practitioner affiliation",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
+    "/api/v1/provider/my-website/sites/{siteId}/publishing-rights": {
+      "get": {
+        "operationId": "SiteGovernanceController_rights",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Which products each member may publish (organisation defaults and branch overrides)",
+        "tags": [
+          "provider-sites"
+        ]
+      },
+      "post": {
+        "operationId": "SiteGovernanceController_setRight",
+        "parameters": [
+          {
+            "name": "siteId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Owner sets or removes a publishing-right rule",
+        "tags": [
+          "provider-sites"
+        ]
+      }
+    },
     "/api/v1/admin/provider-domains/commercial/overview": {
       "get": {
         "operationId": "ProviderEntitlementsAdminController_overview",

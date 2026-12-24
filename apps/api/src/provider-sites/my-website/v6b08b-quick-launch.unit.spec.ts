@@ -33,6 +33,10 @@ describe('B08b: quick launch files each offering in its own section', () => {
     const m = await draft(w);
     expect(lists(m)).toEqual({ SERVICES: ['cl-visit'], TEAM: ['cl-doctor'], BRANCHES: ['cl-branch'] });
     await w.step('URL', { confirm: true });
+    // V6 B15: the practitioner is held back until the owner approves the affiliation
+    await expect(w.step('PREVIEW_PUBLISH', { publish: true, publishKey: 'publish-key-b08b-0' })).rejects.toMatchObject({ detail: { blockers: [{ code: 'PRACTITIONER_NOT_APPROVED', path: 'cl-doctor' }] } });
+    const asked = await w.governance.requestAffiliation(w.owner, w.site.siteId, 'cl-doctor');
+    await w.governance.decideAffiliation(w.owner, w.site.siteId, { ref: 'cl-doctor', decision: 'APPROVE', expectedVersion: asked.version });
     await w.step('PREVIEW_PUBLISH', { publish: true, publishKey: 'publish-key-b08b-1' });
     const live = (await w.engine.publicProjection(w.site.siteId))!;
     const page = toPageContent(composeRoutes(live, ITEMS, null), ITEMS);

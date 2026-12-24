@@ -1,4 +1,4 @@
-import { AdapterError, AdapterGateway, OPERATIONS, checkAdapterDeclaration, type Handoff, type Quote, type StatusView } from '../provider-sites/provider-sites-public';
+import { offeringRef, AdapterError, AdapterGateway, OPERATIONS, checkAdapterDeclaration, type Handoff, type Quote, type StatusView } from '../provider-sites/provider-sites-public';
 import { slotKeyOf } from '../provider-site-booking/provider-site-booking-public';
 import { encodeSlotRef } from './dental-site-core';
 import { DENTAL_OPERATIONS } from './dental-site.adapter';
@@ -359,5 +359,17 @@ describe('V6-H Dental adapter: tenant, branch and owner isolation', () => {
   it('a request needs an actor: no session, no request', async () => {
     const t = build();
     expect(codeOf(await err(t.call(SITE_A, 'QUOTE', { kind: 'GUEST' }, { serviceRefs: ['svc-consult'], resourceRef: slot('svc-consult', at(0, '11:00')) })))).toBe('ACTOR_REQUIRED');
+  });
+});
+
+describe('V6 B15: an unapproved clinician is not public in the Dental journey', () => {
+  it('is left out of the team and is not named on open times', async () => {
+    const env = build();
+    const team = async () => (await env.call<{ items: Array<{ ref: string }> }>(SITE_A, 'PUBLIC_CATALOG', guest(), { category: 'team' })).items.map((i) => i.ref);
+    const before = await team();
+    expect(before.length).toBeGreaterThan(0);
+    const { t } = await env.svc.target({ siteId: SITE_A.siteId, organizationId: SITE_A.organizationId, branchId: SITE_A.branchId });
+    for (const r of before) env.unapproved.add(offeringRef('dn', 'PRACTITIONER', t.orgRef, r));
+    expect(await team()).toEqual([]);
   });
 });

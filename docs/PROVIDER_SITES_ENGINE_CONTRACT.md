@@ -137,3 +137,13 @@ A binding's offering is `{ ref, product, label }` only: no price, deposit, avail
 `kind` (`SERVICE`, `PRACTITIONER`, `BRANCH`; absent = `SERVICE`) decides where quick launch files a chosen ref: the home page's `SERVICES`, `TEAM` or `BRANCHES` section. `/doctors` and `/branches` are composed from the last two.
 
 Page items are labels only; no offering ref reaches the visitor's browser, and the patient journey picks from the adapter's own catalogue, so no ref mapping exists or is needed today. Making a page item start a journey would need: the page contract to carry the offering ref per item, and each adapter to resolve that ref against its current catalogue (recompute the digest and match).
+
+## Publishing rights and practitioner affiliation (V6 B14, B15)
+
+Code: `apps/api/src/provider-sites/governance/`. Routes under `provider/my-website/sites/:siteId`: `publishing-rights`, `practitioners`, `practitioners/request`, `practitioners/decide`. Same switch as the rest (`PROVIDER_SITES_ENABLED`, default off). Storage is `KvState`; no migration.
+
+**Publishing rights.** The `PUBLISHER` role says whether someone may publish; a rule narrows which products. Most specific wins: branch + member, branch, organisation + member, organisation. No rule = the role covers every product. An empty list means none. Owners are never narrowed. Only owners write rules. Publish, rollback and unpublish need the right for every product enabled in the revision and in the live revision, read again right before the write (`FORBIDDEN`, `action: PUBLISH_PRODUCT`).
+
+**Practitioner affiliation.** Deny by default. A practitioner is public only while the organisation (or branch) record is `APPROVED`. A branch record replaces the organisation record for that branch; an organisation-wide revocation also revokes branch records. Anyone who may edit can ask; only an owner approves, rejects or revokes, under an optimistic version. Enforced in the public projection (`TEAM` sections, and practitioner refs elsewhere; an emptied `TEAM` section is dropped whole), at publish (`PRACTITIONER_NOT_APPROVED`), and in the Clinic and Dental adapters (lists, detail, times, booking; a Dental open time stays bookable without naming the clinician). Existing requests stay visible to their patient. A decision bumps the publication version of the organisation's published sites.
+
+Limits: names or photos an owner types into free text or other sections are not detected. The practitioner's own consent is not recorded here (Dental already requires it from the practice system).
