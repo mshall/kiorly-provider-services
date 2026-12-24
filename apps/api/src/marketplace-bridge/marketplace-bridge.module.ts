@@ -36,7 +36,7 @@ const handlesRemote = isPortRemote('service-handle-marketplace' as never, env);
 const exposedRemotely = (key: string) => handlesRemote && SERVICE_HANDLE_EXPOSURE[key]?.zone === 'MARKETPLACE';
 for (const [key, h] of Object.entries(BRIDGED_HANDLES)) if (key !== 'availability' && !exposedRemotely(key)) providers.push({ provide: h.token, useFactory: () => degradedHandle(key, h.methods) });
 // AH-C3 slice 1: standalone Business decides availability from its own live supply instead of the denied marketplace stand-in.
-if (!exposedRemotely('availability')) providers.push({ provide: SVC.availability, useFactory: (prisma: PrismaService) => providerAvailabilityHandle(prisma as unknown as AvailabilityPrisma), inject: [PrismaService] });
+if (!exposedRemotely('availability')) { const avh = BRIDGED_HANDLES.availability; providers.push({ provide: avh.token, useFactory: (prisma: PrismaService) => providerAvailabilityHandle(prisma as unknown as AvailabilityPrisma), inject: [PrismaService] }); }
 providers.push(
   { provide: SVC.policyNow, useValue: () => undefined },                  // live policy reader of the marketplace: callers fall back to their documented defaults when it answers nothing
   ...(exposedRemotely('versionedConfig') ? [] : [{ provide: VERSIONED_CONFIG, useFactory: () => degradedHandle('versionedConfig', { resolve: 'deny', createDraft: 'deny', submit: 'deny', approve: 'deny', reject: 'deny', activateDue: 'ignore', get: 'deny' }) }]),
