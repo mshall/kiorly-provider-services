@@ -80,6 +80,11 @@ export function logicChecks(m) {
   assert.deepEqual(m.resolveTables({ map: 'x', group: 'PROVIDER', kernel: true }, map).names, ['A', 'B', 'K']);
   assert.equal(m.resolveTables({ map: 'x', kernel: true }, map).kernel.has('K'), true);
   assert.deepEqual(m.resolveTables({ tables: 'Z,Y,Z' }).names, ['Y', 'Z']);
+  // W549: excluded tables leave the list (group, kernel and explicit), and the count is reported
+  assert.deepEqual(m.resolveTables({ map: 'x', group: 'PROVIDER', kernel: true, exclude: 'B,K' }, map).names, ['A']);
+  assert.equal(m.resolveTables({ map: 'x', kernel: true, exclude: 'K' }, map).kernel.has('K'), false);
+  assert.deepEqual(m.resolveTables({ tables: 'Z,Y,X', exclude: 'Y' }).names, ['X', 'Z']);
+  assert.deepEqual(m.resolveTables({ map: 'x', exclude: 'B,A' }, map).excluded, ['A', 'B']);
 }
 
 test('logic: newer-wins classification, identity guard, conflicts, digests, foreign-key order, write statement', () => logicChecks(real));
@@ -97,6 +102,11 @@ export async function mainChecks(real) {
   assert.equal(await real.main(['replay', '--tables', 'A', '--since', 'not-a-time'], env, log), 2);
   assert.equal(await real.main(['verify', '--tables', 'A', '--apply'], env, log), 2);
   assert.equal(await real.main(['verify', '--tables', 'A', '--mode', 'other'], env, log), 2);
+  // W549: the freeze time belongs to copy and verify, the cutover time to replay and verify covered; never both; both must be times
+  assert.equal(await real.main(['replay', '--tables', 'A', '--since', at('10'), '--as-of', at('09')], env, log), 2, '--as-of does not belong to replay');
+  assert.equal(await real.main(['copy', '--tables', 'A', '--as-of', 'not-a-time'], env, log), 2);
+  assert.equal(await real.main(['verify', '--tables', 'A', '--since', at('10')], env, log), 2, '--since on verify needs --mode covered');
+  assert.equal(await real.main(['verify', '--tables', 'A', '--mode', 'covered', '--as-of', at('09'), '--since', at('10')], env, log), 2, '--as-of and --since exclude each other');
   const same = { SYNC_SOURCE_URL: 'postgresql://u:p@127.0.0.1:1/shared', SYNC_TARGET_URL: 'postgresql://u:p@127.0.0.1:1/shared' };
   assert.equal(await real.main(['copy', '--tables', 'A', '--apply', '--confirm-target', 'shared'], same, log), 4);
   assert.match(out.at(-1), /SAME_DATABASE/);
@@ -298,6 +308,79 @@ export async function dbChecks(m, admin) {
   }
 }
 
+
+/**
+ * W549: the freeze-time and cutover-time windows of the kernel tables, and the table exclusion. Its own tiny database pair: `KvState` is a kernel table WITH a version (the shared
+ * `svcport` nonces that the other services keep writing), `NewOnly` exists only in the Provider database (the tables created by the Provider migrations, absent from `platform`).
+ */
+export async function kernelChecks(m, admin) {
+  const { default: pg } = await import('pg');
+  const stamp = `${process.pid}_${Math.random().toString(36).slice(2, 8)}`; const P = `gk_plat_${stamp}`; const Q = `gk_prov_${stamp}`;
+  const urlOf = (db) => { const u = new URL(admin); u.pathname = `/${db}`; return u.toString(); };
+  const root = new pg.Client({ connectionString: admin }); await root.connect();
+  await root.query(`CREATE DATABASE "${P}"`); await root.query(`CREATE DATABASE "${Q}"`);
+  const plat = new pg.Client({ connectionString: urlOf(P) }); const prov = new pg.Client({ connectionString: urlOf(Q) });
+  await plat.connect(); await prov.connect();
+  const dir = mkdtempSync(join(tmpdir(), 'gk-')); const mapFile = join(dir, 'map.json');
+  writeFileSync(mapFile, JSON.stringify({ Parent: 'PROVIDER', NewOnly: 'PROVIDER', KvState: 'ALL' }));
+  const KDDL = `CREATE TABLE "KvState" ("key" TEXT PRIMARY KEY, "value" JSONB NOT NULL, ${U}); CREATE TABLE "Parent" ("id" TEXT PRIMARY KEY, "orgRef" TEXT NOT NULL, "name" TEXT NOT NULL, ${T}, ${U});`;
+  try {
+    await plat.query(KDDL); await prov.query(`${KDDL} CREATE TABLE "NewOnly" ("id" TEXT PRIMARY KEY)`);
+    const out = []; const log = (s) => { try { out.push(JSON.parse(s)); } catch { out.push({ text: s }); } }; const last = () => out.at(-1);
+    const run = (cmd, extra, env) => m.main([cmd, '--map', mapFile, '--kernel', ...extra], env, log);
+    const envCopy = { SYNC_SOURCE_URL: urlOf(P), SYNC_TARGET_URL: urlOf(Q), KX_ENV: 'test' };
+    const envBack = { SYNC_SOURCE_URL: urlOf(Q), SYNC_TARGET_URL: urlOf(P), KX_ENV: 'test' };
+    const kv = (c, key, val, upd) => c.query(`INSERT INTO "KvState" VALUES ($1, $2::jsonb, $3) ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value", "updatedAt" = EXCLUDED."updatedAt"`, [key, JSON.stringify(val), upd]);
+    const keys = async (c) => (await c.query(`SELECT "key" FROM "KvState" ORDER BY 1`)).rows.map((r) => r.key);
+    const FREEZE = '2026-12-25T10:00:00Z'; const T0 = '2026-12-25T12:00:00Z';
+
+    // ---- the platform before the freeze: one Provider key, two nonces of the other services
+    await kv(plat, 'own.key', { v: 1 }, '2026-12-25 09:00:00'); await kv(plat, 'svc:a', { n: 1 }, '2026-12-25 09:00:00'); await kv(plat, 'svc:b', { n: 2 }, '2026-12-25 09:00:00');
+    await plat.query(`INSERT INTO "Parent" VALUES ('p1','org_a','secret-name','2026-12-25 08:00:00','2026-12-25 09:00:00')`);
+    assert.equal(await run('copy', ['--as-of', FREEZE], envCopy), 0); assert.equal(last().status, 'PLANNED'); assert.equal(last().counts.INSERT, 4); assert.equal(last().asOf, FREEZE); assert.equal(last().sourceAbsent, 1, 'a table only the Provider has is absent from the source, not an error');
+    assert.equal(await run('copy', ['--as-of', FREEZE, '--apply', '--confirm-target', Q], envCopy), 0); assert.equal(last().written, 4);
+    assert.equal(await run('verify', ['--mode', 'equal', '--as-of', FREEZE], envCopy), 0); assert.equal(last().status, 'VERIFIED');
+    // ---- after the freeze the other services keep writing: a nonce is updated, a new one appears
+    await kv(plat, 'svc:a', { n: 9 }, '2026-12-25 11:00:00'); await kv(plat, 'svc:c', { n: 3 }, '2026-12-25 11:00:00');
+    assert.equal(await run('verify', ['--mode', 'equal'], envCopy), 5, 'without the freeze time the churn of other services fails the check'); assert.equal(last().bad[0].table, 'KvState');
+    assert.equal(await run('verify', ['--mode', 'equal', '--as-of', FREEZE], envCopy), 0, 'with the freeze time it is covered'); assert.equal(last().status, 'VERIFIED');
+    assert.equal(await run('copy', ['--as-of', FREEZE, '--apply', '--confirm-target', Q], envCopy), 0); assert.equal(last().status, 'UP_TO_DATE', 'rows newer than the freeze are not copied');
+    assert.deepEqual(await keys(prov), ['own.key', 'svc:a', 'svc:b']);
+    // a Provider key written just before the freeze is part of the final delta; one just after is not
+    await kv(plat, 'own.key', { v: 2 }, '2026-12-25 09:59:59'); await kv(plat, 'late.key', { v: 1 }, '2026-12-25 10:00:01');
+    assert.equal(await run('verify', ['--mode', 'equal', '--as-of', FREEZE], envCopy), 5, 'a change before the freeze that is not copied yet fails the check'); assert.equal(last().bad[0].table, 'KvState');
+    assert.equal(await run('copy', ['--as-of', FREEZE, '--apply', '--confirm-target', Q], envCopy), 0); assert.equal(last().written, 1);
+    assert.equal(await run('verify', ['--mode', 'equal', '--as-of', FREEZE], envCopy), 0);
+    assert.deepEqual(await keys(prov), ['own.key', 'svc:a', 'svc:b'], 'late.key (after the freeze) stays out');
+    // flags that do not belong together
+    assert.equal(await run('copy', ['--as-of', FREEZE, '--since', T0], envCopy), 2); assert.equal(await run('replay', ['--since', T0, '--as-of', FREEZE], envBack), 2);
+
+    // ---- the Provider writes after the cutover, the platform purges an expired nonce and does not have the Provider-only table
+    await kv(prov, 'new.key', { v: 1 }, '2026-12-25 13:00:00'); await kv(prov, 'own.key', { v: 3 }, '2026-12-25 13:00:00');
+    await prov.query(`INSERT INTO "Parent" VALUES ('p2','org_a','secret-p2','2026-12-25 12:30:00','2026-12-25 13:00:00')`);
+    await prov.query(`INSERT INTO "NewOnly" VALUES ('n1')`);
+    await plat.query(`DELETE FROM "KvState" WHERE "key" = 'svc:b'`);
+    assert.equal(await run('replay', ['--since', T0], envBack), 4); assert.equal(last().reason, 'TARGET_TABLE_MISSING'); assert.equal(last().table, 'NewOnly');
+    assert.equal(await run('replay', ['--since', T0, '--exclude', 'NewOnly'], envBack), 0, 'a kernel row older than the cutover that the platform purged is not a backup gap');
+    assert.equal(last().status, 'PLANNED'); assert.equal(last().excluded, 1); assert.equal(last().counts.INSERT, 2); assert.equal(last().counts.UPDATE, 1); assert.equal(last().since, T0);
+    assert.ok(!/secret-p2/.test(JSON.stringify(last())), 'no value is printed');
+    const before = await keys(plat);
+    assert.equal(await run('replay', ['--since', T0, '--exclude', 'NewOnly', '--apply', '--confirm-target', P], envBack), 0); assert.equal(last().status, 'APPLIED'); assert.equal(last().written, 3);
+    assert.deepEqual(await keys(plat), [...before, 'new.key'].sort(), 'the purged nonce is not resurrected, the new Provider key arrives');
+    assert.equal((await plat.query(`SELECT "value"->>'v' AS v FROM "KvState" WHERE "key" = 'own.key'`)).rows[0].v, '3');
+    assert.equal(await run('replay', ['--since', T0, '--exclude', 'NewOnly', '--apply', '--confirm-target', P], envBack), 0); assert.equal(last().status, 'UP_TO_DATE');
+    assert.equal(await run('verify', ['--mode', 'covered', '--since', T0, '--exclude', 'NewOnly'], envBack), 0); assert.equal(last().status, 'VERIFIED');
+    assert.equal(await run('verify', ['--mode', 'covered', '--exclude', 'NewOnly'], envBack), 5, 'without the cutover time the purged nonce is a missing row'); assert.equal(last().bad[0].table, 'KvState');
+    await kv(prov, 'late2.key', { v: 1 }, '2026-12-25 14:00:00');
+    assert.equal(await run('verify', ['--mode', 'covered', '--since', T0, '--exclude', 'NewOnly'], envBack), 5, 'a Provider write after the cutover that was not replayed fails the check'); assert.equal(last().bad[0].table, 'KvState');
+  } finally {
+    await plat.end(); await prov.end(); rmSync(dir, { recursive: true, force: true });
+    await root.query(`DROP DATABASE IF EXISTS "${P}" WITH (FORCE)`); await root.query(`DROP DATABASE IF EXISTS "${Q}" WITH (FORCE)`); await root.end();
+  }
+}
+
+dbTest('database: kernel tables honour the freeze time (--as-of) and the cutover time (--since), a Provider-only table is excluded from a replay', async () => kernelChecks(real, ADMIN));
+
 dbTest('database: dry-run default, confirmed write only, copy, verify, newer-wins replay, identity guard, idempotence, conflicts write nothing, the source is never written', async () => dbChecks(real, ADMIN));
 
 /**
@@ -331,8 +414,15 @@ const MUTANTS = [
   ['logic', 'identity columns are overwritten', 'const mutable = cols.filter((c) => !spec.pk.includes(c) && !spec.identity.includes(c));', 'const mutable = cols.filter((c) => !spec.pk.includes(c));'],
   ['logic', 'identity columns of the generated key are refused', ' OVERRIDING SYSTEM VALUE', ''],
   ['logic', 'replay does not need the cutover time', "if (o.cmd === 'replay' && o.since === undefined)", 'if (false)'],
-  ['logic', 'the kernel flag is ignored', "const kernel = o.kernel ? Object.entries(map)", "const kernel = false ? Object.entries(map)"],
+  ['logic', 'the exclusion is ignored', 'const keep = (names) => names.filter((n) => !skip.has(n));', 'const keep = (names) => names;'],
+  ['logic', '--as-of and --since may be combined', 'if (o.asOf !== undefined && o.since !== undefined)', 'if (false)'],
+  ['logic', '--since is accepted on verify equal', "(o.cmd === 'verify' && o.mode === 'covered')", "o.cmd === 'verify'"],
+  ['logic', 'the kernel flag is ignored', "const kernel = o.kernel ? keep(Object.entries(map)", "const kernel = false ? keep(Object.entries(map)"],
   // write path and verification (need the database)
+  ['db', 'the freeze time filter is dropped', 'if (spec.kernel && spec.version && o.asOf !== undefined) {', 'if (false) {'],
+  ['db', 'the freeze time filter keeps the newer rows', '`"updatedAt" <= $${params.length}::timestamptz`', '`"updatedAt" > $${params.length}::timestamptz`'],
+  ['db', 'the cutover time filter is dropped', 'if (spec.kernel && spec.version && o.since !== undefined) {', 'if (false) {'],
+  ['db', 'the cutover time filter keeps the older rows', '`"updatedAt" > $${params.length}::timestamptz`', '`"updatedAt" <= $${params.length}::timestamptz`'],
   ['db', 'the environment is not checked', "if (env.KX_ENV !== 'test' && !(env.KX_ENV === 'live' && env.GROUP_SYNC_LIVE_GATE_RECORD))", 'if (false)'],
   ['db', 'a LIVE write needs no recorded gate', "!(env.KX_ENV === 'live' && env.GROUP_SYNC_LIVE_GATE_RECORD)", "!(env.KX_ENV === 'live')"],
   ['db', 'the write is not confirmed by name', 'if (o.confirm !== dbName(dst))', 'if (false)'],
@@ -366,7 +456,7 @@ for (const [kind, name, from, to] of MUTANTS) {
     const { mod, file } = await mutant(from, to);
     try {
       let survived = false;
-      try { logicChecks(mod); await mainChecks(mod); if (kind === 'db') await dbChecks(mod, ADMIN); survived = true; } catch { /* the suite failed: the mutant is killed */ }
+      try { logicChecks(mod); await mainChecks(mod); if (kind === 'db') { await dbChecks(mod, ADMIN); await kernelChecks(mod, ADMIN); } survived = true; } catch { /* the suite failed: the mutant is killed */ }
       assert.equal(survived, false, `mutant survived: ${name}`);
     } finally { rmSync(file, { force: true }); }
   });

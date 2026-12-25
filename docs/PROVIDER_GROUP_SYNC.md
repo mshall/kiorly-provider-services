@@ -24,6 +24,16 @@ node scripts/provider-group-sync.mjs verify --map ... --mode covered
 
 `--map` is the ownership map (`model-databases.json`: model name to owner; the PROVIDER group is selected, `ALL` entries are the kernel tables). `--tables A,B` names tables explicitly. The map is the one published by `@kiorly/platform` (`model-databases.json`) or the Marketplace `apps/api/boundaries/generated/model-databases.json`.
 
+## Switch preparation additions (W549, 26 Dec 2026)
+
+| Option | Commands | Meaning |
+|---|---|---|
+| `--as-of <ISO>` | `copy`, `verify` | Kernel tables that have `updatedAt` (`KvState`) are read only up to this time, the write freeze time of the final delta. Rows the other services of the shared database keep writing afterwards (the `svcport` nonces) can no longer make the verification of the final delta fail. `verify --mode equal` still compares count and digest for the group tables and treats kernel tables as covered. |
+| `--since <ISO>` | `replay`, `verify --mode covered` | As before for the group tables (a row not newer than the cutover that is missing in the target is a `BACKUP_GAP`). Kernel tables with `updatedAt` are read only for rows NEWER than the cutover: older kernel rows are copies, and the platform may have purged them (an expired nonce is not a backup gap and is not resurrected). |
+| `--exclude A,B` | all | Removes tables from the list. Needed for a replay and a covered verification: the tables created by the Provider migrations (`ProviderAvailability*`) exist only in `kiorly_provider`, so with `platform` as the target they would be refused as `TARGET_TABLE_MISSING`. Rows written there after the cutover have no home in `platform` and are not replayed (state this in the rollback decision). |
+
+`--as-of` and `--since` exclude each other; `--as-of` does not belong to `replay`; `--since` on `verify` needs `--mode covered`. Tests: `kernelChecks` (own database pair) and 6 more kill-mutations.
+
 ## Safety properties (each has a test and a mutation)
 
 - Dry run by default. A write needs `--apply`, `KX_ENV=test` (`KX_ENV=live` additionally needs `GROUP_SYNC_LIVE_GATE_RECORD`, the recorded gate; no LIVE write exists without it) and `--confirm-target` with the exact target database name. Source equal to target is refused (exit 4).

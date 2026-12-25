@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { additiveViolations, classify, destructiveIn, INITIAL_MIGRATIONS, payGuardStatement, quoteIdent, wantsPayGuard } from './provider-migrate.mjs';
+import { additiveViolations, classify, destructiveIn, INITIAL_MIGRATIONS, payGuardFailureNote, payGuardStatement, quoteIdent, wantsPayGuard } from './provider-migrate.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./provider-migrate.mjs', import.meta.url));
 const L = ['00000000000000_baseline', '00000000000001_baseline_supplement', '00000000000008_x'];
@@ -99,6 +99,10 @@ test('pay ledger guard default: only an EMPTY own database, unless explicitly al
   assert.equal(wantsPayGuard('EMPTY_OWN_DB', {}), true);
   for (const v of ['allow', 'off', 'false', '0', ' ALLOW ']) assert.equal(wantsPayGuard('EMPTY_OWN_DB', { PROVIDER_PAY_LEDGER_GUARD: v }), false);
   for (const st of ['PENDING', 'UP_TO_DATE', 'SKIPPED_SHARED_LEDGER', 'UNMANAGED_DATABASE']) assert.equal(wantsPayGuard(st, {}), false);
+  // W549: the owner role cannot set the custom parameter (42501, measured on TEST): the report says the migration is applied and names the one statement for a superuser
+  const note = payGuardFailureNote('42501', 'kiorly_provider');
+  assert.match(note, /migration IS applied/); assert.match(note, /42501/); assert.match(note, /superuser/); assert.ok(note.includes(payGuardStatement('kiorly_provider')));
+  assert.ok(payGuardFailureNote('ECONNRESET', 'x').includes(payGuardStatement('x')) && !/superuser/.test(payGuardFailureNote('ECONNRESET', 'x')), 'another failure does not claim a privilege problem');
   assert.equal(payGuardStatement('kiorly_provider'), `ALTER DATABASE "kiorly_provider" SET kiorly.pay_ledger_guard = 'deny'`);
   assert.equal(quoteIdent('a"b'), '"a""b"');
 });

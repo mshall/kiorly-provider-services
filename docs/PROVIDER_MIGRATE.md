@@ -27,3 +27,7 @@ Migrations are additive (expand now, contract later), so rolling the service bac
 
 ## Local run
 `KX_ENV=test DATABASE_URL=<throwaway url> node scripts/provider-migrate.mjs [--apply]`; tests: `PROVIDER_MIGRATE_TEST_PG=<admin url> node --test scripts/provider-migrate.test.mjs`.
+
+## Pay guard and the owner role (W549)
+
+`--apply` sets `kiorly.pay_ledger_guard = 'deny'` on an EMPTY own database. The database owner role may not set a custom parameter (SQLSTATE 42501: only a superuser can; measured on TEST, W547). The migration is already applied then: `PAY_GUARD_FAILED reason="42501"` is followed by one line that says so and names the exact statement to run as a superuser (`ALTER DATABASE "<db>" SET kiorly.pay_ledger_guard = 'deny'`). Exit code 7 is unchanged; a second run reports `UP_TO_DATE` and does not set the guard again.
