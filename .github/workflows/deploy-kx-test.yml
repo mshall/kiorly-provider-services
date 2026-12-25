@@ -1,6 +1,7 @@
 # kx-test (AWS TEST only): build the independent provider service image and, only when asked, release it as the compose service `platform-provider`.
 # MANUAL ONLY (workflow_dispatch). Nothing runs on push. The monolith and the marketplace stay untouched; routing is changed separately (additive Caddy block).
-# No new AWS resource: the image goes to the existing ECR repository kx-test/platform with the tag <sha>-provider-svc. Release is the shared workflow the sibling
+# No new AWS resource: the image goes to the existing ECR repository kx-test/platform with the tag <sha>-provider-svc and, since W415 (D-T applied), as the same bytes (one push, same digest)
+# also to the dedicated repository kx-test/provider (newest-30 retention). The host still pulls from kx-test/platform; the compose move is a separate change. protect=true copies every running image into kx-test/release. Release is the shared workflow the sibling
 # products use (launch guard, S3 deploy lock, SSM apply, smoke); this file never bypasses it.
 name: Deploy to kx-test
 
@@ -18,6 +19,16 @@ on:
         type: string
         default: ""
 
+      also_provider_repo:
+        description: "W415 (D-T): also tag and push the same image (same digest, one push) to the dedicated ECR repository kx-test/provider. Default on; the host still pulls from kx-test/platform. Ignored for an image_tag re-release."
+        required: false
+        type: boolean
+        default: true
+      protect:
+        description: "W415 (D-T): with release=true, copy the running and the released images into the protected release repository kx-test/release and write the release manifest (shared release workflow, opt-in). Default off."
+        required: false
+        type: boolean
+        default: false
       provider_migrate:
         description: "Provider schema migration step before the release (W189): off (default, nothing changes), dry-run (plan only) or apply. TEST host only, runs scripts/provider-migrate.mjs from the migrate image under the host deploy lock. Not allowed together with image_tag."
         required: false
@@ -88,7 +99,9 @@ jobs:
           platforms: linux/arm64
           push: true
           provenance: false
-          tags: ${{ env.KX_ECR_REGISTRY }}/platform:${{ steps.meta.outputs.tag }}
+          tags: |
+            ${{ env.KX_ECR_REGISTRY }}/platform:${{ steps.meta.outputs.tag }}
+            ${{ inputs.also_provider_repo && format('{0}/provider:{1}', env.KX_ECR_REGISTRY, steps.meta.outputs.tag) || '' }}
 
   migrate:
     needs: build-push
@@ -137,9 +150,10 @@ jobs:
     needs: [build-push, migrate]
     # the migration step is optional (skipped = off); a failed or cancelled step stops the release
     if: inputs.release && always() && needs.build-push.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
-    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@9ecb475350001bd7ea97e1eee60c5d5cb6b6e4be
+    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@6199ef8b83574ceba3486073d6ec4205277f366b
     with:
       tags: platform-provider=${{ needs.build-push.outputs.tag }}
       smoke_urls: https://api.test.kiorly.com/api/v1/health/ready
+      protect: ${{ inputs.protect }}
     secrets:
       AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
