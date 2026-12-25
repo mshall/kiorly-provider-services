@@ -90,8 +90,8 @@
   },
   "platform": {
     "repo": "https://github.com/mshall/kiorly-backend-components.git",
-    "ref": "951b2147f3ac93b6067c806dcb147f0050a440e2",
-    "version": "0.31.0"
+    "ref": "b523484edc74040016a3dc06a71319724ada1ec2",
+    "version": "0.32.0"
   },
   "artifacts": {
     "schemaSource": {

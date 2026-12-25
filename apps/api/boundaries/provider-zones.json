@@ -6,6 +6,11 @@
       "note": "provider fr/es copy catalogue and locale gate (provider-copy.ts, provider-locale.ts). Imports only @kiorly/contracts, no Prisma access, no other module; imported only by provider modules (catalog, widget, provider-site-clinic, provider-site-nursing). Not the shared content-i18n library.",
       "evidence": "CODE-READ"
     },
+    "pay-owner": {
+      "zone": "PROVIDER",
+      "note": "provider-side wiring of the platform PayOwnerPort (W544): routes this service's money operations to the central Pay owner over the signed pay-owner port when PAY_OWNER_PORT_REMOTE=true (default off, no change). Reads only provider-owned tables (BookingIntent, PharmacyOrder, LabBooking) to resolve the owner-side tenant; writes nothing; imports no Pay runtime value (test/pay-embedded-callers.json unchanged).",
+      "evidence": "CODE-READ"
+    },
     "marketplace-bridge": {
       "zone": "PROVIDER",
       "note": "provider-side anti-corruption adapter, TRANSITIONAL: binds degraded stand-ins (fail closed 503) for marketplace-owned handles and tokens through shared ports, so the provider starts while the marketplace is down. Imports only @kiorly/platform ports and service-ports, no marketplace module; its one table access is the provider-owned Provider table (provider-availability.ts). Every binding is listed in docs/BRIDGE_REGISTER.json with a removal condition and expiry 2027-01-31; classifying it as MARKETPLACE would be wrong (code, deploy and data all provider-side) and would not retire it.",
