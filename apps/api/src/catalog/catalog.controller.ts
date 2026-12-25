@@ -63,7 +63,7 @@ export class CatalogController {
   @Public() @Get('providers/:id/slots') @ApiOperation({ summary: 'KXM-BK-01 slots from Kiorly (60 s cache)' })
   async slots(@Param('id') id: string, @Query('typeId') typeId: string, @Query('from') from?: string, @Query('to') to?: string, @Query('serviceLocation') serviceLocation?: string, @Query('district') district?: string, @Query('lat') lat?: string, @Query('lng') lng?: string) {
     if (!typeId) throw badRequest('TYPE_REQUIRED', 'typeId required');
-    const p = await this.svc.getRow(id);
+    const p = await this.svc.getPublicRow(id);
     await this.markets.assertLive(p.market);
     const f = from ? new Date(from) : new Date();
     const t = to ? new Date(to) : new Date(f.getTime() + 7 * 86400_000);

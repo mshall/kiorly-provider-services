@@ -2,6 +2,8 @@ import { Injectable, Inject } from '@nestjs/common';
 import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
 import { notFound } from '@kiorly/platform/common/errors';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
+import { listingShown } from '../catalog/catalog-public';
+import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 import { mergeReviewSummaries } from '@kiorly/contracts';
 import type { ReviewsPublicSummaryAnswer } from '@kiorly/platform/common/ports/reviews-public.port';
@@ -14,7 +16,7 @@ const mean = (n: number[]) => (n.length ? Math.round((n.reduce((a, b) => a + b, 
 /** One public profile per canonical practitioner, however many places they work. Only published, verified, in-date records appear. */
 @Injectable()
 export class ProfessionalProfileService {
-  constructor(private readonly prisma: PrismaService, @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads, @Inject(SVC.reviewsPublic) private readonly reviewsPublic: ServiceHandles['reviewsPublic']) {}
+  constructor(private readonly prisma: PrismaService, @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads, @Inject(SVC.reviewsPublic) private readonly reviewsPublic: ServiceHandles['reviewsPublic'], private readonly flags: FlagsService) {}
 
   own(practitionerId: string) {
     return this.prisma.professionalProfile.findUnique({ where: { practitionerId } });
@@ -29,7 +31,17 @@ export class ProfessionalProfileService {
   /** Marketplace provider rows that are this practitioner, through links operations confirmed. */
   private async providersOf(practitionerId: string) {
     const links = await this.prisma.professionalLink.findMany({ where: { practitionerId, product: { in: ['KIORLY_PROVIDER'] } } });
-    return links.length ? this.prisma.provider.findMany({ where: { id: { in: links.map((l) => l.externalRef) } } }) : [];
+    const rows = links.length ? await this.prisma.provider.findMany({ where: { id: { in: links.map((l) => l.externalRef) } } }) : [];
+    // G01 S12-R024/R021: the marketplace listing of an organisation that switched it off (clinic.kiorly_listing) is not part of a public profile either (offers, review sources); same decision as search.
+    const decided = new Map<string, boolean>();
+    const shown: typeof rows = [];
+    for (const r of rows) {
+      if (!r.tenantId) { shown.push(r); continue; }
+      const k = `${r.market}|${r.tenantId}`;
+      if (!decided.has(k)) { const d = await this.flags.evaluate('clinic.kiorly_listing', { market: r.market, orgId: r.tenantId }); decided.set(k, listingShown(d)); }
+      if (decided.get(k)) shown.push(r);
+    }
+    return shown;
   }
 
   /**
