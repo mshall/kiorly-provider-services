@@ -90,15 +90,15 @@
   },
   "platform": {
     "repo": "https://github.com/mshall/kiorly-backend-components.git",
-    "ref": "5aa27971620a400f00637bb28f441f313edd1a87",
-    "version": "0.16.0"
+    "ref": "3d3e495d7c683fe444d355822e9cbc733f20c550",
+    "version": "0.17.1"
   },
   "artifacts": {
     "platform": {
-      "version": "0.16.0",
-      "url": "https://github.com/mshall/kiorly-backend-components/releases/download/platform-v0.16.0/kiorly-platform-0.16.0.tgz",
-      "sha256": "43b7cd848623aa7e7c355876a4c59374d2b0ed86298849629939b9fe934803d5",
-      "source": "5aa27971620a400f00637bb28f441f313edd1a87"
+      "version": "0.17.1",
+      "url": "https://github.com/mshall/kiorly-backend-components/releases/download/platform-v0.17.1/kiorly-platform-0.17.1.tgz",
+      "sha256": "0a384a5faba0ee8c85c8ce78bc880204317d226d2a96f46f33790ab84414c3e2",
+      "source": "3d3e495d7c683fe444d355822e9cbc733f20c550"
     },
     "schemaSource": {
       "url": "https://github.com/mshall/kiorly-backend-components/releases/download/schema-source-1b336308f104/kiorly-schema-source-1b336308f104.tgz",
