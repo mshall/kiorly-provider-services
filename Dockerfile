@@ -1,6 +1,6 @@
 # Provider service image. Build: docker build -t kiorly-provider-services .   (needs network for the pinned library builds)
 #   targets: build (has the Prisma CLI: run `npx prisma migrate deploy` from it as the migration job), run (default, API only)
-FROM node:26-bookworm-slim AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # Dependency layer: only the manifests, the bootstrap and the schema (the service Prisma client), so a source change does not rebuild the libraries.
@@ -25,7 +25,9 @@ CMD ["node", "scripts/provider-migrate.mjs"]
 FROM build AS prune
 RUN npm prune --omit=dev
 
-FROM node:26-bookworm-slim AS run
+# W445: the run stage is Debian 13 (trixie). The bookworm packages that the image scan flagged (krb5, sqlite3, tesseract, libxml2, glib, pango, openjpeg2) have no fixed version in bookworm
+# (measured: apt upgrade on the latest bookworm base changes nothing); trixie ships fixed krb5 and a newer tesseract. Both bases are pinned by digest (multi-arch index, 19 Dec 2026 tags).
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS run
 ENV NODE_ENV=production PORT=4020
 WORKDIR /app
 # W346 document intelligence: the LOCAL reading engine (Tesseract with the Arabic, English, French and Spanish packs, and poppler for PDFs) runs inside this image, so applicant documents are read in
