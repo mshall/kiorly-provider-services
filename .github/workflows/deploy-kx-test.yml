@@ -29,6 +29,12 @@ on:
         required: false
         type: boolean
         default: false
+      protect_bootstrap:
+        description: "W415 (D-T): with protect=true, first adoption only (expired images listed, base compat values of the other services filled as unasserted). Use once, then leave off."
+        required: false
+        type: boolean
+        default: false
+
       provider_migrate:
         description: "Provider schema migration step before the release (W189): off (default, nothing changes), dry-run (plan only) or apply. TEST host only, runs scripts/provider-migrate.mjs from the migrate image under the host deploy lock. Not allowed together with image_tag."
         required: false
@@ -150,10 +156,13 @@ jobs:
     needs: [build-push, migrate]
     # the migration step is optional (skipped = off); a failed or cancelled step stops the release
     if: inputs.release && always() && needs.build-push.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
-    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@6199ef8b83574ceba3486073d6ec4205277f366b
+    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@148671922e6855bd21cd159451f8063956215bfb
     with:
       tags: platform-provider=${{ needs.build-push.outputs.tag }}
       smoke_urls: https://api.test.kiorly.com/api/v1/health/ready
       protect: ${{ inputs.protect }}
+      protect_bootstrap: ${{ inputs.protect_bootstrap }}
+      # manifest compat of the Provider itself. The snapshot values are DECLARED from the provider-sites compat descriptor (schema 1, features business and theme), not verified against this build (UNVERIFIED); other services come from the running manifest.
+      compat_json: ${{ format('{{"platform-provider":{{"appVersion":"{0}","dbSchema":"shared-ledger-additive","apiContract":"v1","snapshotSchemaEmits":1,"snapshotFeaturesEmits":["business","theme"],"provenance":"declared"}}}}', needs.build-push.outputs.tag) }}
     secrets:
       AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
