@@ -120,11 +120,17 @@ export class VerticalsService {
     const existing = await (await this.store.vb()).findUnique({ where: { holdRef } });
     if (existing) return this.view(existing);
     const h = await this.port.createHold(t, { holdRef, serviceRef: b.serviceRef, startsAt: b.startsAt, endsAt: b.endsAt, ...(b.clinicianRef ? { clinicianRef: b.clinicianRef } : {}), patientRef: this.ref(t, w.sub, dependantId), channel: 'KIORLY_APP' }).catch((e) => this.err(e));
-    const row = await (await this.store.vb()).upsert({ where: { holdRef }, update: {}, create: {
+    const create = {
       id: newId('kx_vb_'), sub: w.sub, dependantId, product: t.product, registrationId: t.registrationId, orgRef: t.orgRef, providerName: p.name, serviceRef: svc.serviceRef, serviceName: svc.name,
       startsAt: new Date(b.startsAt), endsAt: new Date(b.endsAt), holdRef, holdId: h.holdId, status: h.status, expiresAt: new Date(h.expiresAt), bookingRef: h.bookingRef ?? null,
       depositRequiredMinor: h.depositRequiredMinor ?? null, currency: h.currency ?? svc.currency,
-    } });
+    };
+    // A retry racing itself (same Idempotency-Key, two requests in flight) loses the insert on the unique holdRef: the booking exists, so answer with it (W532, red-first in vertical-booking-g6).
+    const row = await (await this.store.vb()).upsert({ where: { holdRef }, update: {}, create }).catch(async (e: { code?: string }) => {
+      const won = e?.code === 'P2002' ? await (await this.store.vb()).findUnique({ where: { holdRef } }) : null;
+      if (!won) throw e;
+      return won;
+    });
     return this.view(row);
   }
   private async own(sub: string, id: string) {
