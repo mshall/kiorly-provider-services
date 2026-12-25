@@ -10,6 +10,7 @@ import { CatalogService } from '../catalog/catalog-public';
 import { passportScaleOn } from '@kiorly/platform/common/passport-scale-flags';
 import { isPortRemote } from '@kiorly/platform/service-ports/service-ports-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
+import { PATIENT_MARKET_UNKNOWN, patientMarketStrict, resolvePatientMarket } from './patient-market';
 import { providerSitesOn, PROVIDER_SITES_VAR } from '../provider-sites/provider-sites-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
 import { MarketService } from '@kiorly/platform/market/market-public';
@@ -231,7 +232,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     await this.flags.assertEnabled('kiorly.marketplace', { market });
   }
 
-  async createIntent(sub: string, i: CreateIntentInput, g: BookingGrowthContext = {}) {
+  async createIntent(sub: string, i: CreateIntentInput, g: BookingGrowthContext = {}, owner: { patientMarket?: string } = {}) {
     const p = await this.prisma.provider.findUnique({ where: { id: i.providerId } });
     if (!p) throw notFound('PROVIDER_NOT_FOUND', 'Provider not found');
     await this.markets.assertLive(p.market);
@@ -243,7 +244,10 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     }
     if ((i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') await this.availability?.assertBookingOpen(p.market, { district: normalizeDistrict(p.area) ?? undefined }); // D01: a Clinic direct booking never asks the Marketplace availability handle // the market and district decision only: a named provider IS the supply, and its own status and category flags keep their specific answers (409 / FEATURE_DISABLED) below
     // Founder decision A (27 Nov 2026): a booking associates a patient with a provider of the SAME market only (the provider belongs to its country for life).
-    const patientMarket = (await this.prisma.patientProfile.findUnique({ where: { sub }, select: { market: true } }))?.market;
+    // F2 (W540): fail closed. The market comes from the owner (signed port input) or the local profile; when neither is known the booking is refused (the guard used to be skipped, and the profile the auth layer creates later defaults to EG).
+    const profileMarket = (await this.prisma.patientProfile.findUnique({ where: { sub }, select: { market: true } }))?.market;
+    const patientMarket = resolvePatientMarket(owner.patientMarket, profileMarket);
+    if (!patientMarket && patientMarketStrict()) throw forbidden('CROSS_MARKET_BOOKING', 'The patient market could not be established; a booking cannot be created until it is known', { providerMarket: p.market, reason: PATIENT_MARKET_UNKNOWN });
     if (patientMarket && patientMarket !== p.market) throw forbidden('CROSS_MARKET_BOOKING', 'This provider belongs to another country market; a booking cannot cross markets', { providerMarket: p.market, patientMarket });
     await this.assertChannelGate(i.channel, p.market);
     if (p.tenantId && (await this.flags.evaluate('clinic.kiorly_listing', { market: p.market, orgId: p.tenantId })).reason === 'OFF_ORG') throw forbidden('FEATURE_DISABLED', 'Listing paused', { key: 'clinic.kiorly_listing', scope: 'ORG' });

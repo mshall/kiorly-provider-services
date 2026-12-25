@@ -11,6 +11,9 @@ const SITE2 = 'https://www.clinic.example';
 const EVIL = 'https://evil.example';
 const SELF = 'http://localhost:4000';
 
+/** F2 (W540): the patient market must be known before a booking (the real app opens /me/profile first); these fixtures state it explicitly. */
+const knownMarket = (c: any, sub: string, n: number) => c.prisma.patientProfile.create({ data: { sub, phone: `+2010000${String(n).padStart(5, '0')}`, market: 'EG' } });
+
 describe('booking widget host (GRW-P1-G)', () => {
   let c: TestCtx; let dist: string;
   // CLINIC_LINK bookings answer to the provider-sites switch (founder decision 19 Dec 2026); it is OFF by default, so this suite turns it on for itself only.
@@ -167,7 +170,7 @@ describe('booking widget host (GRW-P1-G)', () => {
     it('slot and booking endpoints are rate limited in the shared Postgres limiter (429 + Retry-After)', async () => {
       process.env.WIDGET_RATE_SLOTS_PER_MIN = '3'; process.env.WIDGET_RATE_BOOKING_PER_MIN = '2';
       try {
-        const t = await tokenFor(); const auth = await c.as('sub_amira');
+        const t = await tokenFor(); const auth = await c.as('sub_amira'); await knownMarket(c, 'sub_amira', 1);
         for (let i = 0; i < 3; i++) await c.http().get('/api/v1/providers/lst_1/slots?typeId=typ_1').set(wh(t)).expect(200);
         const limited = await c.http().get('/api/v1/providers/lst_1/slots?typeId=typ_1').set(wh(t)).expect(429);
         expect(limited.body.code).toBe('GROWTH_RATE_LIMITED'); expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
@@ -189,7 +192,7 @@ describe('booking widget host (GRW-P1-G)', () => {
     });
 
     it('slot hoarding: one person can hold at most maxActiveHoldsPerPhone slots through widgets', async () => {
-      const t = await tokenFor(); const auth = await c.as('sub_amira');
+      const t = await tokenFor(); const auth = await c.as('sub_amira'); await knownMarket(c, 'sub_amira', 1);
       const post = (i: number) => c.http().post('/api/v1/bookings').set({ ...wh(t), ...auth }).send({ providerId: 'lst_1', typeId: 'typ_1', startsAt: c.kiorly.slots[i]!.startsAt, endsAt: c.kiorly.slots[i]!.endsAt });
       for (let i = 0; i < 3; i++) await post(i).expect(201);
       expect((await post(3).expect(429)).body.code).toBe('WIDGET_HOLD_LIMIT');
@@ -218,7 +221,7 @@ describe('booking widget host (GRW-P1-G)', () => {
     it('DOUBLE-BOOKING: many widgets race for one slot, exactly one wins, every other gets SLOT_TAKEN with alternatives', async () => {
       c.kiorly.exclusiveHolds = true; process.env.WIDGET_RATE_BOOKING_PER_MIN = '1000'; // the racers stand for different visitors; the per-IP ceiling has its own test
       const racers = 12; const slot = c.kiorly.slots[0]!;
-      const people = await Promise.all(Array.from({ length: racers }, async (_, i) => ({ sub: `sub_race_${i}`, auth: await c.as(`sub_race_${i}`), t: await tokenFor(i % 2 ? SITE : SITE2) })));
+      const people = await Promise.all(Array.from({ length: racers }, async (_, i) => { await knownMarket(c, `sub_race_${i}`, 100 + i); return { sub: `sub_race_${i}`, auth: await c.as(`sub_race_${i}`), t: await tokenFor(i % 2 ? SITE : SITE2) }; }));
       const res = await Promise.all(people.map((p) => c.http().post('/api/v1/bookings').set({ ...wh(p.t), ...p.auth }).send({ providerId: 'lst_1', typeId: 'typ_1', startsAt: slot.startsAt, endsAt: slot.endsAt })));
       const won = res.filter((r) => r.status === 201); const lost = res.filter((r) => r.status === 409);
       expect(won).toHaveLength(1); expect(lost).toHaveLength(racers - 1);

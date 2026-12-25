@@ -85,6 +85,8 @@ store.
 
 ## Limits / next step (honest)
 
+- **Update W540 (AH-C2 F3):** with platform 0.30.0 and `KIORLY_FLAGS_SNAPSHOT_MODE=and` the snapshot now RESTRICTS the local flag decision (`local AND snapshot`, never enables); see `docs/AH_C2_F1_F3_CLOSURE.md`. The bullet below describes the default (mode unset), which is unchanged.
+
 - Provider call sites still evaluate through `@kiorly/platform` `FlagsService` (local `FlagDefinition`/`FlagValue`
   tables). This delivery provides the consumer, boot wiring and observability; routing provider flag reads through
   `FlagSnapshotConsumer.evaluate()` (or an LKG overlay in the shared control-plane module) is the remaining provider /
