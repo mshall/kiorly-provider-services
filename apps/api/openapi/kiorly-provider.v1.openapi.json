@@ -15,6 +15,73 @@
         ]
       }
     },
+    "/api/v1/admin/provider-availability/policies": {
+      "get": {
+        "operationId": "ProviderAvailabilityController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "PMA policy versions (read only)",
+        "tags": [
+          "provider-availability"
+        ]
+      },
+      "post": {
+        "operationId": "ProviderAvailabilityController_create",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create a new policy version",
+        "tags": [
+          "provider-availability"
+        ]
+      }
+    },
+    "/api/v1/admin/provider-availability/snapshot": {
+      "get": {
+        "operationId": "ProviderAvailabilityController_snapshot",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        },
+        "summary": "Signed snapshot of the policy set",
+        "tags": [
+          "provider-availability"
+        ]
+      }
+    },
     "/api/v1/internal/ports/{port}/{op}": {
       "post": {
         "operationId": "PortServerController_handle",
@@ -37208,7 +37275,9 @@
             "type": "string",
             "enum": [
               "ar",
-              "en"
+              "en",
+              "fr",
+              "es"
             ]
           }
         }
@@ -37265,7 +37334,9 @@
             "type": "string",
             "enum": [
               "ar",
-              "en"
+              "en",
+              "fr",
+              "es"
             ]
           }
         },
