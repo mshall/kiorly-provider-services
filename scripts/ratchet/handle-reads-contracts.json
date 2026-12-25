@@ -1,22 +1,129 @@
 {
- "schema": 1,
- "rule": "R7",
- "_doc": "Replacement contract per foreign table reached through an injected handle (W288, 25 Dec 2026). One row per delegate in handle-reads-baseline.json; scripts/handle-reads-guard.mjs fails when a baseline delegate has no row here, so no foreign-table access is debt without an owner and a target. Waves are ordered by risk (W1 lowest). Hand-written; the plan with contract shapes, owners and the order is Clinic _docs/service-separation/PROVIDER_HANDLE_READS_MIGRATION_PLAN_2026-12-25.md. Table owners follow the AH-C2 ledger (@kiorly/platform model-databases.json).",
- "delegates": {
-  "growthSlug": { "owner": "MARKETPLACE", "replacement": "event-snapshot", "contract": "growth.slug-projection.v1", "wave": "W1", "note": "provider-owned projection of (entityType, slug) to entityId, fed by a signed event from the owner; widget resolves locally" },
-  "growthConfigVersion": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "growth.widget-policy.v1", "wave": "W1", "note": "latest published widget policy as a versioned read; the existing fallback stays the degraded answer" },
-  "review": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "reviews.public-summary.v1", "wave": "W2", "note": "public, visible reviews and rating inputs only (no patient identifiers); the site publisher consumes the same shape as snapshot input" },
-  "analyticsEvent": { "owner": "MARKETPLACE", "replacement": "event-and-versioned-api", "contract": "analytics.event.v1 (write, signed outbox event) and analytics.funnel-summary.v1 (read)", "wave": "W3", "note": "telemetry: writes become best-effort events, the funnel read becomes an owner summary with a market filter" },
-  "surgicalActorScope": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "professional.workspace-scopes.v1", "wave": "W4", "note": "facility scopes of a subject; authorisation input, fail closed to an empty scope when the owner is unavailable" },
-  "travelAgencyMember": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "professional.workspace-scopes.v1", "wave": "W4", "note": "agency membership of a subject; same contract as surgicalActorScope" },
-  "travelAgency": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "professional.workspace-scopes.v1", "wave": "W4", "note": "agency display data inside the scopes answer" },
-  "travelAgreement": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "professional.workspace-scopes.v1", "wave": "W4", "note": "agreements of an organisation, read inside the scopes answer" },
-  "surgicalCase": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "professional.workspace-cases.v1", "wave": "W4", "note": "case summaries for a clinician workspace; owner returns only the fields the screen shows" },
-  "surgicalProcedure": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "professional.workspace-cases.v1", "wave": "W4", "note": "published procedure catalogue rows, read inside the workspace answer" },
-  "surgicalQuotation": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "professional.workspace-cases.v1", "wave": "W4", "note": "quotation summaries inside the workspace answer" },
-  "raDispute": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "professional.workspace-cases.v1", "wave": "W4", "note": "dispute summaries inside the workspace answer" },
-  "sharedRecord": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "records.metadata.v1 (describe, labReports, releasedDocuments, resolveLabResult)", "wave": "W5", "note": "vault metadata only, signed port; classification by DeepSeek in AH-C2.c D09; clinical review before change (G-07, G-08)" },
-  "recordShareConsent": { "owner": "MARKETPLACE", "replacement": "versioned-api", "contract": "consent.revoked-scope.v1", "wave": "W5", "note": "revoked-consent check for lab results sharing; unavailable owner must block sharing (fail closed), never allow" },
-  "verticalBooking": { "owner": "MARKETPLACE", "replacement": "ownership-move", "contract": "ownership move to PROVIDER (ZoneReads already names PROVIDER; D11), additive data-split reassign plus backfill as in F-01", "wave": "W6", "note": "the provider vertical port is the only writer; moving the table removes reads and writes together; TEST window, restore point, expand then contract" }
- }
+  "schema": 1,
+  "rule": "R7",
+  "_doc": "Replacement contract per foreign table reached through an injected handle (W288, 25 Dec 2026). One row per delegate in handle-reads-baseline.json; scripts/handle-reads-guard.mjs fails when a baseline delegate has no row here, so no foreign-table access is debt without an owner and a target. Waves are ordered by risk (W1 lowest). Hand-written; the plan with contract shapes, owners and the order is Clinic _docs/service-separation/PROVIDER_HANDLE_READS_MIGRATION_PLAN_2026-12-25.md. Table owners follow the AH-C2 ledger (@kiorly/platform model-databases.json).",
+  "delegates": {
+    "growthSlug": {
+      "owner": "MARKETPLACE",
+      "replacement": "event-snapshot",
+      "contract": "growth.slug-projection.v1",
+      "wave": "W1",
+      "note": "provider-owned projection of (entityType, slug) to entityId, fed by a signed event from the owner; widget resolves locally"
+    },
+    "growthConfigVersion": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "growth.widget-policy.v1",
+      "wave": "W1",
+      "note": "latest published widget policy as a versioned read; the existing fallback stays the degraded answer"
+    },
+    "review": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "reviews.public-summary.v1",
+      "wave": "W2",
+      "note": "public, visible reviews and rating inputs only (no patient identifiers); the site publisher consumes the same shape as snapshot input"
+    },
+    "analyticsEvent": {
+      "owner": "MARKETPLACE",
+      "replacement": "event-and-versioned-api",
+      "contract": "analytics.event.v1",
+      "wave": "W3",
+      "note": "telemetry: writes become best-effort events, the funnel read becomes an owner summary with a market filter",
+      "status": "MERGED (waves 1-3: provider PRs 142/145/146)"
+    },
+    "surgicalActorScope": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "professional.workspace-scopes.v1",
+      "wave": "W4",
+      "note": "facility scopes of a subject; authorisation input, fail closed to an empty scope when the owner is unavailable",
+      "status": "OUT_OF_SCOPE_DEFERRED",
+      "ownerDecision": "Coordinator ANSWER 2026-12-25 (0204Z): W4 professional workspace (surgical/travel) is OUT_OF_SCOPE_DEFERRED - not deleted; sites stay in the baseline; re-activates only by founder or coordinator ruling."
+    },
+    "travelAgencyMember": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "professional.workspace-scopes.v1",
+      "wave": "W4",
+      "note": "agency membership of a subject; same contract as surgicalActorScope",
+      "status": "OUT_OF_SCOPE_DEFERRED",
+      "ownerDecision": "Coordinator ANSWER 2026-12-25 (0204Z): W4 professional workspace (surgical/travel) is OUT_OF_SCOPE_DEFERRED - not deleted; sites stay in the baseline; re-activates only by founder or coordinator ruling."
+    },
+    "travelAgency": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "professional.workspace-scopes.v1",
+      "wave": "W4",
+      "note": "agency display data inside the scopes answer",
+      "status": "OUT_OF_SCOPE_DEFERRED",
+      "ownerDecision": "Coordinator ANSWER 2026-12-25 (0204Z): W4 professional workspace (surgical/travel) is OUT_OF_SCOPE_DEFERRED - not deleted; sites stay in the baseline; re-activates only by founder or coordinator ruling."
+    },
+    "travelAgreement": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "professional.workspace-scopes.v1",
+      "wave": "W4",
+      "note": "agreements of an organisation, read inside the scopes answer",
+      "status": "OUT_OF_SCOPE_DEFERRED",
+      "ownerDecision": "Coordinator ANSWER 2026-12-25 (0204Z): W4 professional workspace (surgical/travel) is OUT_OF_SCOPE_DEFERRED - not deleted; sites stay in the baseline; re-activates only by founder or coordinator ruling."
+    },
+    "surgicalCase": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "professional.workspace-cases.v1",
+      "wave": "W4",
+      "note": "case summaries for a clinician workspace; owner returns only the fields the screen shows",
+      "status": "OUT_OF_SCOPE_DEFERRED",
+      "ownerDecision": "Coordinator ANSWER 2026-12-25 (0204Z): W4 professional workspace (surgical/travel) is OUT_OF_SCOPE_DEFERRED - not deleted; sites stay in the baseline; re-activates only by founder or coordinator ruling."
+    },
+    "surgicalProcedure": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "professional.workspace-cases.v1",
+      "wave": "W4",
+      "note": "published procedure catalogue rows, read inside the workspace answer",
+      "status": "OUT_OF_SCOPE_DEFERRED",
+      "ownerDecision": "Coordinator ANSWER 2026-12-25 (0204Z): W4 professional workspace (surgical/travel) is OUT_OF_SCOPE_DEFERRED - not deleted; sites stay in the baseline; re-activates only by founder or coordinator ruling."
+    },
+    "surgicalQuotation": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "professional.workspace-cases.v1",
+      "wave": "W4",
+      "note": "quotation summaries inside the workspace answer",
+      "status": "OUT_OF_SCOPE_DEFERRED",
+      "ownerDecision": "Coordinator ANSWER 2026-12-25 (0204Z): W4 professional workspace (surgical/travel) is OUT_OF_SCOPE_DEFERRED - not deleted; sites stay in the baseline; re-activates only by founder or coordinator ruling."
+    },
+    "raDispute": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "professional.workspace-cases.v1",
+      "wave": "W4",
+      "note": "dispute summaries inside the workspace answer",
+      "status": "OUT_OF_SCOPE_DEFERRED",
+      "ownerDecision": "Coordinator ANSWER 2026-12-25 (0204Z): W4 professional workspace (surgical/travel) is OUT_OF_SCOPE_DEFERRED - not deleted; sites stay in the baseline; re-activates only by founder or coordinator ruling."
+    },
+    "sharedRecord": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "records.metadata.v1 (describe, labReports, releasedDocuments, resolveLabResult)",
+      "wave": "W5",
+      "note": "vault metadata only, signed port; classification by DeepSeek in AH-C2.c D09; clinical review before change (G-07, G-08)"
+    },
+    "recordShareConsent": {
+      "owner": "MARKETPLACE",
+      "replacement": "versioned-api",
+      "contract": "consent.revoked-scope.v1",
+      "wave": "W5",
+      "note": "revoked-consent check for lab results sharing; unavailable owner must block sharing (fail closed), never allow"
+    },
+    "verticalBooking": {
+      "owner": "MARKETPLACE",
+      "replacement": "ownership-move",
+      "contract": "ownership move to PROVIDER (ZoneReads already names PROVIDER; D11), additive data-split reassign plus backfill as in F-01",
+      "wave": "W6",
+      "note": "the provider vertical port is the only writer; moving the table removes reads and writes together; TEST window, restore point, expand then contract"
+    }
+  }
 }
