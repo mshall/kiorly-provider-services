@@ -1,0 +1,373 @@
+// AH-C2 N5 (W546): the group-wide copy / verify / replay tool. Unit tests always run. The database tests run when GROUP_SYNC_TEST_PG is set to an ADMIN url of a throwaway Postgres
+// (they create and remove their own databases). Synthetic rows only. FIXTURE_TESTED. The same suites are then run against MUTATED copies of the tool (kill-mutation checks): every
+// mutant of the comparison logic, the identity guard, the write guard, the verification and the dry-run default must make a suite fail, otherwise the suite does not prove that behaviour.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as real from './provider-group-sync.mjs';
+
+const SELF = fileURLToPath(new URL('./provider-group-sync.mjs', import.meta.url));
+const at = (hh) => `2026-12-25 ${hh}:00:00`;
+const TS = 'timestamp(3) without time zone';
+const spec = (o = {}) => ({ name: 'Parent', pk: ['id'], cols: ['id', 'orgRef', 'name', 'createdAt', 'updatedAt'], types: { id: 'text', orgRef: 'text', name: 'text', createdAt: TS, updatedAt: TS }, pgTypes: { id: 'text', orgRef: 'text', name: 'text', createdAt: TS, updatedAt: TS }, version: true, identity: ['orgRef', 'createdAt'], insertOnly: false, missingInTarget: [], seqs: [], ...o });
+const row = (o = {}) => ({ id: 'p1', orgRef: 'org_a', name: 'secret-name', createdAt: at('08'), updatedAt: at('10'), ...o });
+
+/** Pure logic checks (no database). Throws on the first failure. */
+export function logicChecks(m) {
+  const one = (s, t, opt, sp = spec()) => m.classifyTable(sp, [s], t, opt).rows[0];
+  const base = row();
+  assert.equal(one(base, []).outcome, 'INSERT');
+  assert.equal(one(base, [base]).outcome, 'SAME');
+  // newer-wins: strictly newer updates, older is kept, equal-but-different is a conflict (never overwritten)
+  const u = one(row({ name: 'other', updatedAt: at('11') }), [base]); assert.equal(u.outcome, 'UPDATE'); assert.deepEqual(u.columns, ['name', 'updatedAt']);
+  assert.equal(one(base, [row({ name: 'other', updatedAt: at('11') })]).outcome, 'KEPT_TARGET_NEWER');
+  assert.equal(one(row({ name: 'other' }), [base]).outcome, 'SAME_VERSION_DIFFERENT');
+  assert.equal(m.classifyTable(spec(), [row({ name: 'other' })], [base]).conflicts, 1);
+  // a row never changes tenant: any identity column difference is IDENTITY_MISMATCH even when the source is newer
+  for (const [k, v] of [['orgRef', 'org_b'], ['createdAt', at('09')]]) {
+    const r = one(row({ [k]: v, updatedAt: at('12') }), [base]);
+    assert.equal(r.outcome, 'IDENTITY_MISMATCH', `identity column ${k}`); assert.deepEqual(r.columns.filter((c) => c === k), [k]);
+  }
+  // a table without a version column: equal rows are SAME, a differing row is ambiguous, a kernel (insert-only) table keeps the target row
+  const nv = spec({ name: 'Event', cols: ['id', 'kind', 'createdAt'], types: { id: 'text', kind: 'text', createdAt: TS }, version: false, identity: ['createdAt'] });
+  assert.equal(one({ id: 'e1', kind: 'a', createdAt: at('08') }, [{ id: 'e1', kind: 'b', createdAt: at('08') }], undefined, nv).outcome, 'SAME_VERSION_DIFFERENT');
+  assert.equal(one({ id: 'e1', kind: 'a', createdAt: at('08') }, [{ id: 'e1', kind: 'a', createdAt: at('08') }], undefined, nv).outcome, 'SAME');
+  assert.equal(one({ id: 'e1', kind: 'a', createdAt: at('08') }, [{ id: 'e1', kind: 'b', createdAt: at('08') }], undefined, { ...nv, insertOnly: true }).outcome, 'KEPT_TARGET_NEWER');
+  // a terminal state going back, a backup that misses an old row, a column the target lacks
+  const vb = spec({ name: 'VerticalBooking', cols: ['id', 'status', 'updatedAt'], types: { id: 'text', status: 'text', updatedAt: TS }, identity: [] });
+  assert.equal(one({ id: 'v', status: 'HELD', updatedAt: at('12') }, [{ id: 'v', status: 'CONFIRMED', updatedAt: at('11') }], undefined, vb).outcome, 'STATE_REGRESSION');
+  assert.equal(one({ id: 'v', status: 'CONFIRMED', updatedAt: at('12') }, [{ id: 'v', status: 'HELD', updatedAt: at('11') }], undefined, vb).outcome, 'UPDATE');
+  assert.equal(one({ id: 'v', status: 'HELD', updatedAt: at('12') }, [{ id: 'v', status: 'CONFIRMED', updatedAt: at('11') }], undefined, spec({ name: 'Other' })).outcome, 'UPDATE', 'the state guard belongs to the named table only');
+  const since = m.tsMs(at('11'));
+  assert.equal(one(base, [], { since }).outcome, 'BACKUP_GAP');
+  assert.equal(one(row({ updatedAt: at('12') }), [], { since }).outcome, 'INSERT');
+  assert.equal(one(base, [], { since }, nv).outcome, 'INSERT', 'a table without a version has no backup gap');
+  assert.equal(one(base, [base], undefined, spec({ missingInTarget: ['note'] })).outcome, 'COLUMN_MISSING_IN_TARGET');
+  // determinism: shuffled input, same output and digest; no value appears in a plan
+  const a = row({ id: 'p1', updatedAt: at('12') }); const b = row({ id: 'p2', updatedAt: at('12') }); const d = row({ id: 'p3', updatedAt: at('12') });
+  assert.deepEqual(m.classifyTable(spec(), [d, a, b], []).rows.map((r) => r.id), ['p1', 'p2', 'p3']);
+  const pl = (rows) => [{ spec: spec(), plan: m.classifyTable(spec(), rows, []), versions: new Map(rows.map((r) => [r.id, r.updatedAt])) }];
+  assert.equal(m.planDigest(pl([d, a, b])), m.planDigest(pl([a, b, d])));
+  assert.notEqual(m.planDigest(pl([a])), m.planDigest(pl([a, b])));
+  assert.ok(!JSON.stringify(m.classifyTable(spec(), [row({ name: 'secret-name', updatedAt: at('12') })], [base])).includes('secret-name'));
+  // table digest: order independent, sensitive to every column and to NULL versus empty text
+  assert.equal(m.tableDigest(spec(), [a, b]), m.tableDigest(spec(), [b, a]));
+  for (const c of ['orgRef', 'name', 'updatedAt']) assert.notEqual(m.tableDigest(spec(), [a]), m.tableDigest(spec(), [{ ...a, [c]: 'zz' }]), `digest sees ${c}`);
+  assert.notEqual(m.tableDigest(spec(), [{ ...a, name: null }]), m.tableDigest(spec(), [{ ...a, name: '' }]));
+  // timestamp texts of different precision compare as times, not as strings
+  assert.equal(m.tsMs('2026-12-25 10:00:00.5') > m.tsMs('2026-12-25 10:00:00'), true);
+  assert.equal(m.tsMs('2026-12-25 10:00:00.5') < m.tsMs('2026-12-25 10:00:01'), true);
+  assert.equal(one(row({ updatedAt: '2026-12-25 10:00:00.5', name: 'x' }), [row({ updatedAt: '2026-12-25 10:00:00' })]).outcome, 'UPDATE');
+  // foreign-key order: parents first, then by name; a cycle does not hang
+  assert.deepEqual(m.fkOrder(['Child', 'Event', 'Parent'], [['Child', 'Parent'], ['Event', 'Parent']]), ['Parent', 'Child', 'Event']);
+  assert.deepEqual(m.fkOrder(['B', 'A'], []), ['A', 'B']);
+  assert.deepEqual(m.fkOrder(['B', 'A'], [['A', 'B'], ['B', 'A']]), ['A', 'B']);
+  // the write statement carries the guards
+  const sql = m.applySql(spec());
+  assert.match(sql, /ON CONFLICT \("id"\) DO UPDATE SET "name" = EXCLUDED\."name", "updatedAt" = EXCLUDED\."updatedAt"/);
+  assert.match(sql, /"Parent"\."updatedAt" < EXCLUDED\."updatedAt"/); assert.match(sql, /"Parent"\."orgRef" IS NOT DISTINCT FROM EXCLUDED\."orgRef"/);
+  assert.match(sql, /OVERRIDING SYSTEM VALUE/); assert.ok(!/"orgRef" = EXCLUDED/.test(sql), 'an identity column is never in SET');
+  assert.match(m.applySql(vb), /NOT \("VerticalBooking"\."status" IN \('CONFIRMED', 'EXPIRED', 'RELEASED'\) AND EXCLUDED\."status" = 'HELD'\)/);
+  assert.match(m.applySql(nv), /DO NOTHING$/); assert.match(m.applySql({ ...spec(), insertOnly: true }), /DO NOTHING$/);
+  assert.deepEqual(m.IDENTITY_NAMES, ['sub', 'dependantId', 'ownerSub', 'organizationId', 'orgRef', 'orgId', 'clinicId', 'tenantId', 'createdAt']);
+  assert.deepEqual(Object.keys(m.STATE_GUARDS), ['VerticalBooking']);
+  // table list: group from the map, kernel only on request, explicit list
+  const map = () => ({ A: 'PROVIDER', B: 'PROVIDER', C: 'PLATFORM', K: 'ALL' });
+  assert.deepEqual(m.resolveTables({ map: 'x', group: 'PROVIDER' }, map).names, ['A', 'B']);
+  assert.deepEqual(m.resolveTables({ map: 'x', group: 'PROVIDER', kernel: true }, map).names, ['A', 'B', 'K']);
+  assert.equal(m.resolveTables({ map: 'x', kernel: true }, map).kernel.has('K'), true);
+  assert.deepEqual(m.resolveTables({ tables: 'Z,Y,Z' }).names, ['Y', 'Z']);
+}
+
+test('logic: newer-wins classification, identity guard, conflicts, digests, foreign-key order, write statement', () => logicChecks(real));
+
+/** Argument and refusal checks (no connection is made by the real tool). */
+export async function mainChecks(real) {
+  const out = []; const log = (s) => out.push(s);
+  const env = { SYNC_SOURCE_URL: 'postgresql://u:p@127.0.0.1:1/a', SYNC_TARGET_URL: 'postgresql://u:p@127.0.0.1:1/b' };
+  assert.equal(await real.main([], {}, log), 2);
+  assert.equal(await real.main(['copy', '--tables', 'A'], {}, log), 2);
+  assert.equal(await real.main(['copy'], env, log), 2, 'a table list is required');
+  assert.equal(await real.main(['copy', '--tables', 'A', '--bogus'], env, log), 2);
+  assert.equal(await real.main(['replay', '--tables', 'A'], env, log), 2, 'replay needs the cutover time');
+  assert.equal(await real.main(['copy', '--tables', 'A', '--since', at('10')], env, log), 2, '--since belongs to replay');
+  assert.equal(await real.main(['replay', '--tables', 'A', '--since', 'not-a-time'], env, log), 2);
+  assert.equal(await real.main(['verify', '--tables', 'A', '--apply'], env, log), 2);
+  assert.equal(await real.main(['verify', '--tables', 'A', '--mode', 'other'], env, log), 2);
+  const same = { SYNC_SOURCE_URL: 'postgresql://u:p@127.0.0.1:1/shared', SYNC_TARGET_URL: 'postgresql://u:p@127.0.0.1:1/shared' };
+  assert.equal(await real.main(['copy', '--tables', 'A', '--apply', '--confirm-target', 'shared'], same, log), 4);
+  assert.match(out.at(-1), /SAME_DATABASE/);
+  assert.ok(!out.join('\n').includes('u:p'), 'no connection string is printed');
+}
+
+test('main: usage, missing input, same database refused, flags that belong to other commands (no connection is made)', () => mainChecks(real));
+
+const ADMIN = process.env.GROUP_SYNC_TEST_PG;
+const dbTest = ADMIN ? test : test.skip;
+const T = '"createdAt" TIMESTAMP(3) NOT NULL DEFAULT \'2026-12-25 08:00:00\'';
+const U = '"updatedAt" TIMESTAMP(3) NOT NULL';
+const DDL = `
+CREATE TABLE "Parent" ("id" TEXT PRIMARY KEY, "orgRef" TEXT NOT NULL, "name" TEXT NOT NULL, ${T}, ${U});
+CREATE TABLE "Child" ("id" TEXT PRIMARY KEY, "parentId" TEXT NOT NULL REFERENCES "Parent"("id"), "orgRef" TEXT NOT NULL, "qty" INT NOT NULL, "amount" NUMERIC(20,6), "meta" JSONB, "tags" TEXT[], ${T}, ${U});
+CREATE TABLE "Event" ("id" TEXT PRIMARY KEY, "parentId" TEXT NOT NULL REFERENCES "Parent"("id"), "kind" TEXT NOT NULL, ${T});
+CREATE TABLE "Counter" ("id" INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "label" TEXT NOT NULL, ${U});
+CREATE TABLE "OutboxEvent" ("id" TEXT PRIMARY KEY, "aggregateType" TEXT NOT NULL, "status" TEXT NOT NULL, ${T});
+CREATE TABLE "VerticalBooking" ("id" TEXT PRIMARY KEY, "sub" TEXT NOT NULL, "orgRef" TEXT NOT NULL, "holdRef" TEXT NOT NULL UNIQUE, "status" TEXT NOT NULL, ${T}, ${U});
+CREATE TABLE "Other" ("id" TEXT PRIMARY KEY);`;
+const TABLES = ['Parent', 'Child', 'Event', 'Counter', 'OutboxEvent', 'VerticalBooking'];
+
+/** Database checks against a REAL PostgreSQL. `m` is the module under test (the real tool or a mutant). Throws on the first failure. */
+export async function dbChecks(m, admin) {
+  const { default: pg } = await import('pg');
+  const stamp = `${process.pid}_${Math.random().toString(36).slice(2, 8)}`; const P = `gs_plat_${stamp}`; const Q = `gs_prov_${stamp}`;
+  const urlOf = (db) => { const u = new URL(admin); u.pathname = `/${db}`; return u.toString(); };
+  const root = new pg.Client({ connectionString: admin }); await root.connect();
+  await root.query(`CREATE DATABASE "${P}"`); await root.query(`CREATE DATABASE "${Q}"`);
+  const plat = new pg.Client({ connectionString: urlOf(P) }); const prov = new pg.Client({ connectionString: urlOf(Q) });
+  await plat.connect(); await prov.connect();
+  const dir = mkdtempSync(join(tmpdir(), 'gs-')); const mapFile = join(dir, 'map.json');
+  writeFileSync(mapFile, JSON.stringify({ Parent: 'PROVIDER', Child: 'PROVIDER', Event: 'PROVIDER', Counter: 'PROVIDER', VerticalBooking: 'PROVIDER', OutboxEvent: 'ALL', Other: 'PLATFORM' }));
+  try {
+    await plat.query(DDL); await prov.query(DDL);
+    // fixture writes bypass the user triggers (replica role) so that the source guard below never gets in the way of the fixtures
+    const fx = async (c, sql, params) => { await c.query("SET session_replication_role = 'replica'"); try { return await c.query(sql, params); } finally { await c.query("SET session_replication_role = 'origin'"); } };
+    const guardSource = async (c) => { await c.query(`CREATE OR REPLACE FUNCTION no_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'the source was written'; END $$`); for (const t of TABLES) await c.query(`CREATE OR REPLACE TRIGGER no_write BEFORE INSERT OR UPDATE OR DELETE ON "${t}" FOR EACH STATEMENT EXECUTE FUNCTION no_write()`); };
+    const unguard = async (c) => { for (const t of TABLES) await c.query(`DROP TRIGGER IF EXISTS no_write ON "${t}"`); };
+    const snap = async (c) => { const r = []; for (const t of [...TABLES, 'Other']) r.push((await c.query(`SELECT md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) AS d FROM "${t}" x`)).rows[0].d); return r.join(','); };
+    const count = async (c, t) => (await c.query(`SELECT count(*)::int AS n FROM "${t}"`)).rows[0].n;
+    const out = []; const log = (s) => { try { out.push(JSON.parse(s)); } catch { out.push({ text: s }); } }; const last = () => out.at(-1);
+    const run = (cmd, extra, env) => m.main([cmd, '--map', mapFile, ...extra], env, log);
+    const envCopy = { SYNC_SOURCE_URL: urlOf(P), SYNC_TARGET_URL: urlOf(Q), KX_ENV: 'test' };
+    const envBack = { SYNC_SOURCE_URL: urlOf(Q), SYNC_TARGET_URL: urlOf(P), KX_ENV: 'test' };
+
+    // ---- the platform database: the owner of the data before the cutover
+    await fx(plat, `INSERT INTO "Parent" VALUES ('p1','org_a','secret-name-1','2026-12-25 08:00:00','2026-12-25 09:00:00'), ('p2','org_b','secret-name-2','2026-12-25 08:00:00','2026-12-25 09:00:00')`);
+    await fx(plat, `INSERT INTO "Child" VALUES ('c1','p1','org_a',5,12.500000,'{"k":[1,2]}','{a,b}','2026-12-25 08:00:00','2026-12-25 09:00:00'), ('c2','p2','org_b',7,NULL,NULL,NULL,'2026-12-25 08:00:00','2026-12-25 09:00:00')`);
+    await fx(plat, `INSERT INTO "Event" VALUES ('e1','p1','created','2026-12-25 08:30:00')`);
+    await fx(plat, `INSERT INTO "Counter" ("label","updatedAt") VALUES ('one','2026-12-25 09:00:00'), ('two','2026-12-25 09:00:00'), ('three','2026-12-25 09:00:00')`);
+    await fx(plat, `INSERT INTO "OutboxEvent" VALUES ('o1','Parent','PENDING','2026-12-25 08:00:00'), ('o2','Wallet','PENDING','2026-12-25 08:00:00')`);
+    await fx(plat, `INSERT INTO "VerticalBooking" VALUES ('v1','sub_a','org_a','hold_1','CONFIRMED','2026-12-25 08:00:00','2026-12-25 11:00:00')`);
+    await fx(plat, `INSERT INTO "Other" VALUES ('x1')`);
+    await guardSource(plat); // any write to the SOURCE raises: a tool that writes the source fails here, not silently
+    const platBefore = await snap(plat); const provBefore = await snap(prov);
+
+    // ---- COPY: dry-run default, refusals, then one confirmed write
+    assert.equal(await run('copy', ['--kernel'], envCopy), 0);
+    assert.equal(last().status, 'PLANNED'); assert.equal(last().dryRun, true); assert.equal(last().counts.INSERT, 10, 'every owned row is planned, the outbox row of another aggregate is not');
+    const digest = last().digest; assert.deepEqual(await snap(prov), provBefore);
+    assert.ok(!/secret-name|org_a|org_b/.test(JSON.stringify(last())), 'no value is printed');
+    assert.equal(await run('copy', ['--kernel'], envCopy), 0); assert.equal(last().digest, digest, 'deterministic');
+    assert.equal(await run('copy', ['--kernel', '--apply'], { ...envCopy, KX_ENV: undefined }), 4); assert.equal(last().reason, 'ENVIRONMENT_NOT_AUTHORISED');
+    for (const bad of ['live', 'prod', 'TEST']) { assert.equal(await run('copy', ['--apply', '--confirm-target', Q], { ...envCopy, KX_ENV: bad }), 4); assert.equal(last().reason, 'ENVIRONMENT_NOT_AUTHORISED', bad); }
+    assert.equal(await run('copy', ['--apply'], envCopy), 4); assert.equal(last().reason, 'WRITE_NOT_CONFIRMED');
+    assert.equal(await run('copy', ['--apply', '--confirm-target', P], envCopy), 4); assert.equal(last().reason, 'WRITE_NOT_CONFIRMED');
+    assert.equal(await run('copy', ['--apply', '--confirm-target', Q], { ...envCopy, SYNC_TARGET_URL: urlOf(P) }), 4); assert.equal(last().reason, 'SAME_DATABASE');
+    assert.deepEqual(await snap(prov), provBefore); assert.deepEqual(await snap(plat), platBefore);
+    await plat.query('CREATE TABLE "Extra" ("id" TEXT PRIMARY KEY)');
+    assert.equal(await m.main(['copy', '--tables', 'Extra'], envCopy, log), 4); assert.equal(last().reason, 'TARGET_TABLE_MISSING'); await plat.query('DROP TABLE "Extra"');
+    assert.equal(await run('copy', ['--kernel', '--apply', '--confirm-target', Q], envCopy), 0);
+    assert.equal(last().status, 'APPLIED'); assert.equal(last().written, 10); assert.equal(await count(prov, 'OutboxEvent'), 1, 'only the outbox rows of this group move'); assert.equal(await count(prov, 'Other'), 0, 'a table of another owner never moves');
+    assert.deepEqual(await snap(plat), platBefore, 'the source is unchanged');
+    assert.equal(await run('copy', ['--kernel', '--apply', '--confirm-target', Q], envCopy), 0); assert.equal(last().status, 'UP_TO_DATE'); assert.equal(last().written, 0);
+    assert.equal(await run('verify', ['--kernel', '--mode', 'equal'], envCopy), 0); assert.equal(last().status, 'VERIFIED');
+    assert.equal((await prov.query(`INSERT INTO "Counter" ("label","updatedAt") VALUES ('probe','2026-12-25 13:00:00') RETURNING "id"`)).rows[0].id, 4, 'the identity sequence continues after the copied rows');
+    await prov.query(`DELETE FROM "Counter" WHERE "id" = 4`);
+    // verification sees a column that changed without a version, and a missing row; a second copy repairs the missing row
+    await prov.query(`UPDATE "Child" SET "qty" = 99 WHERE "id" = 'c1'`);
+    assert.equal(await run('verify', ['--mode', 'equal'], envCopy), 5); assert.equal(last().status, 'MISMATCH'); assert.equal(last().bad[0].table, 'Child');
+    await prov.query(`UPDATE "Child" SET "qty" = 5 WHERE "id" = 'c1'`);
+    await prov.query(`DELETE FROM "Child" WHERE "id" = 'c2'`);
+    assert.equal(await run('verify', ['--mode', 'equal'], envCopy), 5); assert.deepEqual(last().bad[0].missing, ['c2']);
+    assert.equal(await run('copy', ['--apply', '--confirm-target', Q], envCopy), 0); assert.equal(last().written, 1);
+    assert.equal(await run('verify', ['--mode', 'equal'], envCopy), 0);
+    await unguard(plat);
+
+    // ---- the Provider writes after the cutover (T0 = 12:00), the platform side also changes one row
+    const T0 = '2026-12-25T12:00:00Z';
+    await prov.query(`UPDATE "Parent" SET "name" = 'secret-new-p1', "updatedAt" = '2026-12-25 13:00:00' WHERE "id" = 'p1'`);          // newer in the Provider: UPDATE
+    await prov.query(`INSERT INTO "Parent" VALUES ('p3','org_a','secret-p3','2026-12-25 12:30:00','2026-12-25 13:00:00')`);        // new parent
+    await prov.query(`INSERT INTO "Child" VALUES ('a_child3','p3','org_a',1,NULL,'{"n":1}','{x}','2026-12-25 12:30:00','2026-12-25 13:00:00')`); // a child whose id sorts before its parent's table: foreign-key order
+    await prov.query(`INSERT INTO "Event" VALUES ('e2','p3','after','2026-12-25 12:31:00')`);
+    await prov.query(`INSERT INTO "VerticalBooking" VALUES ('v2','sub_b','org_a','hold_2','HELD','2026-12-25 12:40:00','2026-12-25 12:40:00')`);
+    await prov.query(`INSERT INTO "Counter" ("label","updatedAt") VALUES ('five','2026-12-25 13:00:00')`);
+    await plat.query(`UPDATE "Parent" SET "name" = 'platform-later', "updatedAt" = '2026-12-25 14:00:00' WHERE "id" = 'p2'`);       // the platform copy is newer than the Provider's p2: kept
+    await guardSource(prov);
+    const platMid = await snap(plat); const provMid = await snap(prov);
+
+    // ---- REPLAY: dry run, the cutover time is required, a confirmed write, idempotence, verification
+    assert.equal(await run('replay', [], envBack), 2);
+    assert.equal(await run('replay', ['--since', T0], envBack), 0); assert.equal(last().status, 'PLANNED'); assert.equal(last().dryRun, true);
+    assert.equal(last().counts.INSERT, 5); assert.equal(last().counts.UPDATE, 1); assert.equal(last().counts.KEPT_TARGET_NEWER, 1); assert.equal(last().counts.SAME, 7);
+    assert.ok(!/secret-|org_a|org_b/.test(JSON.stringify(last())), 'no value is printed'); assert.deepEqual(await snap(plat), platMid);
+    assert.equal(await run('replay', ['--since', T0, '--apply'], envBack), 4); assert.equal(last().reason, 'WRITE_NOT_CONFIRMED');
+    assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', Q], envBack), 4); assert.equal(last().reason, 'WRITE_NOT_CONFIRMED'); assert.deepEqual(await snap(plat), platMid);
+    assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', P], { ...envBack, KX_ENV: 'live' }), 4); assert.equal(last().reason, 'ENVIRONMENT_NOT_AUTHORISED');
+    assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', P], { ...envBack, KX_ENV: 'live', GROUP_SYNC_LIVE_GATE_RECORD: 'recorded' }), 0, 'a LIVE write needs the recorded gate and then works'); assert.equal(last().written, 6);
+    // (the line above proved the gate record is honoured on this scratch pair; put the platform side back to the state before it, then run the TEST path)
+    await plat.query(`DELETE FROM "Event" WHERE "id" = 'e2'`); await plat.query(`DELETE FROM "Child" WHERE "id" = 'a_child3'`); await plat.query(`DELETE FROM "VerticalBooking" WHERE "id" = 'v2'`); await plat.query(`DELETE FROM "Counter" WHERE "label" = 'five'`); await plat.query(`DELETE FROM "Parent" WHERE "id" = 'p3'`);
+    await plat.query(`UPDATE "Parent" SET "name" = 'secret-name-1', "updatedAt" = '2026-12-25 09:00:00' WHERE "id" = 'p1'`);
+    assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', P], envBack), 0);
+    assert.equal(last().status, 'APPLIED'); assert.equal(last().written, 6);
+    const g = async (sql) => (await plat.query(sql)).rows;
+    assert.deepEqual(await g(`SELECT "name","orgRef" FROM "Parent" WHERE "id" IN ('p1','p2','p3') ORDER BY "id"`), [{ name: 'secret-new-p1', orgRef: 'org_a' }, { name: 'platform-later', orgRef: 'org_b' }, { name: 'secret-p3', orgRef: 'org_a' }]);
+    assert.equal((await g(`SELECT "qty","amount"::text AS a,"meta"::text AS m,"tags"::text AS t FROM "Child" WHERE "id" = 'a_child3'`))[0].m, '{"n": 1}');
+    assert.equal(await count(plat, 'Event'), 2); assert.equal(await count(plat, 'VerticalBooking'), 2);
+    assert.deepEqual(await snap(prov), provMid, 'the Provider database is never written by a replay');
+    assert.equal((await plat.query(`INSERT INTO "Counter" ("label","updatedAt") VALUES ('six','2026-12-25 15:00:00') RETURNING "id"`)).rows[0].id, 6, 'the platform sequence moved past the replayed row');
+    await plat.query(`DELETE FROM "Counter" WHERE "id" = 6`);
+    assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', P], envBack), 0); assert.equal(last().status, 'UP_TO_DATE'); assert.equal(last().written, 0);
+    assert.equal(await run('verify', ['--mode', 'covered'], envBack), 0); assert.equal(last().status, 'VERIFIED');
+    await plat.query(`DELETE FROM "Child" WHERE "id" = 'a_child3'`);
+    assert.equal(await run('verify', ['--mode', 'covered'], envBack), 5); assert.equal(last().bad[0].table, 'Child');
+    assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', P], envBack), 0); assert.equal(last().written, 1);
+
+    // ---- conflicts: each one is reported by id and column names, exit 3, and NOTHING is written (not even the valid rows of the same plan)
+    await prov.query("SET session_replication_role = 'replica'"); // fixtures on the guarded source from here on
+    const provNow = async () => snap(prov);
+    const conflict = async (name, fixture, undo, expect, extra = [], env = envBack) => {
+      await fixture();
+      try {
+        const before = await snap(plat); const provSnap = await provNow();
+        assert.equal(await run('replay', ['--since', T0, ...extra], env), 3, `${name} (plan)`); const plan = last();
+        assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', P, ...extra], env), 3, `${name} (apply)`);
+        assert.ok(['CONFLICTS', 'ABORTED'].includes(last().status), name); assert.equal(last().applied ?? 0, 0);
+        assert.deepEqual(await snap(plat), before, `${name}: nothing written`); assert.deepEqual(await provNow(), provSnap);
+        expect(plan, last());
+      } finally { await undo(); }
+    };
+    const findRow = (plan, table, outcome) => plan.tablesWithChanges.find((t) => t.table === table).rows.find((r) => r.outcome === outcome);
+    await conflict('tenant change', () => prov.query(`UPDATE "Parent" SET "orgRef" = 'org_b', "updatedAt" = '2026-12-25 15:00:00' WHERE "id" = 'p1'`), () => prov.query(`UPDATE "Parent" SET "orgRef" = 'org_a', "updatedAt" = '2026-12-25 13:00:00' WHERE "id" = 'p1'`),
+      (plan) => { const r = findRow(plan, 'Parent', 'IDENTITY_MISMATCH'); assert.equal(r.outcome, 'IDENTITY_MISMATCH'); assert.deepEqual(r.columns, ['orgRef']); });
+    await conflict('same version, different content', () => prov.query(`UPDATE "Parent" SET "name" = 'secret-other', "updatedAt" = '2026-12-25 14:00:00' WHERE "id" = 'p2'`), () => prov.query(`UPDATE "Parent" SET "name" = 'secret-name-2', "updatedAt" = '2026-12-25 09:00:00' WHERE "id" = 'p2'`),
+      (plan) => { const r = findRow(plan, 'Parent', 'SAME_VERSION_DIFFERENT'); assert.equal(r.outcome, 'SAME_VERSION_DIFFERENT'); assert.deepEqual(r.columns, ['name']); });
+    await conflict('terminal state back to HELD', async () => { await plat.query(`UPDATE "VerticalBooking" SET "status" = 'RELEASED', "updatedAt" = '2026-12-25 12:45:00' WHERE "id" = 'v2'`); await prov.query(`UPDATE "VerticalBooking" SET "updatedAt" = '2026-12-25 12:50:00' WHERE "id" = 'v2'`); },
+      async () => { await plat.query(`UPDATE "VerticalBooking" SET "status" = 'HELD', "updatedAt" = '2026-12-25 12:40:00' WHERE "id" = 'v2'`); await prov.query(`UPDATE "VerticalBooking" SET "updatedAt" = '2026-12-25 12:40:00' WHERE "id" = 'v2'`); },
+      (plan) => { const r = findRow(plan, 'VerticalBooking', 'STATE_REGRESSION'); assert.equal(r.outcome, 'STATE_REGRESSION'); assert.deepEqual(r.columns, ['status']); });
+    await conflict('a row older than the cutover is missing', () => prov.query(`INSERT INTO "Parent" VALUES ('p5','org_a','secret-p5','2026-12-25 07:00:00','2026-12-25 09:00:00')`), () => prov.query(`DELETE FROM "Parent" WHERE "id" = 'p5'`),
+      (plan) => { const r = findRow(plan, 'Parent', 'BACKUP_GAP'); assert.equal(r.outcome, 'BACKUP_GAP'); assert.equal(r.id, 'p5'); });
+    await conflict('append-only row with different content', () => prov.query(`UPDATE "Event" SET "kind" = 'changed' WHERE "id" = 'e1'`), () => prov.query(`UPDATE "Event" SET "kind" = 'created' WHERE "id" = 'e1'`),
+      (plan) => { const r = findRow(plan, 'Event', 'SAME_VERSION_DIFFERENT'); assert.equal(r.outcome, 'SAME_VERSION_DIFFERENT'); assert.deepEqual(r.columns, ['kind']); });
+    await conflict('the Provider table has a column the target lacks', () => prov.query(`ALTER TABLE "Event" ADD COLUMN "note" TEXT`), () => prov.query(`ALTER TABLE "Event" DROP COLUMN "note"`),
+      (plan) => { const r = findRow(plan, 'Event', 'COLUMN_MISSING_IN_TARGET'); assert.equal(r.outcome, 'COLUMN_MISSING_IN_TARGET'); assert.deepEqual(r.columns, ['note']); });
+    // a unique violation aborts the whole transaction, even for the valid rows of the same plan
+    await plat.query(`INSERT INTO "VerticalBooking" VALUES ('v8','sub_y','org_a','hold_p_only','HELD','2026-12-25 12:00:00','2026-12-25 12:00:00')`); // a platform-only booking holds the reference
+    await prov.query(`INSERT INTO "Parent" VALUES ('p6','org_a','secret-p6','2026-12-25 12:30:00','2026-12-25 13:00:00')`);
+    await prov.query(`INSERT INTO "VerticalBooking" VALUES ('v9','sub_z','org_a','hold_p_only','HELD','2026-12-25 12:41:00','2026-12-25 12:41:00')`);
+    {
+      const before = await snap(plat);
+      assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', P], envBack), 3);
+      assert.equal(last().status, 'ABORTED'); assert.equal(last().reason, 'UNIQUE_VIOLATION'); assert.equal(typeof last().constraint, 'string'); assert.deepEqual(await snap(plat), before, 'the valid row p6 was rolled back too');
+      await prov.query(`DELETE FROM "VerticalBooking" WHERE "id" = 'v9'`); await plat.query(`DELETE FROM "VerticalBooking" WHERE "id" = 'v8'`);
+      const before2 = await snap(plat);
+      // a foreign key violation (the parent is not part of this run) aborts as well
+      await prov.query(`INSERT INTO "Child" VALUES ('c9','p6','org_a',1,NULL,NULL,NULL,'2026-12-25 12:30:00','2026-12-25 13:00:00')`);
+      assert.equal(await m.main(['replay', '--tables', 'Child', '--since', T0, '--apply', '--confirm-target', P], envBack, log), 3);
+      assert.equal(last().reason, 'FOREIGN_KEY_VIOLATION'); assert.deepEqual(await snap(plat), before2);
+      await prov.query(`DELETE FROM "Child" WHERE "id" = 'c9'`);
+      // the target changes under the run (a trigger swallows one insert, like a concurrent writer would): everything rolls back
+      await plat.query(`CREATE FUNCTION swallow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW."id" = 'e_race' THEN RETURN NULL; END IF; RETURN NEW; END $$`);
+      await plat.query(`CREATE TRIGGER swallow BEFORE INSERT ON "Event" FOR EACH ROW EXECUTE FUNCTION swallow()`);
+      await prov.query(`INSERT INTO "Event" VALUES ('e_race','p6','race','2026-12-25 12:50:00')`);
+      assert.equal(await run('replay', ['--since', T0, '--apply', '--confirm-target', P], envBack), 3);
+      assert.equal(last().status, 'ABORTED'); assert.equal(last().reason, 'TARGET_CHANGED'); assert.deepEqual(await snap(plat), before2);
+      await plat.query('DROP TRIGGER swallow ON "Event"'); await prov.query(`DELETE FROM "Event" WHERE "id" = 'e_race'`); await prov.query(`DELETE FROM "Parent" WHERE "id" = 'p6'`);
+    }
+
+    // ---- kernel table: insert-only. A differing outbox row is kept, never a conflict, and never copied back over
+    await prov.query(`UPDATE "OutboxEvent" SET "status" = 'SENT' WHERE "id" = 'o1'`);
+    assert.equal(await run('replay', ['--since', T0, '--kernel'], envBack), 0); assert.equal(last().counts.KEPT_TARGET_NEWER >= 1, true);
+    assert.equal(await run('copy', ['--kernel'], envCopy), 0, 'the same difference in the copy direction is no conflict either');
+    await prov.query(`UPDATE "OutboxEvent" SET "status" = 'PENDING' WHERE "id" = 'o1'`);
+
+    // ---- the guards of the write statement itself (the last line of defence when the target changed after the plan)
+    const sp = spec({ name: 'VerticalBooking', cols: ['id', 'sub', 'orgRef', 'holdRef', 'status', 'createdAt', 'updatedAt'], identity: ['sub', 'orgRef', 'createdAt'] });
+    sp.types = Object.fromEntries(sp.cols.map((c) => [c, c.endsWith('At') ? TS : 'text'])); sp.pgTypes = sp.types;
+    const sql = (id, sub, status, upd) => plat.query(m.applySql(sp), [id, sub, 'org_a', `hold_${id}`, status, at('08'), upd]).then((r) => r.rowCount);
+    await fx(plat, `INSERT INTO "VerticalBooking" VALUES ('g1','sub_a','org_a','hold_g1','CONFIRMED','2026-12-25 08:00:00','2026-12-25 11:00:00')`);
+    assert.equal(await sql('g1', 'sub_a', 'CONFIRMED', at('10')), 0, 'an older version never overwrites');
+    assert.equal(await sql('g1', 'sub_a', 'CONFIRMED', at('11')), 0, 'the same version never overwrites');
+    assert.equal(await sql('g1', 'sub_other', 'CONFIRMED', at('15')), 0, 'a newer row of another tenant never overwrites');
+    assert.equal(await sql('g1', 'sub_a', 'HELD', at('15')), 0, 'a terminal state never goes back to HELD');
+    assert.equal(await sql('g1', 'sub_a', 'RELEASED', at('15')), 1, 'a newer version of the same tenant is written');
+  } finally {
+    await plat.end(); await prov.end(); rmSync(dir, { recursive: true, force: true });
+    await root.query(`DROP DATABASE IF EXISTS "${P}" WITH (FORCE)`); await root.query(`DROP DATABASE IF EXISTS "${Q}" WITH (FORCE)`); await root.end();
+  }
+}
+
+dbTest('database: dry-run default, confirmed write only, copy, verify, newer-wins replay, identity guard, idempotence, conflicts write nothing, the source is never written', async () => dbChecks(real, ADMIN));
+
+/**
+ * Kill-mutation checks. Each mutant changes ONE thing in a copy of the tool; its suite must FAIL. `once` makes sure the text exists exactly once, so a refactor of the tool cannot
+ * turn a mutant into a no-op that "survives" or "dies" for the wrong reason.
+ */
+const MUTANTS = [
+  // comparison logic (no database needed)
+  ['logic', 'older source overwrites (sv < tv becomes sv > tv)', 'if (sv < tv) return', 'if (sv > tv) return'],
+  ['logic', 'equal versions are kept instead of conflicting', 'if (sv === tv) return', 'if (false) return'],
+  ['logic', 'equal version counted as older (sv < tv becomes sv <= tv)', 'if (sv < tv) return', 'if (sv <= tv) return'],
+  ['logic', 'identity change allowed', 'if (ident.length) return', 'if (false) return'],
+  ['logic', 'a table without a version overwrites', 'if (!spec.version) return', 'if (false) return'],
+  ['logic', 'insert-only tables conflict', 'if (spec.insertOnly) return', 'if (false) return'],
+  ['logic', 'state regression allowed', 'if (guard && guard.terminal.includes(t[guard.column]) && s[guard.column] === guard.initial) return', 'if (false) return'],
+  ['logic', 'backup gap ignored', 'sv <= opt.since', 'false'],
+  ['logic', 'a missing target column is ignored', 'if (spec.missingInTarget?.length) return', 'if (false) return'],
+  ['logic', 'rows no longer sorted (non deterministic)', '[...source].sort((x, y) => cmp(keyOf(spec, x), keyOf(spec, y))).map', '[...source].map'],
+  ['logic', 'versions compared as text', 'const sv = spec.version ? tsMs(s[VERSION]) : NaN;', 'const sv = spec.version ? String(s[VERSION]) : NaN;'],
+  ['logic', 'identity list loses orgRef', "'organizationId', 'orgRef', 'orgId'", "'organizationId', 'orgId'"],
+  ['logic', 'identity list loses createdAt', "'tenantId', 'createdAt']", "'tenantId']"],
+  ['logic', 'the state guard applies to every table', 'const guard = STATE_GUARDS[spec.name];\n  const rows', 'const guard = STATE_GUARDS.VerticalBooking;\n  const rows'],
+  ['logic', 'the digest ignores the last column', 'spec.cols.map((c) => (r[c] == null', 'spec.cols.slice(0, -1).map((c) => (r[c] == null'],
+  ['logic', 'the digest treats NULL as empty', "(r[c] == null ? '\\u0002' : r[c])", "(r[c] == null ? '' : r[c])"],
+  ['logic', 'the digest depends on the row order', 'for (const r of [...rows].sort((x, y) => cmp(keyOf(spec, x), keyOf(spec, y)))) h.update', 'for (const r of rows) h.update'],
+  ['logic', 'foreign-key order ignores the edges', 'if (set.has(child) && set.has(parent) && child !== parent) deps', 'if (false) deps'],
+  ['logic', 'foreign-key order picks the last ready table', 'out.push(ready[0]); left.delete(ready[0]);', 'out.push(ready.at(-1)); left.delete(ready.at(-1));'],
+  ['logic', 'the SQL no longer guards the version', '`${t}.${q(VERSION)} < EXCLUDED.${q(VERSION)}`', '`TRUE`'],
+  ['logic', 'the SQL no longer guards the identity', '...spec.identity.map((c) => `${t}.${q(c)} IS NOT DISTINCT FROM EXCLUDED.${q(c)}`)', '...[]'],
+  ['logic', 'the SQL no longer guards the state', 'if (guard) where.push', 'if (false) where.push'],
+  ['logic', 'identity columns are overwritten', 'const mutable = cols.filter((c) => !spec.pk.includes(c) && !spec.identity.includes(c));', 'const mutable = cols.filter((c) => !spec.pk.includes(c));'],
+  ['logic', 'identity columns of the generated key are refused', ' OVERRIDING SYSTEM VALUE', ''],
+  ['logic', 'replay does not need the cutover time', "if (o.cmd === 'replay' && o.since === undefined)", 'if (false)'],
+  ['logic', 'the kernel flag is ignored', "const kernel = o.kernel ? Object.entries(map)", "const kernel = false ? Object.entries(map)"],
+  // write path and verification (need the database)
+  ['db', 'the environment is not checked', "if (env.KX_ENV !== 'test' && !(env.KX_ENV === 'live' && env.GROUP_SYNC_LIVE_GATE_RECORD))", 'if (false)'],
+  ['db', 'a LIVE write needs no recorded gate', "!(env.KX_ENV === 'live' && env.GROUP_SYNC_LIVE_GATE_RECORD)", "!(env.KX_ENV === 'live')"],
+  ['db', 'the write is not confirmed by name', 'if (o.confirm !== dbName(dst))', 'if (false)'],
+  ['db', 'copy or replay write without --apply', 'if (!o.apply) {', 'if (false) {'],
+  ['db', 'conflicts do not stop the write', "if (conflicts) { log(JSON.stringify({ status: 'CONFLICTS', applied: 0", "if (false) { log(JSON.stringify({ status: 'CONFLICTS', applied: 0"],
+  ['db', 'the same database is allowed', 'if (dbKey(src) === dbKey(dst))', 'if (false)'],
+  ['db', 'a missing target table is ignored', 'if (!td) {', 'if (false) {'],
+  ['db', 'the source session is not made read only', "await a.query('SET default_transaction_read_only = on');", ''],
+  ['db', 'a target change during the run is not detected', 'if (written !== wanted)', 'if (false)'],
+  ['db', 'sequences are not moved', 'if (pos > cur && pos >= 1n)', 'if (false)'],
+  ['db', 'the outbox filter is dropped', "spec.name === 'OutboxEvent' && spec.cols.includes('aggregateType')", "spec.name === 'NoSuchTable'"],
+  ['db', 'kernel tables are not insert-only', 'insertOnly: tables.kernel.has(name) && !version', 'insertOnly: false'],
+  ['db', 'verify never fails', 'return bad.length ? 5 : 0;', 'return 0;'],
+  ['db', 'verify equal does not compare digests', 'if (sd !== td || p.source.length !== p.target.length) {', 'if (p.source.length !== p.target.length) {'],
+  ['db', 'verify covered accepts a missing row', "const miss = p.plan.rows.filter((r) => r.outcome !== 'SAME' && r.outcome !== 'KEPT_TARGET_NEWER');", "const miss = p.plan.rows.filter((r) => r.outcome !== 'SAME' && r.outcome !== 'KEPT_TARGET_NEWER' && r.outcome !== 'INSERT');"],
+  ['db', 'rows are read with a Date round trip (the server text is not kept)', "`${q(x)}::text AS ${q(x)}`", "`${q(x)} AS ${q(x)}`"],
+];
+
+async function mutant(from, to) {
+  const src = readFileSync(SELF, 'utf8');
+  const n = src.split(from).length - 1;
+  assert.equal(n, 1, `the mutation target must occur exactly once (found ${n}): ${from}`);
+  const file = fileURLToPath(new URL(`./.mut-group-sync-${process.pid}-${Math.random().toString(36).slice(2, 8)}.mjs`, import.meta.url));
+  writeFileSync(file, src.replace(from, () => to));
+  try { return { mod: await import(pathToFileURL(file).href), file }; } catch (e) { rmSync(file, { force: true }); throw e; }
+}
+
+for (const [kind, name, from, to] of MUTANTS) {
+  const t = kind === 'db' && !ADMIN ? test.skip : test;
+  t(`mutant killed (${kind}): ${name}`, async () => {
+    const { mod, file } = await mutant(from, to);
+    try {
+      let survived = false;
+      try { logicChecks(mod); await mainChecks(mod); if (kind === 'db') await dbChecks(mod, ADMIN); survived = true; } catch { /* the suite failed: the mutant is killed */ }
+      assert.equal(survived, false, `mutant survived: ${name}`);
+    } finally { rmSync(file, { force: true }); }
+  });
+}
