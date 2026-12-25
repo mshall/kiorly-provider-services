@@ -4,6 +4,7 @@
 //   node scripts/derive-schema.mjs                          write the schema
 //   node scripts/derive-schema.mjs --check                  fail when the committed schema differs from the derived one (CI drift gate)
 //   node scripts/derive-schema.mjs --source <checkout>      read the marketplace files from a local checkout instead of fetching the pinned commit
+//   provider-only fragments: apps/api/prisma/provider-only/*.prisma are appended after the derived block (scripts/provider-only-fragments.mjs, W523); --check covers them.
 // Models kept: those the PROVIDER database owns, plus those touched by this repository's code and by the platform-package files it imports (import closure), plus related models.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSchemaSource } from './schema-source-install.mjs';
+import { FRAGMENT_DIR, appendFragments, loadFragments } from './provider-only-fragments.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PKG = path.join(ROOT, 'vendor/kiorly-platform');
@@ -132,8 +134,12 @@ function deriveSchema(full, map, ownedAndShared, read) {
 const full = marketplaceFile('apps/api/prisma/schema.prisma');
 const map = JSON.parse(marketplaceFile('apps/api/boundaries/table-database-map.json')).models;
 const ds = deriveSchema(full, map, [...seen].filter((f) => !/\.spec\.ts$/.test(f) || !f.startsWith('vendor/')), read);
+// W523: models only this service owns live in apps/api/prisma/provider-only/*.prisma and are appended after the verbatim derived block (never edit or relate to a derived model; collisions fail closed).
+const fragments = appendFragments(ds.text, loadFragments(path.join(ROOT, FRAGMENT_DIR)), parseBlocks(full));
+ds.text = fragments.text;
+const extra = fragments.models.length ? ` + ${fragments.models.length} provider-only fragment models` : '';
 const out = path.join(ROOT, SCHEMA_OUT);
 if (args.includes('--check')) {
   if (!fs.existsSync(out) || fs.readFileSync(out, 'utf8') !== ds.text) { console.error(`derive-schema --check: ${SCHEMA_OUT} differs from the schema derived at marketplace ${schemaSource.sha.slice(0, 12)} (run node scripts/derive-schema.mjs)`); process.exit(1); }
-  console.log(`derive-schema --check: OK ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${schemaSource.sha.slice(0, 12)} (${FROM})`);
-} else { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, ds.text); console.log(`derive-schema: ${ds.models.length} models (${ds.owned.length} provider-owned) at marketplace ${schemaSource.sha.slice(0, 12)} (${FROM})`); }
+  console.log(`derive-schema --check: OK ${ds.models.length} models (${ds.owned.length} provider-owned)${extra} at marketplace ${schemaSource.sha.slice(0, 12)} (${FROM})`);
+} else { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, ds.text); console.log(`derive-schema: ${ds.models.length} models (${ds.owned.length} provider-owned)${extra} at marketplace ${schemaSource.sha.slice(0, 12)} (${FROM})`); }
