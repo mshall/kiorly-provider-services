@@ -28,7 +28,15 @@
       "zone": "SHARED",
       "note": "@kiorly/platform shared package module (backend-components src/flag-snapshot, consumed here since PR 116 via @kiorly/platform/flag-snapshot): the one signed flag snapshot consumer with a last-known-good cache, used by every Kiorly product. Imports only @kiorly/contracts and its own files, no Nest, no Prisma client: the database store is three callbacks the product maps onto its OWN table, so the package never touches a model. No provider or marketplace module import. Provider-specific settings stay in provider-flag-snapshot (PROVIDER).",
       "evidence": "CODE-READ"
+    },
+    "document-intel": {
+      "zone": "PROVIDER",
+      "note": "W346 partner onboarding document intelligence (local reading with human review, explicit unavailable state, retention). Reads and writes only the provider-owned applicant document table (providerApplicantDocument), imports only @kiorly/platform common, prisma and storage, no marketplace module; consumed only by partner-onboarding (PROVIDER). Zoned by W428 after the R6 re-measure found it unzoned.",
+      "evidence": "CODE-READ"
     }
   },
-  "prefixRules": []
+  "prefixRules": [
+    { "prefix": "provider-site-", "zone": "PROVIDER", "note": "same rule as the marketplace classification.json (W428 makes the provider zone inputs self-contained, no new decision)" },
+    { "prefix": "provider-", "zone": "PROVIDER", "note": "same rule as the marketplace classification.json" }
+  ]
 }
