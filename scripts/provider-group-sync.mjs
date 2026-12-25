@@ -83,17 +83,16 @@ export function classifyTable(spec, source, target, opt = {}) {
     if (spec.insertOnly) return { id, outcome: 'KEPT_TARGET_NEWER' };
     const ident = diff.filter((c) => spec.identity.includes(c));
     if (ident.length) return { id, outcome: 'IDENTITY_MISMATCH', columns: ident };
-    if (!spec.version) return { id, outcome: 'SAME_VERSION_DIFFERENT', columns: diff };
-    const tv = tsMs(t[VERSION]);
-    if (sv < tv) return { id, outcome: 'KEPT_TARGET_NEWER' };
-    if (sv === tv) {
-      const touch = spec.touch ?? [];
-      if (touch.length && diff.every((c) => touch.includes(c))) {
-        const ahead = diff.filter((c) => s[c] != null && (t[c] == null || tsMs(s[c]) > tsMs(t[c])));
-        return ahead.length ? { id, outcome: 'TOUCH', columns: ahead } : { id, outcome: 'KEPT_TARGET_NEWER' };
-      }
-      return { id, outcome: 'SAME_VERSION_DIFFERENT', columns: diff };
+    // owner-stamped columns (TOUCH_COLUMNS): a difference confined to them is no conflict when the table has no version, or at the same version; the later stamp per column wins
+    const touch = spec.touch ?? [];
+    const tv = spec.version ? tsMs(t[VERSION]) : NaN;
+    if (touch.length && diff.every((c) => touch.includes(c)) && (!spec.version || sv === tv)) {
+      const ahead = diff.filter((c) => s[c] != null && (t[c] == null || tsMs(s[c]) > tsMs(t[c])));
+      return ahead.length ? { id, outcome: 'TOUCH', columns: ahead } : { id, outcome: 'KEPT_TARGET_NEWER' };
     }
+    if (!spec.version) return { id, outcome: 'SAME_VERSION_DIFFERENT', columns: diff };
+    if (sv < tv) return { id, outcome: 'KEPT_TARGET_NEWER' };
+    if (sv === tv) return { id, outcome: 'SAME_VERSION_DIFFERENT', columns: diff };
     if (guard && guard.terminal.includes(t[guard.column]) && s[guard.column] === guard.initial) return { id, outcome: 'STATE_REGRESSION', columns: [guard.column] };
     return { id, outcome: 'UPDATE', columns: diff };
   });
@@ -148,7 +147,7 @@ export function touchSql(spec, cols, row) {
   const t = q(spec.name);
   const set = cols.map((c) => `${q(c)} = ${p(row[c], spec.pgTypes[c])}`);
   const where = spec.pk.map((c) => `${t}.${q(c)} = ${p(row[c], spec.pgTypes[c])}`);
-  where.push(`${t}.${q(VERSION)} = ${p(row[VERSION], spec.pgTypes[VERSION])}`);
+  if (spec.version) where.push(`${t}.${q(VERSION)} = ${p(row[VERSION], spec.pgTypes[VERSION])}`);
   where.push(`(${cols.map((c) => `${t}.${q(c)} IS NULL OR ${t}.${q(c)} < ${p(row[c], spec.pgTypes[c])}`).join(' OR ')})`);
   return [`UPDATE ${t} SET ${set.join(', ')} WHERE ${where.join(' AND ')}`, params];
 }

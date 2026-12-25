@@ -56,6 +56,12 @@ export function logicChecks(m) {
   assert.equal(one(pr({ syncedAt: null }), [pr()], undefined, tp).outcome, 'KEPT_TARGET_NEWER', 'a missing source stamp never erases one');
   assert.equal(one(pr({ syncedAt: at('11'), name: 'other' }), [pr()], undefined, tp).outcome, 'SAME_VERSION_DIFFERENT', 'another column at the same version is still ambiguous');
   assert.equal(one(pr({ syncedAt: at('11') }), [pr()], undefined, { ...tp, touch: [] }).outcome, 'SAME_VERSION_DIFFERENT', 'a table that is not listed has no touch columns');
+  // the real Provider table has NO updatedAt: the same rule applies without a version
+  const tn = { ...tp, version: false, cols: ['id', 'name', 'syncedAt'], types: { id: 'text', name: 'text', syncedAt: TS } };
+  const pn = (o = {}) => ({ id: 'q1', name: 'n', syncedAt: at('09'), ...o });
+  assert.equal(one(pn({ syncedAt: at('11') }), [pn()], undefined, tn).outcome, 'TOUCH'); assert.equal(one(pn({ syncedAt: at('08') }), [pn()], undefined, tn).outcome, 'KEPT_TARGET_NEWER');
+  assert.equal(one(pn({ name: 'x' }), [pn()], undefined, tn).outcome, 'SAME_VERSION_DIFFERENT');
+  assert.doesNotMatch(m.touchSql(tn, ['syncedAt'], pn({ syncedAt: at('11') }))[0], /updatedAt/, 'no version column, no version guard');
   assert.deepEqual(m.TOUCH_COLUMNS, { Provider: ['slotIndexedAt', 'syncedAt'] });
   const [tsql, tparams] = m.touchSql(tp, ['syncedAt'], pr({ syncedAt: at('11') }));
   assert.match(tsql, /^UPDATE "Provider" SET "syncedAt" = \$1::/); assert.match(tsql, /"Provider"\."updatedAt" = \$3::/); assert.match(tsql, /"Provider"\."syncedAt" IS NULL OR "Provider"\."syncedAt" < \$4::/); assert.equal(tparams.length, 4);
@@ -337,7 +343,7 @@ export async function kernelChecks(m, admin) {
   await plat.connect(); await prov.connect();
   const dir = mkdtempSync(join(tmpdir(), 'gk-')); const mapFile = join(dir, 'map.json');
   writeFileSync(mapFile, JSON.stringify({ Parent: 'PROVIDER', Provider: 'PROVIDER', NewOnly: 'PROVIDER', KvState: 'ALL' }));
-  const KDDL = `CREATE TABLE "KvState" ("key" TEXT PRIMARY KEY, "value" JSONB NOT NULL, ${U}); CREATE TABLE "Provider" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "syncedAt" TIMESTAMP(3), ${U}); CREATE TABLE "Parent" ("id" TEXT PRIMARY KEY, "orgRef" TEXT NOT NULL, "name" TEXT NOT NULL, ${T}, ${U});`;
+  const KDDL = `CREATE TABLE "KvState" ("key" TEXT PRIMARY KEY, "value" JSONB NOT NULL, ${U}); CREATE TABLE "Provider" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "syncedAt" TIMESTAMP(3)); CREATE TABLE "Parent" ("id" TEXT PRIMARY KEY, "orgRef" TEXT NOT NULL, "name" TEXT NOT NULL, ${T}, ${U});`;
   try {
     await plat.query(KDDL); await prov.query(`${KDDL} CREATE TABLE "NewOnly" ("id" TEXT PRIMARY KEY)`);
     const out = []; const log = (s) => { try { out.push(JSON.parse(s)); } catch { out.push({ text: s }); } }; const last = () => out.at(-1);
@@ -370,8 +376,8 @@ export async function kernelChecks(m, admin) {
     assert.equal(await run('copy', ['--as-of', FREEZE, '--since', T0], envCopy), 2); assert.equal(await run('replay', ['--since', T0, '--as-of', FREEZE], envBack), 2);
 
     // ---- W549: a column the owner stamps without moving updatedAt (Provider.syncedAt): the later stamp is copied alone, never a conflict, and a newer target stamp is kept
-    await plat.query(`INSERT INTO "Provider" VALUES ('q1','n1','2026-12-25 09:00:00','2026-12-25 09:00:00'), ('q2','n2','2026-12-25 09:00:00','2026-12-25 09:00:00')`);
-    await prov.query(`INSERT INTO "Provider" VALUES ('q1','n1','2026-12-25 09:00:00','2026-12-25 09:00:00'), ('q2','n2','2026-12-25 09:30:00','2026-12-25 09:00:00')`);
+    await plat.query(`INSERT INTO "Provider" VALUES ('q1','n1','2026-12-25 09:00:00'), ('q2','n2','2026-12-25 09:00:00')`);
+    await prov.query(`INSERT INTO "Provider" VALUES ('q1','n1','2026-12-25 09:00:00'), ('q2','n2','2026-12-25 09:30:00')`);
     await plat.query(`UPDATE "Provider" SET "syncedAt" = '2026-12-25 09:45:00' WHERE "id" = 'q1'`);
     assert.equal(await run('copy', ['--as-of', FREEZE], envCopy), 0); assert.equal(last().counts.TOUCH, 1); assert.equal(last().counts.KEPT_TARGET_NEWER, 1); assert.equal(last().counts.SAME_VERSION_DIFFERENT, 0);
     assert.equal(await run('verify', ['--mode', 'equal', '--as-of', FREEZE], envCopy), 5); assert.equal(last().bad[0].table, 'Provider');
@@ -418,7 +424,7 @@ dbTest('database: dry-run default, confirmed write only, copy, verify, newer-win
 const MUTANTS = [
   // comparison logic (no database needed)
   ['logic', 'older source overwrites (sv < tv becomes sv > tv)', 'if (sv < tv) return', 'if (sv > tv) return'],
-  ['logic', 'equal versions are kept instead of conflicting', 'if (sv === tv) {', 'if (false) {'],
+  ['logic', 'equal versions are kept instead of conflicting', 'if (sv === tv) return', 'if (false) return'],
   ['logic', 'equal version counted as older (sv < tv becomes sv <= tv)', 'if (sv < tv) return', 'if (sv <= tv) return'],
   ['logic', 'identity change allowed', 'if (ident.length) return', 'if (false) return'],
   ['logic', 'a table without a version overwrites', 'if (!spec.version) return', 'if (false) return'],
@@ -442,10 +448,10 @@ const MUTANTS = [
   ['logic', 'identity columns are overwritten', 'const mutable = cols.filter((c) => !spec.pk.includes(c) && !spec.identity.includes(c));', 'const mutable = cols.filter((c) => !spec.pk.includes(c));'],
   ['logic', 'identity columns of the generated key are refused', ' OVERRIDING SYSTEM VALUE', ''],
   ['logic', 'replay does not need the cutover time', "if (o.cmd === 'replay' && o.since === undefined)", 'if (false)'],
-  ['logic', 'a touch difference is a conflict again', "if (touch.length && diff.every((c) => touch.includes(c))) {", 'if (false) {'],
-  ['logic', 'any difference counts as a touch', 'diff.every((c) => touch.includes(c))', 'diff.some((c) => touch.includes(c))'],
+  ['logic', 'a touch difference is a conflict again', "if (touch.length && diff.every((c) => touch.includes(c)) && (!spec.version || sv === tv)) {", 'if (false) {'],
+  ['logic', 'any difference counts as a touch', 'touch.length && diff.every((c) => touch.includes(c))', 'touch.length && diff.some((c) => touch.includes(c))'],
   ['logic', 'an earlier stamp overwrites', 'tsMs(s[c]) > tsMs(t[c])', 'tsMs(s[c]) !== tsMs(t[c])'],
-  ['logic', 'the touch update ignores the version', '`${t}.${q(VERSION)} = ${p(row[VERSION], spec.pgTypes[VERSION])}`', "'TRUE'"],
+  ['logic', 'the touch update ignores the version', 'if (spec.version) where.push(`${t}.${q(VERSION)} = ${p(row[VERSION], spec.pgTypes[VERSION])}`);', ''],
   ['logic', 'the exclusion is ignored', 'const keep = (names) => names.filter((n) => !skip.has(n));', 'const keep = (names) => names;'],
   ['logic', '--as-of and --since may be combined', 'if (o.asOf !== undefined && o.since !== undefined)', 'if (false)'],
   ['logic', '--since is accepted on verify equal', "(o.cmd === 'verify' && o.mode === 'covered')", "o.cmd === 'verify'"],
