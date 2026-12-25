@@ -1,6 +1,6 @@
-import { MARKETPLACE_OWNED_ACCESS, type MarketplaceOwnedAccess } from '@kiorly/platform/common/ports/owner-reads.port';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
+import { MARKETPLACE_OWNED_ACCESS, type MarketplaceOwnedAccess } from '@kiorly/platform/common/ports/owner-reads.port';
 import { ApiError, badRequest, conflict, forbidden, notFound, unavailable } from '@kiorly/platform/common/errors';
 import { newId } from '@kiorly/platform/common/ids';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
@@ -10,6 +10,7 @@ import {
   acceptability, adherence, checkSlotRequest, checkTick, FAMILY_MAX_DAYS, familyMay, holdRefOf, outcomeTrend, parseProviderId, providerIdOf, sessionsLeft, slotsByDay, today, validateAnswers,
   type ProviderTarget, type VerticalProduct,
 } from './vertical-core';
+import { VerticalBookingStore } from './vertical-booking-store';
 import { ProviderFacts, VERTICAL_PORT, VerticalPort, VerticalPortError } from './verticals.port';
 
 const MARKET = 'EG';
@@ -27,7 +28,7 @@ type Who = { sub: string; dependantId?: string | null };
 export class VerticalsService {
   private readonly log = new Logger('verticals');
   private readonly listed = new Map<VerticalProduct, { at: number; items: ProviderFacts[] }>();
-  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, @Inject(VERTICAL_PORT) private readonly port: VerticalPort, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess) {}
+  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, @Inject(VERTICAL_PORT) private readonly port: VerticalPort, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess, private readonly store: VerticalBookingStore) { store.useMarketplace(() => this.marketAccess.verticalBooking()); }
 
   // ── plumbing ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   /** Provider answers reach the app with their status and code (FEATURE_DISABLED with its key, SLOT_UNAVAILABLE, PLAN_CHANGED...); an outage is 503 VERTICAL_UNAVAILABLE. */
@@ -69,7 +70,7 @@ export class VerticalsService {
   private ref(t: ProviderTarget, sub: string, dependantId: string | null) { return kiorlyPatientRef(sub, dependantId, t.registrationId ?? CLINIC_HOST, t.product); }
   /** Providers this patient has a confirmed booking with (forms, plans and programmes are read from these). */
   private async mine(sub: string, dependantId: string | null, product?: VerticalProduct) {
-    const rows = await this.marketAccess.verticalBooking().findMany({ where: { sub, dependantId, status: 'CONFIRMED', ...(product ? { product } : {}) }, orderBy: { startsAt: 'desc' } });
+    const rows = await (await this.store.vb()).findMany({ where: { sub, dependantId, status: 'CONFIRMED', ...(product ? { product } : {}) }, orderBy: { startsAt: 'desc' } });
     const seen = new Map<string, { t: ProviderTarget; name: string }>();
     for (const r of rows) { const t = { product: r.product as VerticalProduct, registrationId: r.registrationId, orgRef: r.orgRef }; seen.set(providerIdOf(t), { t, name: r.providerName }); }
     return [...seen.entries()].map(([providerId, v]) => ({ providerId, ...v }));
@@ -116,10 +117,10 @@ export class VerticalsService {
     const ok = checkSlotRequest(b.startsAt, b.endsAt);
     if (ok !== 'OK') throw badRequest(ok, 'Pick one of the offered times');
     const holdRef = holdRefOf({ sub: w.sub, dependantId, providerId: b.providerId, serviceRef: b.serviceRef, startsAt: b.startsAt, key });
-    const existing = await this.marketAccess.verticalBooking().findUnique({ where: { holdRef } });
+    const existing = await (await this.store.vb()).findUnique({ where: { holdRef } });
     if (existing) return this.view(existing);
     const h = await this.port.createHold(t, { holdRef, serviceRef: b.serviceRef, startsAt: b.startsAt, endsAt: b.endsAt, ...(b.clinicianRef ? { clinicianRef: b.clinicianRef } : {}), patientRef: this.ref(t, w.sub, dependantId), channel: 'KIORLY_APP' }).catch((e) => this.err(e));
-    const row = await this.marketAccess.verticalBooking().upsert({ where: { holdRef }, update: {}, create: {
+    const row = await (await this.store.vb()).upsert({ where: { holdRef }, update: {}, create: {
       id: newId('kx_vb_'), sub: w.sub, dependantId, product: t.product, registrationId: t.registrationId, orgRef: t.orgRef, providerName: p.name, serviceRef: svc.serviceRef, serviceName: svc.name,
       startsAt: new Date(b.startsAt), endsAt: new Date(b.endsAt), holdRef, holdId: h.holdId, status: h.status, expiresAt: new Date(h.expiresAt), bookingRef: h.bookingRef ?? null,
       depositRequiredMinor: h.depositRequiredMinor ?? null, currency: h.currency ?? svc.currency,
@@ -127,7 +128,7 @@ export class VerticalsService {
     return this.view(row);
   }
   private async own(sub: string, id: string) {
-    const r = await this.marketAccess.verticalBooking().findFirst({ where: { id, sub } });
+    const r = await (await this.store.vb()).findFirst({ where: { id, sub } });
     if (!r) throw notFound('BOOKING_NOT_FOUND', 'Unknown booking');
     return { r, t: { product: r.product as VerticalProduct, registrationId: r.registrationId, orgRef: r.orgRef } };
   }
@@ -137,9 +138,9 @@ export class VerticalsService {
     if (r.status !== 'HELD') throw conflict(r.status === 'EXPIRED' ? 'HOLD_EXPIRED' : 'SLOT_UNAVAILABLE', 'This time is no longer held; pick another');
     try {
       const h = await this.port.confirmHold(t, r.holdId);
-      return this.view(await this.marketAccess.verticalBooking().update({ where: { id }, data: { status: h.status, bookingRef: h.bookingRef ?? r.bookingRef, depositRequiredMinor: h.depositRequiredMinor ?? r.depositRequiredMinor, currency: h.currency ?? r.currency } }));
+      return this.view(await (await this.store.vb()).update({ where: { id }, data: { status: h.status, bookingRef: h.bookingRef ?? r.bookingRef, depositRequiredMinor: h.depositRequiredMinor ?? r.depositRequiredMinor, currency: h.currency ?? r.currency } }));
     } catch (e) {
-      if (e instanceof VerticalPortError && (e.code === 'HOLD_EXPIRED' || e.code === 'SLOT_UNAVAILABLE')) await this.marketAccess.verticalBooking().update({ where: { id }, data: { status: e.code === 'HOLD_EXPIRED' ? 'EXPIRED' : 'RELEASED' } });
+      if (e instanceof VerticalPortError && (e.code === 'HOLD_EXPIRED' || e.code === 'SLOT_UNAVAILABLE')) await (await this.store.vb()).update({ where: { id }, data: { status: e.code === 'HOLD_EXPIRED' ? 'EXPIRED' : 'RELEASED' } });
       return this.err(e);
     }
   }
@@ -147,13 +148,13 @@ export class VerticalsService {
   async release(sub: string, id: string) {
     const { r, t } = await this.own(sub, id);
     if (r.status === 'RELEASED' || r.status === 'EXPIRED') return this.view(r);
-    const row = await this.marketAccess.verticalBooking().update({ where: { id }, data: { status: 'RELEASED' } });
+    const row = await (await this.store.vb()).update({ where: { id }, data: { status: 'RELEASED' } });
     await this.port.releaseHold(t, r.holdId).catch((e) => this.log.warn(`release ${id} not delivered: ${(e as Error).message}`));
     return this.view(row);
   }
   async bookings(sub: string) {
-    await this.marketAccess.verticalBooking().updateMany({ where: { sub, status: 'HELD', expiresAt: { lte: new Date() } }, data: { status: 'EXPIRED' } });
-    const rows = await this.marketAccess.verticalBooking().findMany({ where: { sub, status: { in: ['HELD', 'CONFIRMED'] } }, orderBy: { startsAt: 'asc' } });
+    await (await this.store.vb()).updateMany({ where: { sub, status: 'HELD', expiresAt: { lte: new Date() } }, data: { status: 'EXPIRED' } });
+    const rows = await (await this.store.vb()).findMany({ where: { sub, status: { in: ['HELD', 'CONFIRMED'] } }, orderBy: { startsAt: 'asc' } });
     return { items: rows.map((r) => this.view(r)) };
   }
   private view(r: { id: string; product: string; registrationId: string | null; orgRef: string; providerName: string; serviceRef: string; serviceName: string; startsAt: Date; endsAt: Date; status: string; expiresAt: Date; bookingRef: string | null; depositRequiredMinor: number | null; currency: string | null; dependantId: string | null }) {

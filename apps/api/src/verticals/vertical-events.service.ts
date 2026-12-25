@@ -1,10 +1,10 @@
-import { MARKETPLACE_OWNED_ACCESS, type MarketplaceOwnedAccess } from '@kiorly/platform/common/ports/owner-reads.port';
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { badRequest, forbidden } from '@kiorly/platform/common/errors';
 import { newId } from '@kiorly/platform/common/ids';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { kiorlyPatientRef } from '@kiorly/platform/passport/passport-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
+import { VerticalBookingStore } from './vertical-booking-store';
 import { isVerticalProduct, type VerticalProduct } from './vertical-core';
 
 const MARKET = 'EG';
@@ -28,7 +28,7 @@ const ISO = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(v
 @Injectable()
 export class VerticalEventsService {
   private outcomeHandler?: VisitOutcomeHandler;
-  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess) {}
+  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, private readonly store: VerticalBookingStore) {}
   /** The reliability module registers here so verticals never depend on it. */
   onVisitOutcome(h: VisitOutcomeHandler) { this.outcomeHandler = h; }
 
@@ -57,16 +57,16 @@ export class VerticalEventsService {
     return 'IGNORED';
   }
 
-  private booking(t: { product: string; registrationId: string | null; orgRef: string }, holdId: unknown) {
+  private async booking(t: { product: string; registrationId: string | null; orgRef: string }, holdId: unknown) {
     if (typeof holdId !== 'string' || !holdId || holdId.length > 128) return null;
-    return this.marketAccess.verticalBooking().findFirst({ where: { holdId, product: t.product, registrationId: t.registrationId, orgRef: t.orgRef } });
+    return (await this.store.vb()).findFirst({ where: { holdId, product: t.product, registrationId: t.registrationId, orgRef: t.orgRef } });
   }
   private async held(t: { product: string; registrationId: string | null; orgRef: string }, d: Record<string, any>) {
     if (String(d.channel) !== 'KIORLY_APP') return 'IGNORED'; // a desk or widget hold is not the patient's Kiorly booking
     const b = await this.booking(t, d.holdId);
     const exp = ISO(d.holdExpiresAt);
     if (!b || b.status !== 'HELD' || !exp) return 'IGNORED';
-    await this.marketAccess.verticalBooking().update({ where: { id: b.id }, data: { expiresAt: exp, ...(Number.isInteger(d.depositRequiredMinor) && d.depositRequiredMinor >= 0 ? { depositRequiredMinor: d.depositRequiredMinor } : {}), ...(typeof d.currency === 'string' && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}) } });
+    await (await this.store.vb()).update({ where: { id: b.id }, data: { expiresAt: exp, ...(Number.isInteger(d.depositRequiredMinor) && d.depositRequiredMinor >= 0 ? { depositRequiredMinor: d.depositRequiredMinor } : {}), ...(typeof d.currency === 'string' && /^[A-Z]{3}$/.test(d.currency) ? { currency: d.currency } : {}) } });
     return 'APPLIED';
   }
   private async resolved(t: { product: string; registrationId: string | null; orgRef: string }, d: Record<string, any>) {
@@ -75,13 +75,13 @@ export class VerticalEventsService {
     if (!b || !['CONFIRMED', 'EXPIRED', 'RELEASED'].includes(outcome)) return 'IGNORED';
     // allowed moves: HELD -> any outcome; CONFIRMED -> RELEASED (the provider cancelled); a final state never moves back
     if (!(b.status === 'HELD' || (b.status === 'CONFIRMED' && outcome === 'RELEASED'))) return 'IGNORED';
-    await this.marketAccess.verticalBooking().update({ where: { id: b.id }, data: { status: outcome, ...(outcome === 'CONFIRMED' && typeof d.bookingRef === 'string' && d.bookingRef.length <= 128 ? { bookingRef: d.bookingRef } : {}) } });
+    await (await this.store.vb()).update({ where: { id: b.id }, data: { status: outcome, ...(outcome === 'CONFIRMED' && typeof d.bookingRef === 'string' && d.bookingRef.length <= 128 ? { bookingRef: d.bookingRef } : {}) } });
     return 'APPLIED';
   }
   /** The patient is the one whose organisation-local key matches, among people with a booking at that organisation (no key is ever reversed). */
   private async patientOf(t: { product: string; registrationId: string | null; orgRef: string }, patientRef: unknown) {
     if (typeof patientRef !== 'string' || !patientRef.startsWith('kxpr_')) return null;
-    const rows = await this.marketAccess.verticalBooking().findMany({ where: { product: t.product, registrationId: t.registrationId, orgRef: t.orgRef }, select: { sub: true, dependantId: true }, distinct: ['sub', 'dependantId'] });
+    const rows = await (await this.store.vb()).findMany({ where: { product: t.product, registrationId: t.registrationId, orgRef: t.orgRef }, select: { sub: true, dependantId: true }, distinct: ['sub', 'dependantId'] });
     return rows.find((r) => kiorlyPatientRef(r.sub, r.dependantId, t.registrationId ?? CLINIC_HOST, t.product) === patientRef) ?? null;
   }
   private async form(t: { product: string; registrationId: string | null; orgRef: string }, d: Record<string, any>) {
@@ -112,7 +112,7 @@ export class VerticalEventsService {
     let match = false;
     for (const t of targets) {
       if (kiorlyPatientRef(g.ownerSub, null, t.registrationId ?? CLINIC_HOST, t.product) !== patientRef) continue;
-      if (await this.marketAccess.verticalBooking().findFirst({ where: { sub: g.ownerSub, dependantId: null, product: t.product, registrationId: t.registrationId, orgRef: t.orgRef, status: 'CONFIRMED' }, select: { id: true } })) { match = true; break; }
+      if (await (await this.store.vb()).findFirst({ where: { sub: g.ownerSub, dependantId: null, product: t.product, registrationId: t.registrationId, orgRef: t.orgRef, status: 'CONFIRMED' }, select: { id: true } })) { match = true; break; }
     }
     if (!match) return unknown; // another patient, an organisation without the owner's care, or a product where this care does not happen: the caller learns nothing more
     const status = g.status === 'REVOKED' ? 'REVOKED' : g.expiresAt.getTime() <= now.getTime() ? 'EXPIRED' : g.status === 'PENDING' ? 'PENDING' : 'ACTIVE';
