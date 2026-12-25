@@ -3,8 +3,8 @@
   "libs": {
     "contracts": {
       "repo": "https://github.com/mshall/kiorly-contracts.git",
-      "ref": "b33ab097f4d69c99b039680403d7b91234733402",
-      "version": "2.3.0",
+      "ref": "cb92ed325e48647ae3d141a51261d032057910c4",
+      "version": "2.20.0",
       "dir": ".",
       "install": [
         "npm",
