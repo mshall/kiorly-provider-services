@@ -54,6 +54,13 @@ export function additiveViolations(pending, mode, readSql) {
   return out;
 }
 
+/** F1 (W540): the Pay ledger has one owner. A freshly created own Provider database starts with the Pay write guard ON (the row triggers of migration 20271225900001 refuse money-state writes). Rollback: ALTER DATABASE <db> RESET kiorly.pay_ledger_guard. */
+export const PAY_GUARD_SETTING = 'kiorly.pay_ledger_guard';
+export const quoteIdent = (n) => `"${String(n).replace(/"/g, '""')}"`;
+export const payGuardStatement = (database) => `ALTER DATABASE ${quoteIdent(database)} SET ${PAY_GUARD_SETTING} = 'deny'`;
+/** Only an EMPTY own database gets the default, and only unless PROVIDER_PAY_LEDGER_GUARD says allow/off (an explicit, recorded decision). */
+export const wantsPayGuard = (status, env) => status === 'EMPTY_OWN_DB' && !['allow', 'off', 'false', '0'].includes(String(env.PROVIDER_PAY_LEDGER_GUARD ?? '').trim().toLowerCase());
+
 const dbName = (url) => { try { return decodeURIComponent(new URL(url).pathname.replace(/^\//, '')) || '(none)'; } catch { return '(unparsable)'; } };
 const say = (m) => process.stdout.write(`${m}\n`);
 
@@ -94,6 +101,12 @@ export async function main(argv, env = process.env) {
   if (r.status !== 0) { line('APPLY_FAILED', ` exit=${r.status}`); say(scrub(r.stderr || r.stdout)); return 7; }
   const after = classify(await readState(env.DATABASE_URL, local));
   if (after.pending.length) { line('VERIFY_FAILED', ` stillPending=${after.pending.length}`); return 7; }
+  if (wantsPayGuard(d.status, env)) {
+    const { default: pg } = await import('pg');
+    const c = new pg.Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 15000 });
+    try { await c.connect(); await c.query(payGuardStatement((await c.query('select current_database() as d')).rows[0].d)); } catch (e) { line('PAY_GUARD_FAILED', ` reason=${JSON.stringify(String(e?.code ?? e?.name ?? 'error'))}`); return 7; } finally { await c.end().catch(() => {}); }
+    say(`PROVIDER_MIGRATE payLedgerGuard=deny database=${database} (set as the database default; new sessions pick it up; rollback: ALTER DATABASE ... RESET ${PAY_GUARD_SETTING})`);
+  }
   line('APPLIED');
   return 0;
 }

@@ -5,7 +5,7 @@ const STOP = new Error('past-the-gate');
 function make(marketplaceOn: boolean) {
   const asserted: string[] = [];
   const svc: any = Object.create(BookingService.prototype);
-  svc.prisma = { provider: { findUnique: async () => ({ id: 'p1', market: 'EG', tenantId: 't1', area: null }) }, patientProfile: { findUnique: async () => null } };
+  svc.prisma = { provider: { findUnique: async () => ({ id: 'p1', market: 'EG', tenantId: 't1', area: null }) }, patientProfile: { findUnique: async () => ({ market: 'EG' }) } }; // F2 (W540): the patient market is known; an unknown market is refused before the channel gate
   svc.markets = { assertLive: async () => undefined };
   svc.flags = {
     assertEnabled: async (k: string) => { asserted.push(k); if (k === 'kiorly.marketplace' && !marketplaceOn) { const e: any = new Error('FEATURE_DISABLED'); e.code = 'FEATURE_DISABLED'; throw e; } },

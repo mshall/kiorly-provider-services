@@ -79,8 +79,9 @@ export class ProviderPortHandlers implements OnModuleInit {
       const providerId = requiredString(i?.providerId, 'providerId');
       const typeId = requiredString(i?.typeId, 'typeId');
       const startsAt = requiredString(i?.startsAt, 'startsAt');
-      const { sub: _sub, ...rest } = i ?? {};
-      return this.booking.createIntent(sub, { ...rest, providerId, typeId, startsAt } as CreateIntentInput);
+      const { sub: _sub, patientMarket, ...rest } = (i ?? {}) as Partial<CreateIntentInput> & { sub?: string; patientMarket?: unknown };
+      // F2 (W540): the identity owner (marketplace) may state the patient's market over the signed port; an HTTP body can never (the controller does not pass it).
+      return this.booking.createIntent(sub, { ...rest, providerId, typeId, startsAt } as CreateIntentInput, {}, typeof patientMarket === 'string' ? { patientMarket } : {});
     });
 
     // confirm: the real BookingService.confirm (consent, hold expiry, Clinic booking with Idempotency-Key = booking id, adoption/side effects).

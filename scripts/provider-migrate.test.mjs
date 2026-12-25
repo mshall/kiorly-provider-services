@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { additiveViolations, classify, destructiveIn, INITIAL_MIGRATIONS } from './provider-migrate.mjs';
+import { additiveViolations, classify, destructiveIn, INITIAL_MIGRATIONS, payGuardStatement, quoteIdent, wantsPayGuard } from './provider-migrate.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./provider-migrate.mjs', import.meta.url));
 const L = ['00000000000000_baseline', '00000000000001_baseline_supplement', '00000000000008_x'];
@@ -71,6 +71,14 @@ test('database: empty -> dry-run writes nothing -> apply -> idempotent -> pendin
     let r = run(env(names[0])); assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /status=PLANNED/);
     assert.equal(Number((await sql(names[0], "select count(*)::int n from information_schema.tables where table_schema='public'")).rows[0].n), 0, 'dry-run must write nothing');
     r = run(env(names[0]), '--apply'); assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /status=APPLIED/);
+    assert.match(r.stdout, /payLedgerGuard=deny/);
+    // F1: a NEW session of the fresh own database refuses money-state writes by default, and RESET lifts it (the rollback)
+    const guardSession = async (q) => { const c = new pg.Client({ connectionString: urlOf(names[0]) }); await c.connect(); try { return await c.query(q); } finally { await c.end(); } };
+    assert.equal((await guardSession("select current_setting('kiorly.pay_ledger_guard', true) v")).rows[0].v, 'deny');
+    await assert.rejects(guardSession(`insert into "LedgerTx" ("id","idempotencyKey","kind") values ('x','x','x')`), /PAY_LEDGER_NOT_OWNED_HERE/);
+    await admin.query(`alter database "${names[0]}" reset kiorly.pay_ledger_guard`);
+    assert.equal((await guardSession(`insert into "LedgerTx" ("id","idempotencyKey","kind") values ('x','x','x') returning id`)).rows.length, 1);
+    await guardSession(`delete from "LedgerTx" where id = 'x'`).catch(() => {});
     r = run(env(names[0]), '--apply'); assert.match(r.stdout, /status=UP_TO_DATE/);
     // one pending additive migration: forget the last one in the ledger and drop its table
     await sql(names[0], `delete from _prisma_migrations where migration_name='00000000000008_provider_intake_nonce'; drop table "ProviderIntakeNonce"`);
@@ -84,4 +92,21 @@ test('database: empty -> dry-run writes nothing -> apply -> idempotent -> pendin
     await sql(names[2], 'create table "Bar" (id int)');
     r = run(env(names[2]), '--apply'); assert.equal(r.status, 4); assert.match(r.stdout, /status=UNMANAGED_DATABASE/);
   } finally { for (const n of names) await admin.query(`drop database if exists "${n}" with (force)`).catch(() => {}); await admin.end(); }
+});
+
+// F1 (W540): a fresh own database starts with the Pay write guard ON; nothing else gets it
+test('pay ledger guard default: only an EMPTY own database, unless explicitly allowed', () => {
+  assert.equal(wantsPayGuard('EMPTY_OWN_DB', {}), true);
+  for (const v of ['allow', 'off', 'false', '0', ' ALLOW ']) assert.equal(wantsPayGuard('EMPTY_OWN_DB', { PROVIDER_PAY_LEDGER_GUARD: v }), false);
+  for (const st of ['PENDING', 'UP_TO_DATE', 'SKIPPED_SHARED_LEDGER', 'UNMANAGED_DATABASE']) assert.equal(wantsPayGuard(st, {}), false);
+  assert.equal(payGuardStatement('kiorly_provider'), `ALTER DATABASE "kiorly_provider" SET kiorly.pay_ledger_guard = 'deny'`);
+  assert.equal(quoteIdent('a"b'), '"a""b"');
+});
+test('the pay guard migration is additive (passes the destructive scan) and sorts after the existing ledger', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = fileURLToPath(new URL('../apps/api/prisma/migrations/', import.meta.url));
+  const names = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  assert.ok(names.includes('20271225900001_pay_ledger_write_guard'));
+  assert.deepEqual(destructiveIn(readFileSync(`${dir}20271225900001_pay_ledger_write_guard/migration.sql`, 'utf8')), []);
+  assert.equal(names[names.length - 1], '20271225900001_pay_ledger_write_guard');
 });
