@@ -1342,6 +1342,35 @@ model FollowUpReminder {
   @@index([sub, status, dueAt])
 }
 
+/// R10-19 — Versioned activity classification policies (authorized CC workflows). Defaults are PROPOSED_DEFAULT, not immutable.
+model GrowthActivityPolicyVersion {
+  id        String   @id // kx_gap_<id>
+  market    String   @default("EG")
+  /// ALL = all verticals; else CLINIC | PHARMACY | LAB | RADIOLOGY | DENTAL | NURSING
+  vertical  String   @default("ALL")
+  version   Int
+  /// DRAFT | ACTIVE | RETIRED
+  status    String   @default("DRAFT")
+  /// recentlyActiveDays, activeDays, atRiskDays, inactiveDays, dormantDays
+  thresholds Json
+  /// Vertical-specific meaningful activity kind allow-list (privacy-minimized labels).
+  meaningfulActivityKinds Json
+  /// Product milestone keys that count as meaningful when reached.
+  productMilestones Json
+  /// PROPOSED_DEFAULT | AUTHORIZED
+  marker    String   @default("PROPOSED_DEFAULT")
+  createdBy String
+  approvedBy String?
+  activatedAt DateTime?
+  retiredAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([market, vertical, version])
+  @@index([market, status])
+  @@index([status, activatedAt])
+}
+
 /// A campaign PLAN (never an ad-platform object, AD-1). Money fields are minor units. status: DRAFT PENDING_APPROVAL SCHEDULED ACTIVE PAUSED COMPLETED ARCHIVED.
 model GrowthCampaign {
   id                  String    @id @default(cuid())
