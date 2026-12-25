@@ -286,7 +286,8 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
   /** KXMHV02: 422 OUT_OF_COVERAGE with an explanation, the provider's covered districts and in-zone alternatives (never an address). */
   async outOfCoverage(p: Provider, district?: string | null, alternatives?: unknown): Promise<ApiError> {
     const d = normalizeDistrict(district) ?? undefined;
-    const suggested = d ? await this.prisma.provider.findMany({ where: { status: 'LIVE', market: p.market, careType: p.careType, id: { not: p.id }, serviceLocations: { has: 'HOME' }, coverageDistricts: { has: d } }, take: 3, select: { id: true, nameEn: true, nameAr: true, careType: true } }) : [];
+    const hidden = d ? await this.listingHiddenTenants(p.market) : [];
+    const suggested = d ? await this.prisma.provider.findMany({ where: { status: 'LIVE', market: p.market, ...(hidden.length ? { OR: [{ tenantId: null }, { tenantId: { notIn: hidden } }] } : {}), careType: p.careType, id: { not: p.id }, serviceLocations: { has: 'HOME' }, coverageDistricts: { has: d } }, take: 3, select: { id: true, nameEn: true, nameAr: true, careType: true } }) : [];
     return new ApiError(422, 'OUT_OF_COVERAGE', 'This provider does not visit your district', {
       district: d, coverageDistricts: p.coverageDistricts, alternatives: Array.isArray(alternatives) ? alternatives : [], suggestedProviders: suggested,
       explanation: { en: 'This provider does not visit your district yet. Pick another address or another provider.', ar: 'هذا المقدم لا يغطي منطقتك حاليًا. اختر عنوانًا آخر أو مقدمًا آخر.', ...copyFields((l) => pickDraft(PROVIDER_COPY.catalogExplanations, 'outOfCoverage', l), await this.copySupport(p.market)) },
@@ -316,15 +317,27 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
     const r = await this.flags.evaluate(key, { market });
     return { enabled: r.effective, key, reason: r.reason, scope: r.scope as string | undefined };
   }
+  /**
+   * G01 S12-R024: the organisations whose marketplace listing is switched off (clinic.kiorly_listing) among the LIVE listings of a market. Search hides them in SQL; the counts and
+   * suggestions below use the same decision so a surface next to search never counts or names a provider that search does not show. Nothing is deleted: the flag back ON shows them again.
+   */
+  private async listingHiddenTenants(market: string): Promise<string[]> {
+    const rows = await this.prisma.provider.findMany({ where: { status: 'LIVE', market, tenantId: { not: null } }, distinct: ['tenantId'], select: { tenantId: true } });
+    const hidden: string[] = [];
+    for (const r of rows) { const t = r.tenantId as string; const d = await this.flags.evaluate('clinic.kiorly_listing', { market, orgId: t }); if (!(d.effective || d.reason === 'DEPENDENCY_OFF')) hidden.push(t); }
+    return hidden;
+  }
   async careTypes(market = 'EG') {
-    const counts = await this.prisma.provider.groupBy({ by: ['careType'], where: { status: 'LIVE' }, _count: true });
+    const hidden = await this.listingHiddenTenants(market);
+    const shown = hidden.length ? { OR: [{ tenantId: null }, { tenantId: { notIn: hidden } }] } : {};
+    const counts = await this.prisma.provider.groupBy({ by: ['careType'], where: { status: 'LIVE', market, ...shown }, _count: true });
     const copy = await this.copySupport(market);
     // fr/es are additive labelFr/labelEs (MACHINE_DRAFT) and exist only while the launch-locked language gate is ON.
     const base = await Promise.all(CARE_TYPES.map(async (code) => { const e = await this.careTypeEnabled(code, market); return { code: code as string, labelEn: CARE_TYPE_LABELS[code].en, labelAr: CARE_TYPE_LABELS[code].ar, enabled: e.enabled, flag: e.key, reason: e.reason, providerCount: e.enabled ? counts.find((c) => c.careType === code)?._count ?? 0 : 0, ...careTypeCopyFields(code, copy) }; }));
     // Dental (KDE): listed ONLY while dental.marketplace is ON. OFF = the entry does not exist at all (no tile, no locked chip). Counts the same listings the general search shows.
     const d = await this.dentalCategoryEnabled(market);
     if (!d.enabled) return base;
-    const dentists = await this.prisma.provider.count({ where: { status: 'LIVE', market, specialty: DENTAL_SPECIALTY, careType: { in: await this.enabledCareTypes(market) } } });
+    const dentists = await this.prisma.provider.count({ where: { status: 'LIVE', market, ...shown, specialty: DENTAL_SPECIALTY, careType: { in: await this.enabledCareTypes(market) } } });
     return [...base, { code: DENTAL_CATEGORY, labelEn: DENTAL_LABELS.en, labelAr: DENTAL_LABELS.ar, enabled: true, flag: DENTAL_MARKETPLACE_FLAG, reason: d.reason, providerCount: dentists, ...careTypeCopyFields(DENTAL_CATEGORY, copy) }];
   }
   async dentalCategoryEnabled(market = 'EG') {
@@ -339,10 +352,13 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
 
   /** District directory for the home-visit picker (district-level only; no addresses). */
   async homeDistricts() {
+    const market = (cfg().defaultMarket ?? 'EG').toString().trim().toUpperCase(); // the market search defaults to; never another country's providers
+    const hidden = await this.listingHiddenTenants(market);
+    const gate = hidden.length ? Prisma.sql`AND (p."tenantId" IS NULL OR p."tenantId" NOT IN (${Prisma.join(hidden)}))` : Prisma.empty;
     const rows = await this.prisma.$queryRaw<{ district: string; governorate: string | null; providers: bigint }[]>(Prisma.sql`
       SELECT d AS district, min(p.governorate) AS governorate, count(*)::bigint AS providers
       FROM "Provider" p, unnest(p."coverageDistricts") AS d
-      WHERE p.status = 'LIVE' AND 'HOME' = ANY(p."serviceLocations") GROUP BY d ORDER BY d`);
+      WHERE p.status = 'LIVE' AND p.market = ${market} AND 'HOME' = ANY(p."serviceLocations") ${gate} GROUP BY d ORDER BY d`);
     return rows.map((r) => ({ district: r.district, governorate: r.governorate, homeEnabledProviders: Number(r.providers) }));
   }
 
