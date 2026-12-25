@@ -57,7 +57,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: meta
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
@@ -76,7 +76,7 @@ jobs:
           git -C "$d" checkout -q FETCH_HEAD -- launch-gates/launch-guard.mjs launch-gates/launch-eval.mjs launch-gates/launch-manifest.schema.json launch-gates/guard-policy.json
           node "$d/launch-gates/launch-guard.mjs" --target kx-test:provider-services --repo kiorly-provider-services --sha "$(git rev-parse HEAD 2>/dev/null || echo unknown)" --resources "$GUARD_RESOURCES"
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -85,13 +85,13 @@ jobs:
         env:
           TAG: ${{ steps.meta.outputs.tag }}
         run: aws ecr describe-images --repository-name kx-test/platform --image-ids "imageTag=$TAG" --query 'imageDetails[0].imageTags' --output text
-      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
         if: inputs.image_tag == ''
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
         if: inputs.image_tag == ''
       - name: Build and push the provider service image
         if: inputs.image_tag == ''
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: Dockerfile
@@ -109,7 +109,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Launch block (fail closed, V20 G19/G20; guard bundle pinned to a Clinic main SHA, no copy in this repository)
         env:
           LAUNCH_BLOCK_PIN: c40758acbba876097f00aef6136803206416dc23
@@ -122,16 +122,16 @@ jobs:
           git -C "$d" checkout -q FETCH_HEAD -- launch-gates/launch-guard.mjs launch-gates/launch-eval.mjs launch-gates/launch-manifest.schema.json launch-gates/guard-policy.json
           node "$d/launch-gates/launch-guard.mjs" --target kx-test:provider-services --repo kiorly-provider-services --sha "$(git rev-parse HEAD 2>/dev/null || echo unknown)" --resources "$GUARD_RESOURCES"
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-      - uses: aws-actions/amazon-ecr-login@v2
-      - uses: docker/setup-buildx-action@v3
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - id: img
         run: echo "tag=$(git rev-parse --short=8 HEAD)-provider-migrate" >> "$GITHUB_OUTPUT"
       - name: Build and push the migrate image (target migrate)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: Dockerfile
