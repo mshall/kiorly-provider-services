@@ -21,7 +21,18 @@ function outboxDb() {
       if (data.dedupeKey && rows.some((r) => r.dedupeKey === data.dedupeKey)) throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' });
       const r: Row = { id: `o${++n}`, status: 'PENDING', attempts: 0, nextAttemptAt: new Date(0), lastError: null, createdAt: new Date(n), ...data }; rows.push(r); return r;
     },
-    findMany: async ({ where, take }: any) => rows.filter((r) => where.status.in.includes(r.status) && r.nextAttemptAt <= where.nextAttemptAt.lte).slice(0, take),
+    // platform 0.16.1 enqueues a deduped row with createMany(skipDuplicates) and reads it back with findUnique (no aborted transaction on a duplicate key)
+    createMany: async ({ data, skipDuplicates }: { data: any[]; skipDuplicates?: boolean }) => {
+      let count = 0;
+      for (const d of data) {
+        if (d.dedupeKey && rows.some((r) => r.dedupeKey === d.dedupeKey)) { if (skipDuplicates) continue; throw new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' }); }
+        rows.push({ id: `o${++n}`, status: 'PENDING', attempts: 0, nextAttemptAt: new Date(0), lastError: null, createdAt: new Date(n), ...d }); count++;
+      }
+      return { count };
+    },
+    findUnique: async ({ where }: any) => rows.find((r) => r.dedupeKey === where.dedupeKey) ?? null,
+    // platform 0.17.1: a relay claims only the types it has a handler for (where.type.in), like the real table
+    findMany: async ({ where, take }: any) => rows.filter((r) => where.status.in.includes(r.status) && r.nextAttemptAt <= where.nextAttemptAt.lte && (!where.type || where.type.in.includes(r.type))).slice(0, take),
     update: async ({ where: { id }, data }: any) => Object.assign(rows.find((r) => r.id === id)!, data),
   } };
   return { rows, prisma };
