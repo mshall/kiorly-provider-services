@@ -10,6 +10,7 @@ import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/pla
 import { MarketService } from '@kiorly/platform/market/market-public';
 import { depositFromPolicy, PolicyService, majorToMinor } from '@kiorly/platform/policy/policy-public';
 import { isListingRestricted } from './listing-restrictions';
+import { listingShown } from './listing-gate';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { detectEmergency, EMERGENCY_GUIDANCE, isSpecialtyCode, mapSymptomToSpecialties, normalizeText, SPECIALTY_CODES, SPECIALTY_LABELS } from '@kiorly/platform/safety/safety-public';
 import { DENTAL_CATEGORY, DENTAL_LABELS, DENTAL_MARKETPLACE_FLAG, DENTAL_SPECIALTY, isDentalCategory } from './dental-category';
@@ -207,9 +208,19 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
     return p;
   }
 
+  /**
+   * G01 S12-R024/R021: a row served to a patient by id follows the same rule as search: an organisation that switched its marketplace listing off
+   * (clinic.kiorly_listing, effective or dependency-off) is not found here either. Internal callers (booking, ports, care plans) keep `getRow`.
+   */
+  async getPublicRow(id: string): Promise<Provider> {
+    const p = await this.getRow(id);
+    if (p.tenantId) { const d = await this.flags.evaluate('clinic.kiorly_listing', { market: p.market, orgId: p.tenantId }); if (!listingShown(d)) throw notFound('PROVIDER_NOT_FOUND', 'Provider not found'); }
+    return p;
+  }
+
   /** Public profile (KXM-PR-01/02/04): photo, titles, specialty, languages, fees, clinic, verification, cancellation policy. */
   async profile(id: string) {
-    const p = await this.getRow(id);
+    const p = await this.getPublicRow(id);
     await this.markets.assertLive(p.market);
     const raw: any = p.raw ?? {};
     const prov = raw.provider ?? {};
@@ -551,7 +562,7 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
   }
 
   async recordProfileView(providerId: string) {
-    const p = await this.getRow(providerId);
+    const p = await this.getPublicRow(providerId);
     const date = new Date(new Date().toISOString().slice(0, 10));
     await this.prisma.profileViewDaily.upsert({ where: { providerId_date: { providerId: p.id, date } }, create: { providerId: p.id, date, views: 1 }, update: { views: { increment: 1 }, pushedAt: null } });
     return { ok: true };
