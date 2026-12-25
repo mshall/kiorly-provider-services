@@ -7,8 +7,11 @@
 // DRY-RUN by default (`--apply` and `--confirm-target <exact target database name>` write, in ONE transaction, parents before children), IDEMPOTENT (a second run changes nothing),
 // DETERMINISTIC (tables in foreign-key order then name, rows in key order, same input gives the same digest), never writes the SOURCE (read-only session, verified), never changes
 // tenant (an identity column that differs is a conflict), never prints a row value (ids = primary key values, and COLUMN NAMES only), never prints a connection string.
-//   node scripts/provider-group-sync.mjs copy|replay [--map <model-databases.json> --group PROVIDER | --tables A,B,C] [--kernel] [--since <ISO>] [--apply --confirm-target <db>]
-//   node scripts/provider-group-sync.mjs verify      [same table options] [--mode equal|covered]
+//   node scripts/provider-group-sync.mjs copy|replay [--map <model-databases.json> --group PROVIDER | --tables A,B,C] [--exclude A,B] [--kernel] [--as-of <ISO>] [--since <ISO>] [--apply --confirm-target <db>]
+//   node scripts/provider-group-sync.mjs verify      [same table options] [--mode equal|covered] [--as-of <ISO>] [--since <ISO> (covered only)]
+// W549 (switch preparation): `--as-of T` (copy, verify) limits KERNEL tables that have `updatedAt` to source rows with updatedAt <= T (the write freeze time), so rows the other services of the shared database keep writing after the freeze
+//   (KvState `svcport` nonces) cannot make a verification of the final delta fail forever. `--since T` (replay, verify covered) limits the same kernel tables to rows NEWER than T (the Provider's own writes after the cutover; older
+//   kernel rows are copies and the platform may have purged them, which is not a backup gap). `--exclude A,B` removes tables from the list (the Provider-only tables that do not exist in `platform` when it is the target).
 // Environment: SYNC_SOURCE_URL, SYNC_TARGET_URL; KX_ENV=test for --apply (KX_ENV=live additionally needs GROUP_SYNC_LIVE_GATE_RECORD, the recorded LIVE gate; no LIVE write exists without it).
 // Per source row against the target row with the same primary key (version = `updatedAt`; a table without it has no version):
 //   INSERT              missing in the target
@@ -147,18 +150,20 @@ async function seqPos(c, seq) { const r = await c.query(`SELECT last_value::text
 
 /** Table names from the ownership map (`{ Model: 'PROVIDER' | 'ALL' | ... }`) or an explicit list. */
 export function resolveTables(o, read = (f) => JSON.parse(readFileSync(f, 'utf8'))) {
-  if (o.tables) return { names: [...new Set(o.tables.split(',').filter(Boolean))].sort(), kernel: new Set(), group: new Set(o.tables.split(',').filter(Boolean)) };
-  const map = read(o.map); const group = Object.entries(map).filter(([, v]) => v === (o.group ?? 'PROVIDER')).map(([k]) => k);
-  const kernel = o.kernel ? Object.entries(map).filter(([, v]) => v === 'ALL').map(([k]) => k) : [];
-  return { names: [...new Set([...group, ...kernel])].sort(), kernel: new Set(kernel), group: new Set(group) };
+  const skip = new Set((o.exclude ?? '').split(',').filter(Boolean));
+  const keep = (names) => names.filter((n) => !skip.has(n));
+  if (o.tables) { const t = keep(o.tables.split(',').filter(Boolean)); return { names: [...new Set(t)].sort(), kernel: new Set(), group: new Set(t), excluded: [...skip].sort() }; }
+  const map = read(o.map); const group = keep(Object.entries(map).filter(([, v]) => v === (o.group ?? 'PROVIDER')).map(([k]) => k));
+  const kernel = o.kernel ? keep(Object.entries(map).filter(([, v]) => v === 'ALL').map(([k]) => k)) : [];
+  return { names: [...new Set([...group, ...kernel])].sort(), kernel: new Set(kernel), group: new Set(group), excluded: [...skip].sort() };
 }
 
 function parseArgs(argv) {
-  const opt = { cmd: argv[0], apply: false, kernel: false, since: undefined, confirm: undefined, map: undefined, group: undefined, tables: undefined, mode: 'equal', bad: undefined };
+  const opt = { cmd: argv[0], apply: false, kernel: false, since: undefined, asOf: undefined, exclude: undefined, confirm: undefined, map: undefined, group: undefined, tables: undefined, mode: 'equal', bad: undefined };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--apply') opt.apply = true; else if (a === '--kernel') opt.kernel = true;
-    else if (['--since', '--confirm-target', '--map', '--group', '--tables', '--mode'].includes(a)) { const k = { '--since': 'since', '--confirm-target': 'confirm', '--map': 'map', '--group': 'group', '--tables': 'tables', '--mode': 'mode' }[a]; opt[k] = argv[++i]; }
+    else if (['--since', '--as-of', '--exclude', '--confirm-target', '--map', '--group', '--tables', '--mode'].includes(a)) { const k = { '--since': 'since', '--as-of': 'asOf', '--exclude': 'exclude', '--confirm-target': 'confirm', '--map': 'map', '--group': 'group', '--tables': 'tables', '--mode': 'mode' }[a]; opt[k] = argv[++i]; }
     else opt.bad = a;
   }
   return opt;
@@ -166,8 +171,10 @@ function parseArgs(argv) {
 
 export async function main(argv = process.argv.slice(2), env = process.env, log = console.log, read) {
   const o = parseArgs(argv);
-  if (!['copy', 'replay', 'verify'].includes(o.cmd) || o.bad || (!o.map && !o.tables) || !['equal', 'covered'].includes(o.mode)) { log('usage: provider-group-sync.mjs copy|replay|verify (--map <model-databases.json> [--group PROVIDER] | --tables A,B) [--kernel] [--since <ISO>] [--mode equal|covered] [--apply --confirm-target <target database name>]'); return 2; }
-  if (o.since !== undefined && (Number.isNaN(tsMs(o.since)) || o.cmd !== 'replay')) { log('--since must be an ISO time and belongs to replay (the cutover time)'); return 2; }
+  if (!['copy', 'replay', 'verify'].includes(o.cmd) || o.bad || (!o.map && !o.tables) || !['equal', 'covered'].includes(o.mode)) { log('usage: provider-group-sync.mjs copy|replay|verify (--map <model-databases.json> [--group PROVIDER] | --tables A,B) [--exclude A,B] [--kernel] [--as-of <ISO>] [--since <ISO>] [--mode equal|covered] [--apply --confirm-target <target database name>]'); return 2; }
+  if (o.since !== undefined && (Number.isNaN(tsMs(o.since)) || !(o.cmd === 'replay' || (o.cmd === 'verify' && o.mode === 'covered')))) { log('--since must be an ISO time and belongs to replay and verify --mode covered (the cutover time)'); return 2; }
+  if (o.asOf !== undefined && (Number.isNaN(tsMs(o.asOf)) || o.cmd === 'replay')) { log('--as-of must be an ISO time and belongs to copy and verify (the write freeze time)'); return 2; }
+  if (o.asOf !== undefined && o.since !== undefined) { log('--as-of and --since exclude each other'); return 2; }
   if (o.cmd === 'replay' && o.since === undefined) { log('replay needs --since <ISO cutover time>'); return 2; }
   if (o.cmd === 'verify' && (o.apply || o.confirm)) { log('--apply only belongs to copy and replay'); return 2; }
   const src = env.SYNC_SOURCE_URL; const dst = env.SYNC_TARGET_URL;
@@ -199,7 +206,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, log 
     for (const f of fks) edges.push([f.child.replace(/^"|"$/g, '').replace(/""/g, '"'), f.parent.replace(/^"|"$/g, '').replace(/""/g, '"')]);
     const order = fkOrder(specs.map((s) => s.name), edges); const specOf = new Map(specs.map((s) => [s.name, s]));
     const ordered = order.map((n) => specOf.get(n));
-    const filterFor = (spec) => ((o.cmd === 'copy' || (o.cmd === 'verify' && o.mode === 'equal')) && spec.name === 'OutboxEvent' && spec.cols.includes('aggregateType') ? { sql: '"aggregateType" = ANY($1::text[])', params: [[...tables.group]] } : undefined);
+    // source filter: the outbox rows of the group's own aggregates (copy, verify equal); kernel tables with a version: rows up to the freeze time (--as-of) or rows after the cutover (--since)
+    const filterFor = (spec) => {
+      const parts = []; const params = [];
+      if ((o.cmd === 'copy' || (o.cmd === 'verify' && o.mode === 'equal')) && spec.name === 'OutboxEvent' && spec.cols.includes('aggregateType')) { params.push([...tables.group]); parts.push(`"aggregateType" = ANY($${params.length}::text[])`); }
+      if (spec.kernel && spec.version && o.asOf !== undefined) { params.push(o.asOf); parts.push(`"updatedAt" <= $${params.length}::timestamptz`); }
+      if (spec.kernel && spec.version && o.since !== undefined) { params.push(o.since); parts.push(`"updatedAt" > $${params.length}::timestamptz`); }
+      return parts.length ? { sql: parts.join(' AND '), params } : undefined;
+    };
     // 2. read, classify
     const plans = []; const out = [];
     for (const spec of ordered) {
@@ -207,7 +221,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, log 
       const plan = classifyTable(spec, source, target, { since });
       plans.push({ spec, source, target, plan, versions: new Map(source.map((r) => [keyOf(spec, r), String(r[VERSION] ?? '')])) });
     }
-    const base = { tables: ordered.length, sourceAbsent: absent.length, rows: plans.reduce((n, p) => n + p.source.length, 0) };
+    const base = { tables: ordered.length, sourceAbsent: absent.length, ...(tables.excluded.length ? { excluded: tables.excluded.length } : {}), ...(o.asOf !== undefined ? { asOf: o.asOf } : {}), ...(o.since !== undefined ? { since: o.since } : {}), rows: plans.reduce((n, p) => n + p.source.length, 0) };
     const listed = (rows) => ({ rows: rows.slice(0, MAX_LISTED), ...(rows.length > MAX_LISTED ? { more: rows.length - MAX_LISTED } : {}) });
     if (o.cmd === 'verify') {
       const bad = [];

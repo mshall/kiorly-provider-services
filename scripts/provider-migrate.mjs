@@ -59,6 +59,10 @@ export const PAY_GUARD_SETTING = 'kiorly.pay_ledger_guard';
 export const quoteIdent = (n) => `"${String(n).replace(/"/g, '""')}"`;
 export const payGuardStatement = (database) => `ALTER DATABASE ${quoteIdent(database)} SET ${PAY_GUARD_SETTING} = 'deny'`;
 /** Only an EMPTY own database gets the default, and only unless PROVIDER_PAY_LEDGER_GUARD says allow/off (an explicit, recorded decision). */
+/** The own-database owner role may not set a custom parameter (SQLSTATE 42501: only a superuser can; measured on TEST, W547). The migration is already applied then, so say exactly what to run. */
+export const payGuardFailureNote = (code, database) => (String(code) === '42501'
+  ? `the migration IS applied; the database owner role may not set a custom parameter (SQLSTATE 42501, only a superuser can). Run this one statement as a superuser: ${payGuardStatement(database)}`
+  : `the migration IS applied; the guard could not be set (${String(code)}); set it as a database administrator: ${payGuardStatement(database)}`);
 export const wantsPayGuard = (status, env) => status === 'EMPTY_OWN_DB' && !['allow', 'off', 'false', '0'].includes(String(env.PROVIDER_PAY_LEDGER_GUARD ?? '').trim().toLowerCase());
 
 const dbName = (url) => { try { return decodeURIComponent(new URL(url).pathname.replace(/^\//, '')) || '(none)'; } catch { return '(unparsable)'; } };
@@ -104,7 +108,7 @@ export async function main(argv, env = process.env) {
   if (wantsPayGuard(d.status, env)) {
     const { default: pg } = await import('pg');
     const c = new pg.Client({ connectionString: env.DATABASE_URL, connectionTimeoutMillis: 15000 });
-    try { await c.connect(); await c.query(payGuardStatement((await c.query('select current_database() as d')).rows[0].d)); } catch (e) { line('PAY_GUARD_FAILED', ` reason=${JSON.stringify(String(e?.code ?? e?.name ?? 'error'))}`); return 7; } finally { await c.end().catch(() => {}); }
+    try { await c.connect(); await c.query(payGuardStatement((await c.query('select current_database() as d')).rows[0].d)); } catch (e) { const code = String(e?.code ?? e?.name ?? 'error'); line('PAY_GUARD_FAILED', ` reason=${JSON.stringify(code)}`); say(`  ${payGuardFailureNote(code, database)}`); return 7; } finally { await c.end().catch(() => {}); }
     say(`PROVIDER_MIGRATE payLedgerGuard=deny database=${database} (set as the database default; new sessions pick it up; rollback: ALTER DATABASE ... RESET ${PAY_GUARD_SETTING})`);
   }
   line('APPLIED');
