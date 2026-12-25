@@ -5785,3 +5785,54 @@ model WorkforceIdentity {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
+
+// ==== BEGIN provider-only fragments (scripts/provider-only-fragments.mjs; owned by this repository, not derived from the marketplace) ====
+
+model ProviderAvailabilityAudit {
+  id            String   @id @default(cuid())
+  actorRef      String
+  action        String
+  beforeId      String?
+  afterId       String?
+  reasonCode    String?
+  correlationId String?
+  at            DateTime @default(now())
+
+  @@index([at])
+}
+
+/// D-AR Provider Market Availability (AH-C3 slice 2 U3): policy store for the provider area.
+model ProviderAvailabilityPolicy {
+  id               String   @id @default(cuid())
+  policyId         String
+  version          Int
+  setVersion       Int
+  scope            Json
+  level            String
+  dimension        String
+  modes            String[]
+  operationClasses String[]
+  effect           String
+  params           Json?
+  effectiveFrom    DateTime
+  effectiveTo      DateTime?
+  status           String   @default("ACTIVE")
+  reasonCode       String
+  authorRef        String
+  approverRef      String?
+  approvalRef      String?
+  createdAt        DateTime @default(now())
+
+  @@unique([policyId, version])
+  @@index([setVersion])
+  @@index([status])
+}
+
+model ProviderAvailabilityPolicySet {
+  id             String   @id
+  setVersion     Int      @default(0)
+  emergencyEpoch Int      @default(0)
+  updatedAt      DateTime @updatedAt
+}
+
+// ==== END provider-only fragments ====
