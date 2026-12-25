@@ -1,6 +1,7 @@
 # kx-test (AWS TEST only): build the independent provider service image and, only when asked, release it as the compose service `platform-provider`.
 # MANUAL ONLY (workflow_dispatch). Nothing runs on push. The monolith and the marketplace stay untouched; routing is changed separately (additive Caddy block).
-# No new AWS resource: the image goes to the existing ECR repository kx-test/platform with the tag <sha>-provider-svc. Release is the shared workflow the sibling
+# No new AWS resource: the image goes to the existing ECR repository kx-test/platform with the tag <sha>-provider-svc and, since W415 (D-T applied), as the same bytes (one push, same digest)
+# also to the dedicated repository kx-test/provider (newest-30 retention). The host still pulls from kx-test/platform; the compose move is a separate change. protect=true copies every running image into kx-test/release. Release is the shared workflow the sibling
 # products use (launch guard, S3 deploy lock, SSM apply, smoke); this file never bypasses it.
 name: Deploy to kx-test
 
@@ -17,6 +18,22 @@ on:
         required: false
         type: string
         default: ""
+
+      also_provider_repo:
+        description: "W415 (D-T): also tag and push the same image (same digest, one push) to the dedicated ECR repository kx-test/provider. Default on; the host still pulls from kx-test/platform. Ignored for an image_tag re-release."
+        required: false
+        type: boolean
+        default: true
+      protect:
+        description: "W415 (D-T): with release=true, copy the running and the released images into the protected release repository kx-test/release and write the release manifest (shared release workflow, opt-in). Default off."
+        required: false
+        type: boolean
+        default: false
+      protect_bootstrap:
+        description: "W415 (D-T): with protect=true, first adoption only (expired images listed, base compat values of the other services filled as unasserted). Use once, then leave off."
+        required: false
+        type: boolean
+        default: false
 
       provider_migrate:
         description: "Provider schema migration step before the release (W189): off (default, nothing changes), dry-run (plan only) or apply. TEST host only, runs scripts/provider-migrate.mjs from the migrate image under the host deploy lock. Not allowed together with image_tag."
@@ -46,7 +63,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: meta
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
@@ -65,7 +82,7 @@ jobs:
           git -C "$d" checkout -q FETCH_HEAD -- launch-gates/launch-guard.mjs launch-gates/launch-eval.mjs launch-gates/launch-manifest.schema.json launch-gates/guard-policy.json
           node "$d/launch-gates/launch-guard.mjs" --target kx-test:provider-services --repo kiorly-provider-services --sha "$(git rev-parse HEAD 2>/dev/null || echo unknown)" --resources "$GUARD_RESOURCES"
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -74,13 +91,13 @@ jobs:
         env:
           TAG: ${{ steps.meta.outputs.tag }}
         run: aws ecr describe-images --repository-name kx-test/platform --image-ids "imageTag=$TAG" --query 'imageDetails[0].imageTags' --output text
-      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
         if: inputs.image_tag == ''
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
         if: inputs.image_tag == ''
       - name: Build and push the provider service image
         if: inputs.image_tag == ''
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: Dockerfile
@@ -88,7 +105,9 @@ jobs:
           platforms: linux/arm64
           push: true
           provenance: false
-          tags: ${{ env.KX_ECR_REGISTRY }}/platform:${{ steps.meta.outputs.tag }}
+          tags: |
+            ${{ env.KX_ECR_REGISTRY }}/platform:${{ steps.meta.outputs.tag }}
+            ${{ inputs.also_provider_repo && format('{0}/provider:{1}', env.KX_ECR_REGISTRY, steps.meta.outputs.tag) || '' }}
 
   migrate:
     needs: build-push
@@ -96,7 +115,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Launch block (fail closed, V20 G19/G20; guard bundle pinned to a Clinic main SHA, no copy in this repository)
         env:
           LAUNCH_BLOCK_PIN: c40758acbba876097f00aef6136803206416dc23
@@ -109,16 +128,16 @@ jobs:
           git -C "$d" checkout -q FETCH_HEAD -- launch-gates/launch-guard.mjs launch-gates/launch-eval.mjs launch-gates/launch-manifest.schema.json launch-gates/guard-policy.json
           node "$d/launch-gates/launch-guard.mjs" --target kx-test:provider-services --repo kiorly-provider-services --sha "$(git rev-parse HEAD 2>/dev/null || echo unknown)" --resources "$GUARD_RESOURCES"
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-      - uses: aws-actions/amazon-ecr-login@v2
-      - uses: docker/setup-buildx-action@v3
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
       - id: img
         run: echo "tag=$(git rev-parse --short=8 HEAD)-provider-migrate" >> "$GITHUB_OUTPUT"
       - name: Build and push the migrate image (target migrate)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: Dockerfile
@@ -137,9 +156,13 @@ jobs:
     needs: [build-push, migrate]
     # the migration step is optional (skipped = off); a failed or cancelled step stops the release
     if: inputs.release && always() && needs.build-push.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
-    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@9ecb475350001bd7ea97e1eee60c5d5cb6b6e4be
+    uses: mshall/kiorly-workspace/.github/workflows/kx-test-release.yml@148671922e6855bd21cd159451f8063956215bfb
     with:
       tags: platform-provider=${{ needs.build-push.outputs.tag }}
       smoke_urls: https://api.test.kiorly.com/api/v1/health/ready
+      protect: ${{ inputs.protect }}
+      protect_bootstrap: ${{ inputs.protect_bootstrap }}
+      # manifest compat of the Provider itself. The snapshot values are DECLARED from the provider-sites compat descriptor (schema 1, features business and theme), not verified against this build (UNVERIFIED); other services come from the running manifest.
+      compat_json: ${{ format('{{"platform-provider":{{"appVersion":"{0}","dbSchema":"shared-ledger-additive","apiContract":"v1","snapshotSchemaEmits":1,"snapshotFeaturesEmits":["business","theme"],"provenance":"declared"}}}}', needs.build-push.outputs.tag) }}
     secrets:
       AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}

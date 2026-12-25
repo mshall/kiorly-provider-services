@@ -33,7 +33,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - id: meta
         run: echo "tag=$(git rev-parse --short=8 HEAD)-sites" >> "$GITHUB_OUTPUT"
       - name: Launch block (fail closed, V20 G19/G20; guard bundle pinned to a Clinic main SHA, no copy in this repository)
@@ -48,17 +48,17 @@ jobs:
           git -C "$d" checkout -q FETCH_HEAD -- launch-gates/launch-guard.mjs launch-gates/launch-eval.mjs launch-gates/launch-manifest.schema.json launch-gates/guard-policy.json
           node "$d/launch-gates/launch-guard.mjs" --target kx-test:provider-services --repo kiorly-provider-services --sha "$(git rev-parse HEAD 2>/dev/null || echo unknown)" --resources "$GUARD_RESOURCES"
 
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         if: inputs.push
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
         if: inputs.push
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Build (and push when asked) the renderer image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: apps/site-renderer/Dockerfile

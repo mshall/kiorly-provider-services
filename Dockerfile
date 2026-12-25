@@ -38,6 +38,7 @@ COPY --from=prune /app/apps/api/package.json ./apps/api/package.json
 COPY --from=prune /app/apps/api/dist ./apps/api/dist
 COPY --from=prune /app/apps/api/prisma ./apps/api/prisma
 COPY --from=prune /app/apps/api/boundaries/generated ./apps/api/boundaries/generated
+LABEL org.opencontainers.image.title="kiorly-provider-services" org.kiorly.build-purpose="provider-service-run-image"
 USER node
 EXPOSE 4020
 HEALTHCHECK --interval=15s --timeout=3s --start-period=40s --retries=5 CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/api/v1/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
