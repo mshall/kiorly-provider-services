@@ -17,7 +17,7 @@
 //   INSERT              missing in the target
 //   UPDATE              the source version is STRICTLY newer and the row differs: the mutable columns are replaced
 //   SAME                identical (compared as the server prints every column, so there is no JavaScript rounding)
-//   TOUCH               same version, but only columns the owner stamps without moving `updatedAt` (TOUCH_COLUMNS) differ and the source stamp is later: only those columns are updated (W549)
+//   TOUCH               same version, but only columns the owner stamps without moving `updatedAt` (TOUCH_COLUMNS) or the index unit (UNIT_COLUMNS, W621: `nextSlotAt` and `slotIndexedAt` move together, the later non-null `slotIndexedAt` wins both, equal or missing gives NULL for both) differ: only those columns are updated, in one statement (W549, W621)
 //   KEPT_TARGET_NEWER   the target is newer (or, for an insert-only kernel table, differs): kept, reported, never an error
 //   Conflicts (exit 3, apply writes NOTHING):
 //   IDENTITY_MISMATCH   an identity column (tenant, owner, creation time) differs: a row never changes tenant
@@ -39,7 +39,10 @@ export const STATE_GUARDS = { VerticalBooking: { column: 'status', terminal: ['C
 const VERSION = 'updatedAt';
 /** Columns the owner service stamps WITHOUT moving `updatedAt` (indexing and sync times, measured on TEST: 7 of 15 `Provider` rows differ only in these two columns while the Provider runs). With the same version a difference that is
  *  confined to these columns is not ambiguous: the LATER time wins per column (TOUCH), an earlier or equal one is kept. Any other column that differs at the same version stays a conflict. */
-export const TOUCH_COLUMNS = { Provider: ['slotIndexedAt', 'syncedAt'] };
+export const TOUCH_COLUMNS = { Provider: ['syncedAt'] };
+/** W621 (AH-C2 closure, class A): columns that are ONE unit and never move per column. `Provider.nextSlotAt` is derived from `slotIndexedAt` (the indexer writes both together), so a difference confined to the unit and the TOUCH columns
+ *  is resolved as a whole: the side with the LATER non-null `stamp` supplies every column of the unit; equal stamps, or a missing stamp on either side, give NULL for the whole unit (the indexer then rebuilds it within a minute). */
+export const UNIT_COLUMNS = { Provider: [{ stamp: 'slotIndexedAt', values: ['nextSlotAt'] }] };
 const MAX_LISTED = 200;
 const MAX_ROWS = 2_000_000;
 const SEP = '\u001f';
@@ -53,6 +56,15 @@ export const tsMs = (v) => (v instanceof Date ? v.getTime() : Date.parse(`${Stri
 const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
 const keyOf = (spec, row) => spec.pk.map((c) => row[c]).join(SEP);
 const isTs = (t) => /^timestamp/.test(t ?? '');
+const unitCols = (u) => [u.stamp, ...u.values];
+const sameValue = (spec, c, x, y) => (isTs(spec.types[c]) && x != null && y != null ? tsMs(x) === tsMs(y) : (x ?? null) === (y ?? null));
+
+/** The value of every column of a unit after the rule: the side with the later non-null stamp wins as a whole; anything else gives NULL for the whole unit. Pure. */
+export function resolveUnit(u, s, t) {
+  const cols = unitCols(u);
+  if (s[u.stamp] != null && t[u.stamp] != null && tsMs(s[u.stamp]) !== tsMs(t[u.stamp])) { const w = tsMs(s[u.stamp]) > tsMs(t[u.stamp]) ? s : t; return Object.fromEntries(cols.map((c) => [c, w[c] ?? null])); }
+  return Object.fromEntries(cols.map((c) => [c, null]));
+}
 
 /** Columns whose values differ between two rows (timestamps compare as instants, everything else as the server text). */
 export function differingColumns(spec, a, b) {
@@ -84,10 +96,12 @@ export function classifyTable(spec, source, target, opt = {}) {
     const ident = diff.filter((c) => spec.identity.includes(c));
     if (ident.length) return { id, outcome: 'IDENTITY_MISMATCH', columns: ident };
     // owner-stamped columns (TOUCH_COLUMNS): a difference confined to them is no conflict when the table has no version, or at the same version; the later stamp per column wins
-    const touch = spec.touch ?? [];
+    const touch = spec.touch ?? []; const units = spec.units ?? [];
     const tv = spec.version ? tsMs(t[VERSION]) : NaN;
-    if (touch.length && diff.every((c) => touch.includes(c)) && (!spec.version || sv === tv)) {
-      const ahead = diff.filter((c) => s[c] != null && (t[c] == null || tsMs(s[c]) > tsMs(t[c])));
+    if ((touch.length || units.length) && diff.every((c) => touch.includes(c) || units.some((u) => unitCols(u).includes(c))) && (!spec.version || sv === tv)) {
+      // W621: a unit that differs is resolved as a whole (never per column) and only when the result changes the target; the other touch columns keep the later stamp
+      const ahead = units.filter((u) => unitCols(u).some((c) => diff.includes(c))).flatMap((u) => { const want = resolveUnit(u, s, t); return unitCols(u).some((c) => !sameValue(spec, c, want[c], t[c])) ? unitCols(u) : []; });
+      ahead.push(...diff.filter((c) => touch.includes(c) && s[c] != null && (t[c] == null || tsMs(s[c]) > tsMs(t[c]))));
       return ahead.length ? { id, outcome: 'TOUCH', columns: ahead } : { id, outcome: 'KEPT_TARGET_NEWER' };
     }
     if (!spec.version) return { id, outcome: 'SAME_VERSION_DIFFERENT', columns: diff };
@@ -141,14 +155,20 @@ export function applySql(spec) {
   return `${head} DO UPDATE SET ${mutable.map((c) => `${q(c)} = EXCLUDED.${q(c)}`).join(', ')}\nWHERE ${where.join('\n  AND ')}`;
 }
 
-/** The guarded update of TOUCH columns: same primary key, still the planned version, and an earlier (or missing) stamp in the target. */
-export function touchSql(spec, cols, row) {
+/** The guarded update of TOUCH columns, in ONE statement: same primary key, still the planned version, and an earlier (or missing) stamp in the target. A unit (W621) listed in `cols` is written whole with the values of `resolveUnit`
+ *  and guarded by the target values read at plan time (`target`), so a target row that changed after the plan is never overwritten. */
+export function touchSql(spec, cols, row, target) {
   const params = []; const p = (v, type) => { params.push(v); return `$${params.length}::${type}`; };
   const t = q(spec.name);
-  const set = cols.map((c) => `${q(c)} = ${p(row[c], spec.pgTypes[c])}`);
+  const units = (spec.units ?? []).filter((u) => unitCols(u).every((c) => cols.includes(c)));
+  if (units.length && !target) throw new Error('a unit write needs the planned target row');
+  const vals = { ...row }; for (const u of units) Object.assign(vals, resolveUnit(u, row, target));
+  const inUnit = new Set(units.flatMap(unitCols)); const stamps = cols.filter((c) => !inUnit.has(c));
+  const set = cols.map((c) => `${q(c)} = ${p(vals[c], spec.pgTypes[c])}`);
   const where = spec.pk.map((c) => `${t}.${q(c)} = ${p(row[c], spec.pgTypes[c])}`);
   if (spec.version) where.push(`${t}.${q(VERSION)} = ${p(row[VERSION], spec.pgTypes[VERSION])}`);
-  where.push(`(${cols.map((c) => `${t}.${q(c)} IS NULL OR ${t}.${q(c)} < ${p(row[c], spec.pgTypes[c])}`).join(' OR ')})`);
+  for (const c of inUnit) where.push(`${t}.${q(c)} IS NOT DISTINCT FROM ${p(target[c] ?? null, spec.pgTypes[c])}`);
+  if (stamps.length) where.push(`(${stamps.map((c) => `${t}.${q(c)} IS NULL OR ${t}.${q(c)} < ${p(row[c], spec.pgTypes[c])}`).join(' OR ')})`);
   return [`UPDATE ${t} SET ${set.join(', ')} WHERE ${where.join(' AND ')}`, params];
 }
 
@@ -220,7 +240,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, log 
       const tcols = new Map(td.cols.map((x) => [x.name, x])); const common = sd.cols.filter((x) => tcols.has(x.name));
       const names = common.map((x) => x.name); const version = names.includes(VERSION);
       specs.push({ name, pk: sd.pk, cols: names, types: Object.fromEntries(common.map((x) => [x.name, x.type])), pgTypes: Object.fromEntries(common.map((x) => [x.name, tcols.get(x.name).type])), version,
-        identity: IDENTITY_NAMES.filter((n) => names.includes(n)), touch: (TOUCH_COLUMNS[name] ?? []).filter((n) => names.includes(n)), kernel: tables.kernel.has(name), insertOnly: tables.kernel.has(name) && !version,
+        identity: IDENTITY_NAMES.filter((n) => names.includes(n)), touch: (TOUCH_COLUMNS[name] ?? []).filter((n) => names.includes(n)), units: (UNIT_COLUMNS[name] ?? []).filter((u) => unitCols(u).every((n) => names.includes(n))), kernel: tables.kernel.has(name), insertOnly: tables.kernel.has(name) && !version,
         missingInTarget: sd.cols.filter((x) => !tcols.has(x.name)).map((x) => x.name), seqs: common.filter((x) => x.seq && tcols.get(x.name).seq).map((x) => ({ source: x.seq, target: tcols.get(x.name).seq })) });
     }
     const fks = (await b.query(`SELECT c.conrelid::regclass::text AS child, c.confrelid::regclass::text AS parent FROM pg_constraint c WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace`)).rows;
@@ -282,9 +302,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, log 
         for (const r of p.source) if (todo.has(keyOf(p.spec, r))) written += (await b.query(sql, p.spec.cols.map((c) => r[c]))).rowCount ?? 0;
         // TOUCH: only the later-stamped columns, only while the target still has the planned version and an earlier stamp
         const touched = new Map(p.plan.rows.filter((r) => r.outcome === 'TOUCH').map((r) => [r.id, r.columns])); wanted += touched.size;
+        const targetOf = new Map(p.target.map((r) => [keyOf(p.spec, r), r]));
         for (const r of p.source) {
           const cols = touched.get(keyOf(p.spec, r)); if (!cols) continue;
-          const [tsql, tparams] = touchSql(p.spec, cols, r); written += (await b.query(tsql, tparams)).rowCount ?? 0;
+          const [tsql, tparams] = touchSql(p.spec, cols, r, targetOf.get(keyOf(p.spec, r))); written += (await b.query(tsql, tparams)).rowCount ?? 0;
         }
         for (const s of p.spec.seqs) { const pos = await seqPos(a, s.source); const cur = await seqPos(b, s.target); if (pos > cur && pos >= 1n) await b.query('SELECT setval($1, $2::bigint, true)', [s.target, pos.toString()]); }
       }
