@@ -1,0 +1,70 @@
+# Independence smoke (W84, AH-C2 mandatory independence test, Phase 1 skeleton). Free-only: public repository, standard runner, no secrets, no cloud, no id-token.
+# Proves the provider service boots and serves its onboarding core with the Marketplace unreachable (scripts/independence-smoke.mjs; plan in the Clinic repo
+# _docs/architecture-hardening/AH-C2_BUSINESS_INDEPENDENCE_TEST_PLAN_2026-12-24.md). NOT part of `ci-required` in Phase 1: promoted by the owner after two green weeks.
+name: independence
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths:
+      - "apps/api/src/**"
+      - "apps/api/prisma/**"
+      - "Dockerfile"
+      - "libs.lock.json"
+      - "scripts/smoke.mjs"
+      - "scripts/independence-smoke.mjs"
+      - ".github/workflows/independence.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/src/**"
+      - "apps/api/prisma/**"
+      - "Dockerfile"
+      - "libs.lock.json"
+      - "scripts/smoke.mjs"
+      - "scripts/independence-smoke.mjs"
+      - ".github/workflows/independence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# same-PR-only cancellation; a main run is never cancelled
+concurrency:
+  group: independence-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  independence-smoke:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false || contains(github.event.pull_request.labels.*.name, 'run-independence')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kiorly_provider
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/kiorly_provider?schema=public
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "26" }
+      - uses: ./.github/actions/prepare
+        with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
+      - run: npm run build
+      - name: Apply migrations (own database only; no marketplace database exists in this job)
+        run: npx prisma migrate deploy
+        working-directory: apps/api
+      - name: Independence smoke (Marketplace unreachable)
+        run: node scripts/independence-smoke.mjs --report reports/independence-smoke.json
+        env:
+          SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
+          SMOKE_PORT: "4023"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: independence-smoke-report, path: reports/independence-smoke.json, if-no-files-found: ignore, retention-days: 14 }
