@@ -49,3 +49,51 @@ describe('database unavailable mapping (W569, P5 V4 case 2)', () => {
     }
   });
 });
+
+describe('W600: Prisma 7 adapter-pg P2010 wrapping SQLSTATE 55000 "not currently accepting connections" (P5 V4 case 2, measured shape)', () => {
+  const NOT_ACCEPTING = 'database "kiorly_provider" is not currently accepting connections';
+  const p2010 = (over: Record<string, unknown> = {}, message = `Raw query failed. Code: \`55000\`. Message: \`${NOT_ACCEPTING}\``) =>
+    named('PrismaClientKnownRequestError', { code: 'P2010', clientVersion: '7.0.0', meta: { driverAdapterError: { name: 'DriverAdapterError', cause: { originalCode: '55000', originalMessage: NOT_ACCEPTING, kind: 'postgres' } } }, ...over }, message);
+  it('the real shape answers 503 through the filter (no cause, data only in meta.driverAdapterError.cause)', () => {
+    const { out, host: h } = host();
+    new ProviderExceptionsFilter().catch(p2010(), h);
+    expect(out.status).toBe(503);
+    expect(out.body).toMatchObject({ code: SERVICE_UNAVAILABLE_CODE, retryAfterSec: 5 });
+    expect(out.headers['Retry-After']).toBe('5');
+    expect(JSON.stringify(out.body)).not.toMatch(/kiorly_provider|55000|prisma/i);
+  });
+  it('accepted when only meta carries the signal (top-level message generic)', () => {
+    expect(isDatabaseUnavailableError(p2010({}, 'Raw query failed.'))).toBe(true);
+  });
+  it('accepted when only the top-level message carries the signal (meta absent)', () => {
+    expect(isDatabaseUnavailableError(p2010({ meta: undefined }))).toBe(true);
+  });
+  it('accepted when nested in a cause chain', () => {
+    expect(isDatabaseUnavailableError(new Error('wrapper', { cause: new Error('mid', { cause: p2010() }) }))).toBe(true);
+  });
+  it('accepted for meta.driverAdapterError that is itself nested with a cause and a connection SQLSTATE', () => {
+    expect(isDatabaseUnavailableError(named('PrismaClientKnownRequestError', { code: 'P2010', meta: { driverAdapterError: { cause: { cause: { originalCode: '57P03' } } } } }, 'Raw query failed.'))).toBe(true);
+  });
+  it('negative: P2010 for an unrelated raw query failure stays 500', () => {
+    expect(isDatabaseUnavailableError(named('PrismaClientKnownRequestError', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '42601', originalMessage: 'syntax error at or near "x"', kind: 'postgres' } } } }, 'Raw query failed. Code: `42601`. Message: `syntax error`'))).toBe(false);
+    expect(isDatabaseUnavailableError(named('PrismaClientKnownRequestError', { code: 'P2010' }, 'Raw query failed.'))).toBe(false);
+  });
+  it('negative: SQLSTATE 55000 with a different meaning (not the connection refusal) stays 500', () => {
+    const other = 'cannot execute INSERT in a read-only transaction';
+    expect(isDatabaseUnavailableError(named('PrismaClientKnownRequestError', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode: '55000', originalMessage: 'object not in prerequisite state: relation is not ready', kind: 'postgres' } } } }, 'Raw query failed. Code: `55000`. Message: `object not in prerequisite state`'))).toBe(false);
+    expect(isDatabaseUnavailableError(Object.assign(new Error(other), { code: '55000' }))).toBe(false);
+  });
+  it('negative: other SQLSTATE under P2010 (unique 23505, deadlock 40P01) stay 500', () => {
+    for (const originalCode of ['23505', '40P01', '22P02']) {
+      expect(isDatabaseUnavailableError(named('PrismaClientKnownRequestError', { code: 'P2010', meta: { driverAdapterError: { cause: { originalCode, kind: 'postgres' } } } }, 'Raw query failed.'))).toBe(false);
+    }
+  });
+  it('negative: HttpException with the same words in its message is untouched, depth guard holds on a cyclic meta', () => {
+    expect(new BadRequestException(NOT_ACCEPTING).getStatus()).toBe(400);
+    const { out, host: h } = host();
+    new ProviderExceptionsFilter().catch(new BadRequestException(NOT_ACCEPTING), h);
+    expect(out.status).toBe(400);
+    const cyc: Record<string, unknown> = { name: 'DriverAdapterError' }; cyc.cause = cyc;
+    expect(isDatabaseUnavailableError(named('PrismaClientKnownRequestError', { code: 'P2010', meta: { driverAdapterError: cyc } }, 'Raw query failed.'))).toBe(false);
+  });
+});

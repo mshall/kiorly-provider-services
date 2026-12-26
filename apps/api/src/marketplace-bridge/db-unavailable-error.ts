@@ -14,11 +14,12 @@ const SOCKET_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'
 const PG_STATES = new Set(['57P01', '57P02', '57P03', '53300']);
 /** Driver adapter error kinds that mean "database not reachable or not accepting connections". */
 const ADAPTER_KINDS = new Set(['ConnectionClosed', 'SocketTimeout', 'TooManyConnections', 'DatabaseNotReachable', 'ConnectionError', 'PoolTimeout']);
-const MESSAGE = /can'?t reach database server|connection terminated|connection (?:refused|reset|closed|timeout)|timeout exceeded when trying to connect|terminating connection due to administrator command|database system is (?:shutting down|starting up|in recovery mode)|server closed the connection unexpectedly|timed out fetching a new connection from the connection pool|remaining connection slots are reserved/i;
+/** W600: PostgreSQL 55000 (object_not_in_prerequisite_state) has many unrelated meanings; it counts ONLY through the exact server text "... is not currently accepting connections" (ALLOW_CONNECTIONS off), never by its SQLSTATE alone. */
+const MESSAGE = /can'?t reach database server|connection terminated|connection (?:refused|reset|closed|timeout)|timeout exceeded when trying to connect|terminating connection due to administrator command|database system is (?:shutting down|starting up|in recovery mode)|server closed the connection unexpectedly|timed out fetching a new connection from the connection pool|remaining connection slots are reserved|is not currently accepting connections/i;
 
 export function isDatabaseUnavailableError(ex: unknown, depth = 0): boolean {
   if (!ex || typeof ex !== 'object' || depth > 5) return false;
-  const e = ex as { name?: unknown; code?: unknown; errorCode?: unknown; kind?: unknown; message?: unknown; cause?: unknown; originalCode?: unknown };
+  const e = ex as { name?: unknown; code?: unknown; errorCode?: unknown; kind?: unknown; message?: unknown; cause?: unknown; originalCode?: unknown; originalMessage?: unknown; meta?: unknown };
   if (e.name === 'PrismaClientInitializationError') return true; // thrown when the first connection cannot be made
   for (const c of [e.code, e.errorCode, e.originalCode]) {
     if (typeof c !== 'string') continue;
@@ -26,7 +27,10 @@ export function isDatabaseUnavailableError(ex: unknown, depth = 0): boolean {
   }
   if (typeof e.kind === 'string' && ADAPTER_KINDS.has(e.kind)) return true;
   if (e.kind && typeof e.kind === 'object' && ADAPTER_KINDS.has((e.kind as { kind?: string }).kind ?? '')) return true;
-  if (typeof e.message === 'string' && e.name !== 'HttpException' && MESSAGE.test(e.message)) return true;
+  for (const m of [e.message, e.originalMessage]) if (typeof m === 'string' && e.name !== 'HttpException' && MESSAGE.test(m)) return true;
+  // W600: Prisma 7 + adapter-pg wraps a driver error as PrismaClientKnownRequestError (e.g. P2010) with no `cause`; the driver error sits in meta.driverAdapterError (and its cause chain).
+  const adapterError = e.meta && typeof e.meta === 'object' ? (e.meta as { driverAdapterError?: unknown }).driverAdapterError : undefined;
+  if (adapterError && isDatabaseUnavailableError(adapterError, depth + 1)) return true;
   return isDatabaseUnavailableError(e.cause, depth + 1);
 }
 
