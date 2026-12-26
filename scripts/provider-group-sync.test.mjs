@@ -15,6 +15,82 @@ const TS = 'timestamp(3) without time zone';
 const spec = (o = {}) => ({ name: 'Parent', pk: ['id'], cols: ['id', 'orgRef', 'name', 'createdAt', 'updatedAt'], types: { id: 'text', orgRef: 'text', name: 'text', createdAt: TS, updatedAt: TS }, pgTypes: { id: 'text', orgRef: 'text', name: 'text', createdAt: TS, updatedAt: TS }, version: true, identity: ['orgRef', 'createdAt'], insertOnly: false, missingInTarget: [], seqs: [], ...o });
 const row = (o = {}) => ({ id: 'p1', orgRef: 'org_a', name: 'secret-name', createdAt: at('08'), updatedAt: at('10'), ...o });
 
+/** W621 (AH-C2 closure, class A): the six `Provider` rows of TEST that differ at the same version in `nextSlotAt`, `slotIndexedAt` and `syncedAt` only. Pure, synthetic values. */
+export function providerUnitChecks(m) {
+  const unit = { stamp: 'slotIndexedAt', values: ['nextSlotAt'] };
+  const cols = ['id', 'name', 'status', 'sourceVersion', 'nextSlotAt', 'slotIndexedAt', 'syncedAt'];
+  const types = Object.fromEntries(cols.map((c) => [c, ['nextSlotAt', 'slotIndexedAt', 'syncedAt'].includes(c) ? TS : 'text']));
+  const pv = spec({ name: 'Provider', cols, types, pgTypes: types, version: false, identity: [], touch: ['syncedAt'], units: [unit] });
+  const P = (o = {}) => ({ id: 'p1', name: 'n', status: 'ACTIVE', sourceVersion: '7', nextSlotAt: at('12'), slotIndexedAt: at('09'), syncedAt: at('09'), ...o });
+  const one = (s, t, sp = pv) => m.classifyTable(sp, [s], [t]).rows[0];
+  const unitOf = (r) => ({ nextSlotAt: r.nextSlotAt, slotIndexedAt: r.slotIndexedAt });
+  const NULLS = { slotIndexedAt: null, nextSlotAt: null };
+  const apply = (s, t) => { const r = one(s, t); return r.outcome === 'TOUCH' ? { ...t, ...Object.fromEntries(r.columns.map((c) => [c, ({ ...s, ...(r.columns.includes('slotIndexedAt') ? m.resolveUnit(unit, s, t) : {}) })[c]])) } : t; };
+
+  // Provider nextSlotAt and slotIndexedAt differ, no other column: TOUCH, later slotIndexedAt side wins as a unit
+  const src = P({ nextSlotAt: at('15'), slotIndexedAt: at('11') }); const tgt = P();
+  assert.equal(one(src, tgt).outcome, 'TOUCH'); assert.deepEqual(one(src, tgt).columns.slice().sort(), ['nextSlotAt', 'slotIndexedAt']);
+  assert.deepEqual(m.resolveUnit(unit, src, tgt), { slotIndexedAt: at('11'), nextSlotAt: at('15') }, 'the later slotIndexedAt is the source: both values come from the source');
+  assert.equal(one(tgt, src).outcome, 'KEPT_TARGET_NEWER', 'the target holds the later slotIndexedAt: nothing is written');
+  assert.deepEqual(m.resolveUnit(unit, tgt, src), { slotIndexedAt: at('11'), nextSlotAt: at('15') }, 'the winner is the same whichever side is called the source');
+  // Provider nextSlotAt differs with equal slotIndexedAt: NULL pair
+  const eq = one(P({ nextSlotAt: at('15') }), P());
+  assert.equal(eq.outcome, 'TOUCH'); assert.deepEqual(m.resolveUnit(unit, P({ nextSlotAt: at('15') }), P()), NULLS);
+  assert.equal(one(P({ nextSlotAt: at('15') }), P(NULLS)).outcome, 'KEPT_TARGET_NEWER', 'a target that already holds the NULL pair needs no write (second run)');
+  // Provider either slotIndexedAt null: NULL pair
+  for (const [s, t] of [[P({ slotIndexedAt: null, nextSlotAt: at('15') }), P()], [P({ nextSlotAt: at('15') }), P({ slotIndexedAt: null })], [P({ slotIndexedAt: null, nextSlotAt: at('15') }), P({ slotIndexedAt: null })]]) {
+    assert.deepEqual(m.resolveUnit(unit, s, t), NULLS, 'a missing stamp on either side gives the NULL pair, never a half pair');
+  }
+  assert.equal(one(P({ slotIndexedAt: null, nextSlotAt: at('15') }), P()).outcome, 'TOUCH', 'the source null stamp is written as the NULL pair into a target that holds a pair');
+  // Provider nextSlotAt alone is never taken per column
+  const mixed = { source: P({ nextSlotAt: at('20'), slotIndexedAt: at('08') }), target: P({ nextSlotAt: at('12'), slotIndexedAt: at('09') }) };
+  assert.equal(one(mixed.source, mixed.target).outcome, 'KEPT_TARGET_NEWER', 'a later nextSlotAt on the side with the earlier slotIndexedAt is not taken');
+  assert.deepEqual(m.resolveUnit(unit, mixed.source, mixed.target), unitOf(mixed.target));
+  assert.deepEqual(m.resolveUnit(unit, mixed.target, mixed.source), unitOf(mixed.target));
+  const mixed2 = { source: P({ nextSlotAt: at('08'), slotIndexedAt: at('11') }), target: P({ nextSlotAt: at('12'), slotIndexedAt: at('09') }) };
+  assert.deepEqual(m.resolveUnit(unit, mixed2.source, mixed2.target), unitOf(mixed2.source), 'an earlier nextSlotAt that belongs to the later slotIndexedAt wins with it');
+  // refusals: any other differing column keeps the row a conflict (class B, C and D are never resolved by this rule)
+  for (const [k, v] of [['status', 'RESTRICTED'], ['sourceVersion', '8'], ['name', 'other']]) {
+    const r = one(P({ nextSlotAt: at('15'), slotIndexedAt: at('11'), [k]: v }), P());
+    assert.equal(r.outcome, 'SAME_VERSION_DIFFERENT', `nextSlotAt plus ${k} differing stays SAME_VERSION_DIFFERENT`); assert.ok(r.columns.includes(k));
+    assert.equal(one(P({ nextSlotAt: at('15'), [k]: v }), P()).outcome, 'SAME_VERSION_DIFFERENT', `${k} with an equal slotIndexedAt`);
+  }
+  assert.equal(one(P({ status: 'RESTRICTED' }), P()).outcome, 'SAME_VERSION_DIFFERENT', 'status alone');
+  assert.equal(one(P({ slotIndexedAt: at('11'), nextSlotAt: at('15') }), P(), { ...pv, units: [] }).outcome, 'SAME_VERSION_DIFFERENT', 'a table without the unit has no unit rule');
+  assert.equal(one(P({ slotIndexedAt: at('11') }), P(), { ...pv, cols: cols.filter((c) => c !== 'nextSlotAt'), types: { ...types, nextSlotAt: undefined }, units: [] }).outcome, 'SAME_VERSION_DIFFERENT', 'slotIndexedAt is no longer a per-column touch');
+  // syncedAt keeps the later stamp, next to the unit
+  const both = one(P({ nextSlotAt: at('15'), slotIndexedAt: at('11'), syncedAt: at('11') }), P());
+  assert.equal(both.outcome, 'TOUCH'); assert.deepEqual(both.columns.slice().sort(), ['nextSlotAt', 'slotIndexedAt', 'syncedAt']);
+  assert.equal(one(P({ nextSlotAt: at('15'), slotIndexedAt: at('11'), syncedAt: at('08') }), P()).columns.includes('syncedAt'), false, 'an earlier source syncedAt is not written');
+  assert.deepEqual(one(P({ syncedAt: at('11') }), P()).columns, ['syncedAt']);
+  assert.equal(one(P({ syncedAt: at('08') }), P()).outcome, 'KEPT_TARGET_NEWER');
+  // the six TEST row shapes (class A of W603): every one resolves, none is a conflict, and a second run changes nothing
+  const shapes = [
+    ['next, index, synced; source later', P({ nextSlotAt: at('15'), slotIndexedAt: at('11'), syncedAt: at('11') }), P()],
+    ['next, index, synced; target later', P(), P({ nextSlotAt: at('15'), slotIndexedAt: at('11'), syncedAt: at('11') })],
+    ['next, index; source later', P({ nextSlotAt: at('15'), slotIndexedAt: at('11') }), P()],
+    ['next, synced; index equal', P({ nextSlotAt: at('15'), syncedAt: at('11') }), P()],
+    ['next only; index equal', P({ nextSlotAt: at('15') }), P()],
+    ['next, index; target index null', P({ nextSlotAt: at('15'), slotIndexedAt: at('11') }), P({ slotIndexedAt: null })],
+  ];
+  const plan = m.classifyTable(pv, shapes.map(([, s], i) => ({ ...s, id: `r${i}` })), shapes.map(([, , t], i) => ({ ...t, id: `r${i}` })));
+  assert.equal(plan.conflicts, 0, 'the six rows are no conflict'); assert.equal(plan.counts.SAME_VERSION_DIFFERENT, 0); assert.equal(plan.counts.TOUCH + plan.counts.KEPT_TARGET_NEWER, 6);
+  for (const [name, s, t] of shapes) {
+    const after = apply(s, t); const again = one(s, after);
+    assert.ok(['SAME', 'KEPT_TARGET_NEWER'].includes(again.outcome), `second run changes nothing: ${name} (${again.outcome})`);
+    assert.equal((after.nextSlotAt == null), (after.slotIndexedAt == null), `${name}: the pair is never half written`);
+  }
+  // apply writes the unit in one statement, guarded by the planned target values, and a second run is UP_TO_DATE (no TOUCH left)
+  const [usql, uparams] = m.touchSql(pv, ['slotIndexedAt', 'nextSlotAt', 'syncedAt'], P({ nextSlotAt: at('15'), slotIndexedAt: at('11'), syncedAt: at('11') }), P());
+  assert.match(usql, /^UPDATE "Provider" SET "slotIndexedAt" = \$1::[^,]+, "nextSlotAt" = \$2::[^,]+, "syncedAt" = \$3::/); assert.equal((usql.match(/UPDATE/g) ?? []).length, 1, 'one statement');
+  assert.match(usql, /"Provider"\."slotIndexedAt" IS NOT DISTINCT FROM \$\d+::/); assert.match(usql, /"Provider"\."nextSlotAt" IS NOT DISTINCT FROM \$\d+::/);
+  assert.ok(!/name|status|sourceVersion/.test(usql), 'only the unit and the stamp are written');
+  assert.deepEqual(uparams.slice(0, 3), [at('11'), at('15'), at('11')]);
+  const [nsql, nparams] = m.touchSql(pv, ['slotIndexedAt', 'nextSlotAt'], P({ nextSlotAt: at('15') }), P());
+  assert.deepEqual(nparams.slice(0, 2), [null, null], 'the NULL pair is written as one unit'); assert.ok(!/syncedAt/.test(nsql));
+  assert.throws(() => m.touchSql(pv, ['slotIndexedAt', 'nextSlotAt'], P(), undefined), 'a unit write needs the planned target row for its guard');
+}
+
 /** Pure logic checks (no database). Throws on the first failure. */
 export function logicChecks(m) {
   const one = (s, t, opt, sp = spec()) => m.classifyTable(sp, [s], t, opt).rows[0];
@@ -62,7 +138,10 @@ export function logicChecks(m) {
   assert.equal(one(pn({ syncedAt: at('11') }), [pn()], undefined, tn).outcome, 'TOUCH'); assert.equal(one(pn({ syncedAt: at('08') }), [pn()], undefined, tn).outcome, 'KEPT_TARGET_NEWER');
   assert.equal(one(pn({ name: 'x' }), [pn()], undefined, tn).outcome, 'SAME_VERSION_DIFFERENT');
   assert.doesNotMatch(m.touchSql(tn, ['syncedAt'], pn({ syncedAt: at('11') }))[0], /updatedAt/, 'no version column, no version guard');
-  assert.deepEqual(m.TOUCH_COLUMNS, { Provider: ['slotIndexedAt', 'syncedAt'] });
+  // W621: syncedAt alone is a per-column stamp; the index pair (nextSlotAt, slotIndexedAt) is ONE unit and is never a per-column touch
+  assert.deepEqual(m.TOUCH_COLUMNS, { Provider: ['syncedAt'] });
+  assert.deepEqual(m.UNIT_COLUMNS, { Provider: [{ stamp: 'slotIndexedAt', values: ['nextSlotAt'] }] });
+  providerUnitChecks(m);
   const [tsql, tparams] = m.touchSql(tp, ['syncedAt'], pr({ syncedAt: at('11') }));
   assert.match(tsql, /^UPDATE "Provider" SET "syncedAt" = \$1::/); assert.match(tsql, /"Provider"\."updatedAt" = \$3::/); assert.match(tsql, /"Provider"\."syncedAt" IS NULL OR "Provider"\."syncedAt" < \$4::/); assert.equal(tparams.length, 4);
   assert.ok(!/name/.test(tsql), 'only the touch columns are written');
@@ -343,7 +422,7 @@ export async function kernelChecks(m, admin) {
   await plat.connect(); await prov.connect();
   const dir = mkdtempSync(join(tmpdir(), 'gk-')); const mapFile = join(dir, 'map.json');
   writeFileSync(mapFile, JSON.stringify({ Parent: 'PROVIDER', Provider: 'PROVIDER', NewOnly: 'PROVIDER', KvState: 'ALL' }));
-  const KDDL = `CREATE TABLE "KvState" ("key" TEXT PRIMARY KEY, "value" JSONB NOT NULL, ${U}); CREATE TABLE "Provider" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "syncedAt" TIMESTAMP(3)); CREATE TABLE "Parent" ("id" TEXT PRIMARY KEY, "orgRef" TEXT NOT NULL, "name" TEXT NOT NULL, ${T}, ${U});`;
+  const KDDL = `CREATE TABLE "KvState" ("key" TEXT PRIMARY KEY, "value" JSONB NOT NULL, ${U}); CREATE TABLE "Provider" ("id" TEXT PRIMARY KEY, "name" TEXT NOT NULL, "syncedAt" TIMESTAMP(3), "nextSlotAt" TIMESTAMP(3), "slotIndexedAt" TIMESTAMP(3)); CREATE TABLE "Parent" ("id" TEXT PRIMARY KEY, "orgRef" TEXT NOT NULL, "name" TEXT NOT NULL, ${T}, ${U});`;
   try {
     await plat.query(KDDL); await prov.query(`${KDDL} CREATE TABLE "NewOnly" ("id" TEXT PRIMARY KEY)`);
     const out = []; const log = (s) => { try { out.push(JSON.parse(s)); } catch { out.push({ text: s }); } }; const last = () => out.at(-1);
@@ -387,6 +466,32 @@ export async function kernelChecks(m, admin) {
     await plat.query(`UPDATE "Provider" SET "name" = 'changed' WHERE "id" = 'q1'`);
     assert.equal(await run('copy', ['--as-of', FREEZE], envCopy), 3, 'a column that is not a touch column at the same version is a conflict'); assert.equal(last().counts.SAME_VERSION_DIFFERENT, 1);
     await plat.query(`UPDATE "Provider" SET "name" = 'n1' WHERE "id" = 'q1'`);
+
+    // ---- W621 (class A of the six TEST rows): nextSlotAt and slotIndexedAt move as ONE unit, in one statement, the later non-null slotIndexedAt wins both, equal or missing gives the NULL pair, syncedAt keeps the later stamp
+    await plat.query(`DELETE FROM "Provider"`); await prov.query(`DELETE FROM "Provider"`);
+    const pvRows = async (c) => (await c.query(`SELECT "id","name","syncedAt"::text AS s,"nextSlotAt"::text AS n,"slotIndexedAt"::text AS i FROM "Provider" ORDER BY 1`)).rows;
+    const ins = (c, id, name, sync, next, idx) => c.query(`INSERT INTO "Provider" ("id","name","syncedAt","nextSlotAt","slotIndexedAt") VALUES ($1,$2,$3,$4,$5)`, [id, name, sync, next, idx]);
+    for (const [id, sync, next, idx] of [['u1', '2026-12-25 09:30:00', '2026-12-25 15:00:00', '2026-12-25 11:00:00'], ['u2', '2026-12-25 09:00:00', '2026-12-25 15:00:00', '2026-12-25 09:00:00'], ['u3', '2026-12-25 09:00:00', '2026-12-25 20:00:00', '2026-12-25 08:00:00'], ['u4', '2026-12-25 09:00:00', '2026-12-25 15:00:00', null]]) await ins(plat, id, 'n', sync, next, idx);
+    for (const [id, sync, next, idx] of [['u1', '2026-12-25 09:00:00', '2026-12-25 12:00:00', '2026-12-25 09:00:00'], ['u2', '2026-12-25 09:00:00', '2026-12-25 12:00:00', '2026-12-25 09:00:00'], ['u3', '2026-12-25 09:00:00', '2026-12-25 12:00:00', '2026-12-25 09:00:00'], ['u4', '2026-12-25 09:00:00', '2026-12-25 12:00:00', '2026-12-25 09:00:00']]) await ins(prov, id, 'n', sync, next, idx);
+    assert.equal(await run('copy', ['--as-of', FREEZE], envCopy), 0, 'no conflict'); assert.equal(last().counts.TOUCH, 3); assert.equal(last().counts.KEPT_TARGET_NEWER, 1); assert.equal(last().counts.SAME_VERSION_DIFFERENT, 0);
+    assert.equal(await run('copy', ['--as-of', FREEZE, '--apply', '--confirm-target', Q], envCopy), 0); assert.equal(last().status, 'APPLIED'); assert.equal(last().written, 3, 'one statement per row');
+    assert.deepEqual(await pvRows(prov), [
+      { id: 'u1', name: 'n', s: '2026-12-25 09:30:00', n: '2026-12-25 15:00:00', i: '2026-12-25 11:00:00' }, // later slotIndexedAt in the source: both values from the source, and the later syncedAt
+      { id: 'u2', name: 'n', s: '2026-12-25 09:00:00', n: null, i: null }, // equal stamps, nextSlotAt differs: the NULL pair
+      { id: 'u3', name: 'n', s: '2026-12-25 09:00:00', n: '2026-12-25 12:00:00', i: '2026-12-25 09:00:00' }, // the target holds the later slotIndexedAt: kept, the source nextSlotAt is never taken alone
+      { id: 'u4', name: 'n', s: '2026-12-25 09:00:00', n: null, i: null }, // a missing source stamp: the NULL pair
+    ]);
+    assert.equal(await run('copy', ['--as-of', FREEZE, '--apply', '--confirm-target', Q], envCopy), 0); assert.equal(last().status, 'UP_TO_DATE', 'a second run changes nothing'); assert.equal(last().written, 0);
+    // any other differing column is still a conflict and nothing is written
+    const pvBefore = await pvRows(prov);
+    await plat.query(`UPDATE "Provider" SET "name" = 'changed', "nextSlotAt" = '2026-12-25 18:00:00' WHERE "id" = 'u1'`);
+    assert.equal(await run('copy', ['--as-of', FREEZE], envCopy), 3, 'nextSlotAt plus another column is a conflict'); assert.equal(last().counts.SAME_VERSION_DIFFERENT, 1);
+    assert.equal(await run('copy', ['--as-of', FREEZE, '--apply', '--confirm-target', Q], envCopy), 3); assert.equal(last().applied, 0); assert.deepEqual(await pvRows(prov), pvBefore);
+    // the guarded write: a target row that changed after the plan is not overwritten by the unit statement
+    const ts3 = 'timestamp(3) without time zone'; const pvSpec = { name: 'Provider', pk: ['id'], version: false, units: [{ stamp: 'slotIndexedAt', values: ['nextSlotAt'] }], pgTypes: { id: 'text', nextSlotAt: ts3, slotIndexedAt: ts3, syncedAt: ts3 } };
+    const planned = { id: 'u2', nextSlotAt: null, slotIndexedAt: null }; const [gsql, gparams] = m.touchSql(pvSpec, ['slotIndexedAt', 'nextSlotAt'], { id: 'u2', nextSlotAt: '2026-12-25 15:00:00', slotIndexedAt: '2026-12-25 11:00:00' }, { ...planned, nextSlotAt: '2026-12-25 12:00:00', slotIndexedAt: '2026-12-25 09:00:00' });
+    assert.equal((await prov.query(gsql, gparams)).rowCount, 0, 'the target pair is now NULL, not the planned pair: no row is written');
+    assert.deepEqual((await pvRows(prov)).find((r) => r.id === 'u2'), { id: 'u2', name: 'n', s: '2026-12-25 09:00:00', n: null, i: null });
     await plat.query(`DELETE FROM "Provider"`); await prov.query(`DELETE FROM "Provider"`);
 
     // ---- the Provider writes after the cutover, the platform purges an expired nonce and does not have the Provider-only table
@@ -448,8 +553,19 @@ const MUTANTS = [
   ['logic', 'identity columns are overwritten', 'const mutable = cols.filter((c) => !spec.pk.includes(c) && !spec.identity.includes(c));', 'const mutable = cols.filter((c) => !spec.pk.includes(c));'],
   ['logic', 'identity columns of the generated key are refused', ' OVERRIDING SYSTEM VALUE', ''],
   ['logic', 'replay does not need the cutover time', "if (o.cmd === 'replay' && o.since === undefined)", 'if (false)'],
-  ['logic', 'a touch difference is a conflict again', "if (touch.length && diff.every((c) => touch.includes(c)) && (!spec.version || sv === tv)) {", 'if (false) {'],
-  ['logic', 'any difference counts as a touch', 'touch.length && diff.every((c) => touch.includes(c))', 'touch.length && diff.some((c) => touch.includes(c))'],
+  ['logic', 'a touch difference is a conflict again', "if ((touch.length || units.length) && diff.every((c) => touch.includes(c) || units.some((u) => unitCols(u).includes(c))) && (!spec.version || sv === tv)) {", 'if (false) {'],
+  ['logic', 'any difference counts as a touch', 'diff.every((c) => touch.includes(c) || units.some((u) => unitCols(u).includes(c)))', 'diff.some((c) => touch.includes(c) || units.some((u) => unitCols(u).includes(c)))'],
+  // W621: the index unit (Provider nextSlotAt and slotIndexedAt)
+  ['logic', 'W621 unit: the winning side is swapped (the earlier slotIndexedAt wins)', 'tsMs(s[u.stamp]) > tsMs(t[u.stamp]) ? s : t', 'tsMs(s[u.stamp]) > tsMs(t[u.stamp]) ? t : s'],
+  ['logic', 'W621 unit: nextSlotAt is taken per column (the later nextSlotAt wins on its own)', 'cols.map((c) => [c, w[c] ?? null])', 'cols.map((c) => [c, (c === u.stamp ? w : (tsMs(s[c]) > tsMs(t[c]) ? s : t))[c] ?? null])'],
+  ['logic', 'W621 unit: equal or missing stamps take the source instead of the NULL pair', 'return Object.fromEntries(cols.map((c) => [c, null]));', 'return Object.fromEntries(cols.map((c) => [c, s[c] ?? null]));'],
+  ['logic', 'W621 unit: a missing stamp on one side still picks a winner', 'if (s[u.stamp] != null && t[u.stamp] != null && tsMs(s[u.stamp]) !== tsMs(t[u.stamp]))', 'if (tsMs(s[u.stamp]) !== tsMs(t[u.stamp]))'],
+  ['logic', 'W621 unit: only the stamp moves, the value column is left behind', 'return unitCols(u).some((c) => !sameValue(spec, c, want[c], t[c])) ? unitCols(u) : []', 'return unitCols(u).some((c) => !sameValue(spec, c, want[c], t[c])) ? [u.stamp] : []'],
+  ['logic', 'W621 unit: a result equal to the target is still written (second run never UP_TO_DATE)', 'return unitCols(u).some((c) => !sameValue(spec, c, want[c], t[c])) ? unitCols(u) : []', 'return unitCols(u)'],
+  ['logic', 'W621 unit: the unit write has no planned-target guard', 'for (const c of inUnit) where.push(`${t}.${q(c)} IS NOT DISTINCT FROM ${p(target[c] ?? null, spec.pgTypes[c])}`);', ''],
+  ['logic', 'W621 unit: the write ignores the resolved values and copies the source', 'for (const u of units) Object.assign(vals, resolveUnit(u, row, target));', ''],
+  ['db', 'W621 unit: the unit is not part of the rule (every unit difference is a conflict)', "units: (UNIT_COLUMNS[name] ?? []).filter((u) => unitCols(u).every((n) => names.includes(n)))", "units: []"],
+  ['logic', 'W621 unit: slotIndexedAt becomes a per-column touch again', "{ Provider: ['syncedAt'] }", "{ Provider: ['slotIndexedAt', 'syncedAt'] }"],
   ['logic', 'an earlier stamp overwrites', 'tsMs(s[c]) > tsMs(t[c])', 'tsMs(s[c]) !== tsMs(t[c])'],
   ['logic', 'the touch update ignores the version', 'if (spec.version) where.push(`${t}.${q(VERSION)} = ${p(row[VERSION], spec.pgTypes[VERSION])}`);', ''],
   ['logic', 'the exclusion is ignored', 'const keep = (names) => names.filter((n) => !skip.has(n));', 'const keep = (names) => names;'],
