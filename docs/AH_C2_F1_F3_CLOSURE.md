@@ -21,6 +21,7 @@ The Provider service reads `/opt/kx/env/platform.env` and, when the cutover crea
 | `KIORLY_FLAGS_SNAPSHOT_MODE=and` | F3 | the switch |
 | `KIORLY_FLAGS_CACHE_FILE` | F3 | a path on a persistent volume, so a restart keeps the last known value |
 | `PROVIDER_PATIENT_MARKET_STRICT` | F2 | default true, leave unset |
+| `PROVIDER_PATIENT_MARKET_OWNER_READ` | F2 follow-up W573 | default true, leave unset; `false` switches off only the owner lookup below (the F2 refusal stays) |
 | (nothing) | F1 | the database default is set by `provider-migrate --apply` on the new database |
 
 Precondition before the switch: `GET /api/v1/health/service` reports `flagSnapshot.cacheState` `FRESH` (otherwise `closed` policy turns every flag OFF, which is the intended fail-safe).
@@ -30,3 +31,10 @@ Precondition before the switch: `GET /api/v1/health/service` reports `flagSnapsh
 - F2: a patient without any local profile is now refused until the profile exists (the app opens `/me/profile` first; the widget tests had to create it). Rollback switch above.
 - F1: with the guard on, deposits and every Pay flow answer 503 on the Provider's database. That is the intended hard-disable; routing Pay to the single owner (port) is the lift and is not built here.
 - F3: `closed` cold policy makes every flag OFF while no snapshot exists; the cache file keeps the last known value across restarts.
+
+## W573: first-time patient on a split deployment (F2 follow-up)
+Decision (class A/B, routine reversible, W573): `POST /bookings` is served by the Provider directly (route map `unresolved`), so the Marketplace never sees it and the HTTP route cannot carry the market. When the signed port gave no market AND there is no local profile row, `createIntent` now asks the identity owner over the EXISTING signed read `patient-identity.resolveSubject` (callee SHARED, `SEPARATION_PORT_PATIENT_IDENTITY_REMOTE=true`, no new port, no schema change) and uses the `market` the owner states. Order is unchanged otherwise: signed port input, then local profile, then owner lookup, then unknown (403 `CROSS_MARKET_BOOKING` / `PATIENT_MARKET_UNKNOWN`).
+- Guard intact: a different owner market is still refused; the body never supplies it; a value that is not exactly two upper-case letters, an unknown subject, an owner that states nothing (older Marketplace) or an answer about another subject is unknown. Nothing is written on the Provider (stateless, so a retry is the same answer and creates one booking).
+- Owner unreachable (timeout, network, open circuit): typed retryable 503, not a 403. Marketplace side: PR in `kiorly-marketplace` adds `market` to the `resolveSubject` answer (additive; wrapper at bootstrap, upstream follow-up: the shared handler in `@kiorly/platform`).
+- Rollback: `PROVIDER_PATIENT_MARKET_OWNER_READ=false` (lookup off, F2 behaviour) or `PROVIDER_PATIENT_MARKET_STRICT=false` (old fail-open, do not use as the fix).
+- Residual: the owner's market is the owner's profile market (default EG until the patient sets it, as in the monolith); a patient with no Marketplace profile yet is refused until the first profile call.

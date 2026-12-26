@@ -1,5 +1,6 @@
 import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
 import { BookingIntent, Prisma, Provider } from '@kiorly/prisma-client';
 import { createHash } from 'node:crypto';
@@ -8,9 +9,9 @@ import { ApiError, badRequest, conflict, forbidden, notFound, unavailable, unpro
 import { newId } from '@kiorly/platform/common/ids';
 import { CatalogService } from '../catalog/catalog-public';
 import { passportScaleOn } from '@kiorly/platform/common/passport-scale-flags';
-import { isPortRemote } from '@kiorly/platform/service-ports/service-ports-public';
+import { isPortRemote, PortClients } from '@kiorly/platform/service-ports/service-ports-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
-import { PATIENT_MARKET_UNKNOWN, patientMarketStrict, resolvePatientMarket } from './patient-market';
+import { ownerPatientMarket, PATIENT_MARKET_UNKNOWN, patientMarketOwnerReadOn, patientMarketStrict, resolvePatientMarket, type PatientIdentityReader } from './patient-market';
 import { providerSitesOn, PROVIDER_SITES_VAR } from '../provider-sites/provider-sites-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
 import { MarketService } from '@kiorly/platform/market/market-public';
@@ -87,8 +88,14 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     /** PASSPORT_SCALE_01 s23: the launch gate for NEW marketplace bookings only (provider links, existing bookings, refunds and recovery are never gated). Absent or OFF: nothing changes. */
     @Optional() @Inject(SVC.passportLaunch) private readonly launchGate?: ServiceHandles['passportLaunch'],
     /** D09 wave 3: the marketplace-owned analytics aggregate (signed port); absent/denied → zeros flagged degraded. */
-    @Optional() @Inject(SVC.analyticsAggregate) private readonly analyticsAggregate?: ServiceHandles['analyticsAggregate']
+    @Optional() @Inject(SVC.analyticsAggregate) private readonly analyticsAggregate?: ServiceHandles['analyticsAggregate'],
+    /** W573: resolves the signed `patient-identity` client lazily (BookingModule does not import ServicePortsModule); absent: no owner lookup, the guard behaves as in F2. */
+    @Optional() private readonly moduleRef?: ModuleRef
   ) {}
+
+  private identityReader(): PatientIdentityReader | undefined {
+    try { return this.moduleRef?.get(PortClients, { strict: false })?.get('patient-identity') as unknown as PatientIdentityReader | undefined; } catch { return undefined; }
+  }
 
   /** Other modules (family share) subscribe to home status changes without this module importing them. */
   onHomeStatus(fn: HomeListener) { this.homeListeners.push(fn); }
@@ -246,7 +253,9 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     // Founder decision A (27 Nov 2026): a booking associates a patient with a provider of the SAME market only (the provider belongs to its country for life).
     // F2 (W540): fail closed. The market comes from the owner (signed port input) or the local profile; when neither is known the booking is refused (the guard used to be skipped, and the profile the auth layer creates later defaults to EG).
     const profileMarket = (await this.prisma.patientProfile.findUnique({ where: { sub }, select: { market: true } }))?.market;
-    const patientMarket = resolvePatientMarket(owner.patientMarket, profileMarket);
+    let patientMarket = resolvePatientMarket(owner.patientMarket, profileMarket);
+    // W573: a patient with no market from the signed port input and no local profile row (a brand-new patient on a split deployment): ask the identity owner over the signed read. Never when an owner value was supplied (even an unusable one stays unknown).
+    if (!patientMarket && (owner.patientMarket === undefined || owner.patientMarket === null) && profileMarket === undefined && patientMarketStrict() && patientMarketOwnerReadOn()) patientMarket = await ownerPatientMarket(this.identityReader(), sub);
     if (!patientMarket && patientMarketStrict()) throw forbidden('CROSS_MARKET_BOOKING', 'The patient market could not be established; a booking cannot be created until it is known', { providerMarket: p.market, reason: PATIENT_MARKET_UNKNOWN });
     if (patientMarket && patientMarket !== p.market) throw forbidden('CROSS_MARKET_BOOKING', 'This provider belongs to another country market; a booking cannot cross markets', { providerMarket: p.market, patientMarket });
     await this.assertChannelGate(i.channel, p.market);
