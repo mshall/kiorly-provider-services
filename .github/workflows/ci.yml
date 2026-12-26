@@ -134,7 +134,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/prepare
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
-      - run: npx prisma generate
+      - run: npx prisma7 generate
         working-directory: apps/api
       # W346: the document-intelligence tests read synthetic pages with the real local engine; the suite fails (not skips) when it is missing
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-spa poppler-utils
@@ -164,7 +164,7 @@ jobs:
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
       - run: npm run build
       - name: Apply migrations (fresh baseline)
-        run: npx prisma migrate deploy
+        run: npx prisma7 migrate deploy
         working-directory: apps/api
       - name: Boot smoke
         run: node scripts/smoke.mjs
@@ -193,7 +193,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/prepare
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
-      - run: npx prisma generate
+      - run: npx prisma7 generate
         working-directory: apps/api
       # W286: a real login + SELECT 1 inside a bounded deadline, with the target and every distinct error on failure (the service health check only proves the socket is open),
       # and a refusal of an admin URL that disagrees with the address the test kit connects the tests to. Same file the suite's globalSetup uses.
@@ -238,7 +238,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/prepare
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
-      - run: npx prisma generate
+      - run: npx prisma7 generate
         working-directory: apps/api
       - run: npx playwright install --with-deps chromium
         working-directory: apps/widget

@@ -5,7 +5,7 @@
 //   PG_READY_TIMEOUT_MS=90000 node scripts/pg-ready.cjs
 //
 // What it replaces: nothing waited for the server to ANSWER (the service container's `pg_isready` health check only proves the socket is open), and when the first
-// connection failed the only message was jest's "Got error running globalSetup ... npx prisma migrate deploy" with stdio ignored. This waits until a real login +
+// connection failed the only message was jest's "Got error running globalSetup ... npx prisma7 migrate deploy" with stdio ignored. This waits until a real login +
 // `SELECT 1` succeeds, retries only connection-level failures (refused, reset, starting up, timeout) inside a hard deadline, never retries an authentication or
 // configuration error, and on failure prints the target (password masked), every distinct error with its code, how many attempts ran and how long they took.
 //
