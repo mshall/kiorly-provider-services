@@ -16,8 +16,7 @@ describe('applicant retention (W345)', () => {
   beforeEach(async () => {
     await c.reset();
     mona = await c.as('sub_mona', { email: 'mona@example.test', emailVerified: true });
-    const admin = await c.as('adm_gate', { roles: ['super_admin', 'ops_admin'] });
-    await c.http().put('/api/v1/admin/flags/kiorly.provider_applicant_portal/gate').set(admin).send({ gateId: 'TEST-FIXTURE', approver: 'test fixture', approvedOn: '2027-01-01', documentUrl: 'https://example.test/fixture' }).expect(200);
+    // kiorly.provider_applicant_portal is a MODULE flag: ON by default, no gate evidence needed
   });
   /** An applicant with the application created and one document uploaded. */
   const withDoc = async () => {

@@ -23,7 +23,6 @@ const X = REAL ? { name: 'Elena Brennan', number: 'ML-284643', expiry: '2024-10-
 
 describe('document intelligence: local engine, tenancy, encryption, review, retention', () => {
   let c: TestCtx; let ops: { Authorization: string };
-  const gate = (flagKey: string) => c.prisma.flagGateEvidence.create({ data: { flagKey, gateId: 'TEST-FIXTURE', approver: 'test fixture', approvedOn: new Date(), documentUrl: 'https://dev.invalid/fixture', recordedBy: 'TEST_FIXTURE' } }).then(() => c.flags.invalidate());
   const connect = async (orgRef: string) => {
     const e = (await c.http().post('/api/v1/admin/onboarding/enrolments').set(ops).send({ kind: 'CLINIC', label: 'docintel' }).expect(201)).body as { code: string };
     const b = JSON.stringify({ nonce: newIntakeNonce(), kind: 'CLINIC', orgRef, name: 'Synthetic Clinic', market: 'EG', contactEmail: 'owner@clinic.invalid', readiness: { termsAcceptedAt: '2026-11-25T00:00:00Z' } });
@@ -43,10 +42,13 @@ describe('document intelligence: local engine, tenancy, encryption, review, rete
   afterAll(async () => { await c.close(); });
   beforeEach(async () => { await c.reset(); await resetIntakeLimits(); ops = await c.as('ops_docintel', { roles: ['ops_admin'] }); });
 
-  it('flag OFF refuses; flag ON reads the applicant document with the local engine and is explicit that nothing was verified', async () => {
+  it('flag OFF refuses; flag ON by default reads the applicant document with the local engine and is explicit that nothing was verified', async () => {
     const org = `di_org_${uniq()}`; const conn = await connect(org); const doc = await upload(org, `pdoc_${uniq()}`);
+    // kiorly.onboarding_document_intelligence is a MODULE flag: ON by default, no gate evidence needed
+    expect(await c.flags.evaluate('kiorly.onboarding_document_intelligence', { market: 'EG' })).toMatchObject({ effective: true, reason: 'ON' });
+    await c.flags.setValue('admin', { key: 'kiorly.onboarding_document_intelligence', scope: 'GLOBAL', value: 'OFF', reason: 'test', ticket: 'T-1' });
     expect((await read(conn.id, doc).expect(403)).body).toMatchObject({ code: 'FEATURE_DISABLED', key: 'kiorly.onboarding_document_intelligence' });
-    await gate('kiorly.onboarding_document_intelligence');
+    await c.flags.setValue('admin', { key: 'kiorly.onboarding_document_intelligence', scope: 'GLOBAL', value: 'ON', reason: 'test', ticket: 'T-1' });
     const r = (await read(conn.id, doc).expect(200)).body;
     expect(r).toMatchObject({ advisory: true, decisionRequired: true, humanVerificationRequired: true, source: 'LOCAL', notice: 'docIntel.notice.extractionOnly', statement: { authenticity: 'NOT_ASSESSED', identity: 'NOT_ASSESSED', credential: 'NOT_VERIFIED', approval: 'NOT_DECIDED' } });
     expect(r.analysis.provenance).toMatchObject({ source: 'LOCAL', engineId: 'tesseract', realProviderVerified: false }); expect(r.analysis.tamperChecks).toBe('NOT_PERFORMED');
@@ -55,7 +57,7 @@ describe('document intelligence: local engine, tenancy, encryption, review, rete
   });
 
   it('keeps extracted values out of the clear: the connection record holds an encrypted blob and non-personal metadata; audit lines carry ids and codes only', async () => {
-    await gate('kiorly.onboarding_document_intelligence'); const org = `di_org_${uniq()}`; const conn = await connect(org); const doc = await upload(org, `pdoc_${uniq()}`);
+    const org = `di_org_${uniq()}`; const conn = await connect(org); const doc = await upload(org, `pdoc_${uniq()}`);
     await read(conn.id, doc).expect(200);
     const row = await c.prisma.partnerConnection.findUniqueOrThrow({ where: { id: conn.id } }); const raw = JSON.stringify(row.verification);
     expect(raw).not.toMatch(X.pat); expect(raw).toMatch(/blobEnc/);
@@ -65,14 +67,14 @@ describe('document intelligence: local engine, tenancy, encryption, review, rete
   });
 
   it('tenancy and integrity: another organisation\'s document, an unscanned document and a tampered object are all refused', async () => {
-    await gate('kiorly.onboarding_document_intelligence'); const orgA = `di_org_${uniq()}`; const orgB = `di_org_${uniq()}`; const a = await connect(orgA); await connect(orgB);
+    const orgA = `di_org_${uniq()}`; const orgB = `di_org_${uniq()}`; const a = await connect(orgA); await connect(orgB);
     const docB = await upload(orgB, `pdoc_${uniq()}`); expect((await read(a.id, docB).expect(404)).body.code).toBe('DOCUMENT_NOT_FOUND'); expect((await read(a.id, 'pdoc_missing').expect(404)).body.code).toBe('DOCUMENT_NOT_FOUND');
     const unscanned = await upload(orgA, `pdoc_${uniq()}`, { scan: 'UNKNOWN' }); expect((await read(a.id, unscanned).expect(409)).body.code).toBe('DOCUMENT_NOT_SCANNED_CLEAN');
     const tampered = await upload(orgA, `pdoc_${uniq()}`, { sha: 'f'.repeat(64) }); expect((await read(a.id, tampered).expect(409)).body.code).toBe('DOCUMENT_INTEGRITY_FAILED');
   });
 
   it('review queue, a person\'s correction beside the machine value, and the retention purge', async () => {
-    await gate('kiorly.onboarding_document_intelligence'); const org = `di_org_${uniq()}`; const conn = await connect(org); const doc = await upload(org, `pdoc_${uniq()}`);
+    const org = `di_org_${uniq()}`; const conn = await connect(org); const doc = await upload(org, `pdoc_${uniq()}`);
     const r = (await read(conn.id, doc).expect(200)).body; const q = (await c.http().get('/api/v1/admin/onboarding/partners/document-review-queue').set(ops).expect(200)).body;
     expect(q).toEqual([expect.objectContaining({ connectionId: conn.id, documents: [expect.objectContaining({ documentId: doc, mode: 'LOCAL' })] })]); expect(JSON.stringify(q)).not.toMatch(X.pat);
     const decisions = r.analysis.fields.map((f: { name: string }) => (f.name === 'document_number' ? { action: 'CORRECT', field: f.name, value: 'ML-000001', reason: 'digit misread against the page' } : { action: 'CONFIRM', field: f.name }));

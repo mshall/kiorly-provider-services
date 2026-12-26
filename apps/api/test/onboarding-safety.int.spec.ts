@@ -4,7 +4,7 @@ import { resetIntakeLimits } from '../src/partner-onboarding/partner-onboarding.
 
 /**
  * Onboarding verification 4 Dec 2026, urgent rows (red first, then green):
- *  N-1  document reading is a FIXTURE: behind a launch-locked OFF flag, and refused unless fixture mode is explicitly configured; never stored as partner data.
+ *  N-1  document reading is a FIXTURE: behind a MODULE flag (ON by default; explicitly OFF still refuses), and refused unless fixture mode is explicitly configured; never stored as partner data.
  *  N-2  a partner cannot forge Kiorly advice: reserved keys in `readiness` are dropped at intake; ops reads document advice from the Kiorly-only record (OB-13).
  *  N-3  guided WhatsApp only with the flag ON, an opt-in recorded by Kiorly, and an APPROVED template; never to a number the partner merely supplies (OB-12).
  */
@@ -42,8 +42,11 @@ describe('onboarding safety: document fixture fencing, Kiorly-only advice, Whats
 
   it('N-1: flag OFF refuses (403 FEATURE_DISABLED); flag ON with no engine refuses (409 DOC_INTEL_UNAVAILABLE, never an invented result); fixture mode labels the answer FIXTURE', async () => {
     const { id } = await submit({});
+    // kiorly.onboarding_document_intelligence is a MODULE flag: ON by default, no gate evidence needed
+    expect(await c.flags.evaluate('kiorly.onboarding_document_intelligence', { market: 'EG' })).toMatchObject({ effective: true, reason: 'ON' });
+    await c.flags.setValue('admin', { key: 'kiorly.onboarding_document_intelligence', scope: 'GLOBAL', value: 'OFF', reason: 'test', ticket: 'T-1' });
     const off = await doc(id).expect(403); expect(off.body).toMatchObject({ code: 'FEATURE_DISABLED', key: 'kiorly.onboarding_document_intelligence' });
-    await gate('kiorly.onboarding_document_intelligence');
+    await c.flags.setValue('admin', { key: 'kiorly.onboarding_document_intelligence', scope: 'GLOBAL', value: 'ON', reason: 'test', ticket: 'T-1' });
     expect((await doc(id).expect(409)).body).toMatchObject({ code: 'DOC_INTEL_UNAVAILABLE', reason: 'FIXTURE_NOT_ALLOWED' });
     process.env.KX_DOC_INTEL_MODE = 'fixture';
     const r = (await doc(id).expect(200)).body;
@@ -53,10 +56,15 @@ describe('onboarding safety: document fixture fencing, Kiorly-only advice, Whats
     expect((row.verification as Record<string, any>).documentIntelligence.provenance).toBe('FIXTURE');
   });
 
-  it('fail closed: a launch-locked flag the database has not been seeded with yet evaluates OFF from the code catalogue (was UNKNOWN_FLAG = ON)', async () => {
+  it('code catalogue fallback: an unseeded MODULE flag (document intelligence) evaluates ON, while an unseeded launch-locked flag (WhatsApp) still fails closed with AWAITING_GATE', async () => {
     await c.prisma.flagDefinition.deleteMany({ where: { key: { in: ['kiorly.onboarding_document_intelligence', 'kiorly.onboarding_whatsapp'] } } }); c.flags.invalidate();
-    for (const k of ['kiorly.onboarding_document_intelligence', 'kiorly.onboarding_whatsapp']) expect(await c.flags.evaluate(k, { market: 'EG' })).toMatchObject({ effective: false, reason: 'AWAITING_GATE' });
-    const { id } = await submit({}); await doc(id).expect(403);
+    // unlocked in platform 3d03d38f: document intelligence is a MODULE with launchLocked false, so it is effective ON with no gate evidence
+    expect(await c.flags.evaluate('kiorly.onboarding_document_intelligence', { market: 'EG' })).toMatchObject({ effective: true, reason: 'ON' });
+    // WhatsApp is still LAUNCH_LOCKED: without its definition or evidence the code catalogue keeps it OFF
+    expect(await c.flags.evaluate('kiorly.onboarding_whatsapp', { market: 'EG' })).toMatchObject({ effective: false, reason: 'AWAITING_GATE' });
+    const { id } = await submit({});
+    // the document reader is no longer gated at the route: it reaches the engine fence (409), not 403 FEATURE_DISABLED
+    expect((await doc(id).expect(409)).body).toMatchObject({ code: 'DOC_INTEL_UNAVAILABLE', reason: 'FIXTURE_NOT_ALLOWED' });
   });
 
   it('DEF-OB-03: a DENTAL connection is checked against Kiorly Dental (its own readiness counts), never against the Kiorly Clinic', async () => {

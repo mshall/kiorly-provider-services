@@ -2,7 +2,7 @@ import { createCtx, TestCtx } from './harness';
 
 /**
  * D-67 (applicant-facing rejection reasons): the HTTP path from an ops rejection with a public-safe reason code to the
- * applicant portal view. Synthetic data only; the applicant portal flag is opened for this test with a TEST-FIXTURE gate.
+ * applicant portal view. Synthetic data only; the applicant portal flag is a MODULE flag ON by default (no gate needed).
  */
 const B = '/api/v1/applicant';
 const APP = '/api/v1/provider-applications';
@@ -44,8 +44,6 @@ describe('D-67 applicant-facing rejection reasons (HTTP)', () => {
     await c.reset();
     mona = await c.as('sub_mona', { email: 'mona@example.test', emailVerified: true });
     ops = await c.as('ops_d67', { roles: ['ops_admin'] });
-    const admin = await c.as('adm_d67', { roles: ['super_admin', 'ops_admin'] });
-    await c.http().put('/api/v1/admin/flags/kiorly.provider_applicant_portal/gate').set(admin).send({ gateId: 'TEST-FIXTURE', approver: 'test fixture', approvedOn: '2027-01-01', documentUrl: 'https://example.test/fixture' }).expect(200);
   });
 
   /** A submitted nurse application with every required document uploaded (no task verified yet). */

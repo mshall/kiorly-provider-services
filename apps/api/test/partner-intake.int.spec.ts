@@ -127,9 +127,13 @@ describe('partner connection intake: enrolment code, issued key, replay, rate li
       expect(view.governmentRegistries.length).toBeGreaterThan(0);
       expect(view.governmentRegistries.every((g: { humanVerificationRequired: boolean; liveIntegrationAllowed: boolean }) => g.humanVerificationRequired && g.liveIntegrationAllowed === false)).toBe(true);
 
+      // N-1: the document reader's flag is a MODULE, ON by default with no gate evidence: the route is no longer refused with FEATURE_DISABLED
+      // (it reaches the engine fence). The fenced path is covered by onboarding-safety.int.spec.ts.
+      expect(await c.flags.evaluate('kiorly.onboarding_document_intelligence', { market: 'EG' })).toMatchObject({ effective: true, reason: 'ON' });
       const di = await c.http().post(`/api/v1/admin/onboarding/partners/${r.body.id}/document-intelligence`).set(ops)
-        .send({ documentRef: 'int-doc', mimeType: 'application/pdf', byteLength: 40_000, label: 'licence.pdf' }).expect(403); // N-1: the fixture reader is launch-locked OFF
-      expect(di.body).toMatchObject({ code: 'FEATURE_DISABLED', key: 'kiorly.onboarding_document_intelligence' }); // fenced path covered by onboarding-safety.int.spec.ts
+        .send({ documentRef: 'int-doc', mimeType: 'application/pdf', byteLength: 40_000, label: 'licence.pdf' });
+      expect(di.status).not.toBe(403);
+      expect(di.body?.code).not.toBe('FEATURE_DISABLED');
 
       // ADR-023: the automated licence lookup is wired OFF by default, so it answers 403 (the ON path is covered by wire-kyc-licence.int.spec.ts)
       const lic = await c.http().post(`/api/v1/admin/onboarding/partners/${r.body.id}/licence-advice`).set(ops)
