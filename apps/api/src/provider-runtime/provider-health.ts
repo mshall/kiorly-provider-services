@@ -5,6 +5,7 @@ import { BRIDGED_HANDLES } from '../marketplace-bridge/marketplace-handles';
 import { assertPortTransportConfig } from '@kiorly/platform/service-ports/service-ports-public';
 import { FLAG_SNAPSHOT_CONSUMER, ProviderFlagSnapshotModule } from '../provider-flag-snapshot/provider-flag-snapshot.module';
 import { flagShadowStats } from '@kiorly/platform/control-plane/flag-decision-overlay';
+import { pmaShadowStats } from '../provider-availability/provider-market.shadow';
 import type { FlagSnapshotConsumer } from '@kiorly/platform/flag-snapshot/flag-snapshot-public';
 
 /**
@@ -23,6 +24,8 @@ export class ProviderHealthController {
       degradedHandles: Object.keys(BRIDGED_HANDLES), degradedCallsSinceStart: degradedCalls(),
       flagSnapshot: this.flagSnapshots?.meta() ?? null,
       flagShadow: flagShadowStats.view(),
+      // D-AR PMA M4: shadow comparison counter, metric name pma_shadow_divergence_total (state/counts only, no PHI).
+      pmaShadow: pmaShadowStats.view(),
       note: 'degraded handles answer 503 MARKETPLACE_HANDLE_UNAVAILABLE until the marketplace serves them over a signed port',
     };
   }

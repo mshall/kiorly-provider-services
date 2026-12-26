@@ -13,7 +13,8 @@ import { FlagsService } from '@kiorly/platform/control-plane/control-plane-publi
 import { CatalogService } from '../catalog/catalog-public';
 import { KiorlyClient, KiorlyHttpError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { MessagingHub } from '@kiorly/platform/messaging/messaging-public';
-import { MarketService } from '@kiorly/platform/market/market-public';
+import { ProviderMarketGate } from '../provider-availability/provider-market.gate';
+import { ONBOARDING_SUBMIT_CAPABILITY, productForConnKind } from '../provider-availability/provider-market.gate.core';
 import { ProvidersService } from '@kiorly/platform/providers/providers-public';
 import { PartnerRegistry } from '@kiorly/platform/partners/partners-public';
 import { parseIntakeBody, type IntakeBody } from './intake-validation';
@@ -86,7 +87,7 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     private readonly kiorly: KiorlyClient,
     private readonly catalog: CatalogService,
     private readonly hub: MessagingHub,
-    private readonly markets: MarketService,
+    private readonly marketGate: ProviderMarketGate,
     @Optional() @Inject(ProvidersService) private readonly providers?: ProvidersService,
     @Optional() @Inject(ProviderApplicationsService) private readonly applications?: ProviderApplicationsService,
     @Optional() @Inject(INTAKE_REPLAY_LEDGER) ledger?: IntakeReplayLedger,
@@ -333,8 +334,23 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     }
     // a satisfied gate (evidence present) whose flag is still blocked by an OFF value is a flag problem, not a gate problem
     items.flags = flagFail ? { status: 'FAILED', code: flagFail, detail: { states, gates } } : gates.some((g) => !g.satisfied) ? { status: 'WARN', code: 'AWAITING_GATE', detail: { states, gates } } : { status: 'PASSED', code: 'FLAGS_READY', detail: { states, gates } };
-    // market / pack
-    items.market_pack = (await this.markets.isLive(r.market)) ? { status: 'PASSED', code: 'MARKET_LIVE', detail: { market: r.market } } : { status: 'FAILED', code: 'MARKET_NOT_LIVE', detail: { market: r.market } };
+    // market / pack (AH-C3 slice 2): PROVIDER_ONBOARDING reads PMA country enablement, never Marketplace launch state.
+    // The kill switch provider.market_availability_policy=false restores MarketService.isLive inside the gate.
+    const marketProduct = productForConnKind(kind);
+    const marketDecision = await this.marketGate.onboardingMarket({ market: r.market, product: marketProduct, providerOrgId: r.orgRef, capability: ONBOARDING_SUBMIT_CAPABILITY });
+    const marketDetail = {
+      market: r.market, source: marketDecision.enforcement === 'slice-1' ? 'market-legacy' : 'provider-policy',
+      policyVersion: marketDecision.policyVersion, reasonCodes: marketDecision.reasonCodes, effectiveAvailability: marketDecision.effectiveAvailability,
+      mode: marketDecision.mode, operationClass: marketDecision.operationClass, flagEnabled: marketDecision.flagEnabled,
+    };
+    items.market_pack = marketDecision.allowed
+      ? { status: 'PASSED', code: 'MARKET_LIVE', detail: marketDetail }
+      : { status: 'FAILED', code: 'MARKET_NOT_LIVE', detail: marketDetail };
+    // Informational only: provider-side eligibility for Marketplace exposure never blocks or advances onboarding.
+    const exposure = await this.marketGate.evaluate({ market: r.market, product: marketProduct, mode: 'MARKETPLACE_DISCOVERY', operationClass: 'C9', providerOrgId: r.orgRef });
+    items.marketplace_exposure = exposure.effectiveAvailability === 'ELIGIBLE_PENDING_MARKETPLACE_AUTHORIZATION' || exposure.effectiveAvailability === 'AVAILABLE'
+      ? { status: 'PASSED', code: 'MARKETPLACE_EXPOSURE_ELIGIBLE', detail: { effectiveAvailability: exposure.effectiveAvailability, reasonCodes: exposure.reasonCodes, policyVersion: exposure.policyVersion } }
+      : { status: 'WARN', code: 'MARKETPLACE_EXPOSURE_NOT_ELIGIBLE', detail: { effectiveAvailability: exposure.effectiveAvailability, reasonCodes: exposure.reasonCodes, policyVersion: exposure.policyVersion } };
     // duplicates against existing providers / registrations / other requests
     const dup: string[] = [];
     if (kind === 'CLINIC' || kind === 'NURSE') { if ((await this.prisma.provider.count({ where: { tenantId: r.orgRef, status: 'LIVE' } })) > 0 && r.status !== 'LIVE') dup.push('ALREADY_LISTED'); }

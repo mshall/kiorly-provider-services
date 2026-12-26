@@ -103,11 +103,11 @@ describe('provider-directory.availabilitySummary', () => {
     const r = await clients.get('provider-directory').availabilitySummary({ providerId: 'prov_live', careType: 'PHYSIOTHERAPY', district: 'nasr-city', homeVisit: true });
     expect(r).toMatchObject({ market: 'EG', state: 'LIVE', bookingOpen: true, existingRecordsAccessible: true });
     expect(getRow).toHaveBeenCalledWith('prov_live');
-    expect(publicDecision).toHaveBeenCalledWith('EG', { careType: 'PHYSIOTHERAPY', district: 'nasr-city', homeVisit: true });
+    expect(publicDecision).toHaveBeenCalledWith('EG', { mode: 'MARKETPLACE_DISCOVERY', operationClass: 'C9', careType: 'PHYSIOTHERAPY', district: 'nasr-city', homeVisit: true });
   });
   it('accepts a market directly and forwards only the optional facts the caller named', async () => {
     await clients.get('provider-directory').availabilitySummary({ market: 'SA', depositRequired: true, userEligible: false, forTransaction: true });
-    expect(publicDecision).toHaveBeenCalledWith('SA', { depositRequired: true, userEligible: false, forTransaction: true });
+    expect(publicDecision).toHaveBeenCalledWith('SA', { mode: 'MARKETPLACE_DISCOVERY', operationClass: 'C9', depositRequired: true, userEligible: false, forTransaction: true });
   });
   it('fails closed: missing identifiers are refused, an unknown provider is 404 and no availability handle is 503 (never an open answer)', async () => {
     await expect(clients.get('provider-directory').availabilitySummary({})).rejects.toMatchObject({ code: 'INVALID_INPUT' });
@@ -153,7 +153,7 @@ describe('DS-5e ops over signed HTTP (contract)', () => {
     await expect(c.get('patient-identity').consentCheck({ sub: SUB, purpose: 'REMINDERS' })).resolves.toEqual({ allowed: true });
     await expect(c.get('patient-identity').guardianCheck({ sub: SUB, dependantId: DEP })).resolves.toEqual({ allowed: true });
     await expect(c.get('provider-directory').availabilitySummary({ providerId: 'prov_live', district: 'nasr-city' })).resolves.toMatchObject({ market: 'EG', state: 'LIVE', bookingOpen: true });
-    expect(publicDecision).toHaveBeenCalledWith('EG', { district: 'nasr-city' });
+    expect(publicDecision).toHaveBeenCalledWith('EG', { mode: 'MARKETPLACE_DISCOVERY', operationClass: 'C9', district: 'nasr-city' });
   });
   it('fails closed remotely: deny shapes cross the wire and a port with SERVE off is 404', async () => {
     const c = remote();

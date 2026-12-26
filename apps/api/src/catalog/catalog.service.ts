@@ -8,6 +8,8 @@ import { ProviderSignalsService } from '../provider-signals/provider-signals-pub
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { MarketService } from '@kiorly/platform/market/market-public';
+import { ProviderMarketGate } from '../provider-availability/provider-market.gate';
+import { productForProvider } from '../provider-availability/provider-market.gate.core';
 import { depositFromPolicy, PolicyService, majorToMinor } from '@kiorly/platform/policy/policy-public';
 import { isListingRestricted } from './listing-restrictions';
 import { listingShown } from './listing-gate';
@@ -85,7 +87,7 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
   private async fireSupplyStopped(providerId: string, newStatus: string) {
     for (const fn of this.supplyStopped) await fn(providerId, newStatus).catch((e) => this.log.warn(`supply-stopped hook failed for ${providerId}: ${(e as Error).message}`));
   }
-  constructor(private readonly prisma: PrismaService, private readonly kiorly: KiorlyClient, private readonly flags: FlagsService, private readonly markets: MarketService, private readonly policy: PolicyService, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess, @Optional() @Inject(SVC.availability) private readonly availability?: ServiceHandles['availability'], @Optional() private readonly signals?: ProviderSignalsService, @Optional() private readonly outbox?: OutboxService) {}
+  constructor(private readonly prisma: PrismaService, private readonly kiorly: KiorlyClient, private readonly flags: FlagsService, private readonly markets: MarketService, private readonly policy: PolicyService, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess, @Optional() @Inject(SVC.availability) private readonly availability?: ServiceHandles['availability'], @Optional() private readonly signals?: ProviderSignalsService, @Optional() private readonly outbox?: OutboxService, @Optional() private readonly marketGate?: ProviderMarketGate) {}
   /** Read-only flag evaluation through the provider's own FlagsService; null when the fr/es language gate is OFF (the default). */
   private async copySupport(market = 'EG'): Promise<LocaleSupport | null> {
     const s = await readProviderLocaleSupport(this.flags, { market });
@@ -219,9 +221,11 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Public profile (KXM-PR-01/02/04): photo, titles, specialty, languages, fees, clinic, verification, cancellation policy. */
-  async profile(id: string) {
+  async profile(id: string, channel?: string) {
     const p = await this.getPublicRow(id);
-    await this.markets.assertLive(p.market);
+    // AH-C3 slice 2 (D-AR PMA): detail route C1. Channel unknown = Marketplace mode; CLINIC_LINK is provider-owned.
+    if (!this.marketGate) throw new Error('ProviderMarketGate is not wired');
+    await this.marketGate.assertChannelAccess({ market: p.market, product: productForProvider(p), channel, operationClass: 'C1', providerOrgId: p.tenantId ?? undefined, branchId: p.clinicId ?? undefined, marketplaceMode: 'MARKETPLACE_DISCOVERY' });
     const raw: any = p.raw ?? {};
     const prov = raw.provider ?? {};
     const marketplaceOn = await this.flags.isEnabled('kiorly.marketplace', { market: p.market });
@@ -398,7 +402,7 @@ export class CatalogService implements OnModuleInit, OnModuleDestroy {
     const wanted = (q.market ?? cfg().defaultMarket ?? 'EG').toString().trim().toUpperCase();
     if (q.market !== undefined && !/^[A-Z]{2}$/.test(wanted)) throw badRequest('INVALID_MARKET', 'market must be a two-letter country code');
     // Depth Master 04: ONE decision (market flag, policy mode and pause, marketplace readiness) answers whether this market is open. A closed market returns no providers and no count; the client shows one notice and one action.
-    const availability = await this.availability?.publicDecision(wanted, { district: normalizeDistrict(q.district ?? q.area) ?? undefined }); // a district opened on its own (policy scope EG:MAADI) opens search for that district only
+    const availability = await this.availability?.publicDecision(wanted, { district: normalizeDistrict(q.district ?? q.area) ?? undefined, mode: 'MARKETPLACE_DISCOVERY', operationClass: 'C9' }); // a district opened on its own (policy scope EG:MAADI) opens search for that district only
     const marketplaceFlag = await this.flags.isEnabled('kiorly.marketplace', { market: 'EG' });
     const copy = await this.copySupport(wanted);
     // kiorly.marketplace OFF alone keeps providers browsable (clinic phone, no slots, not bookable): only a closed market or a prelaunch/paused policy hides them.

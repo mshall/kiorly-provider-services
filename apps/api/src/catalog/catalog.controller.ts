@@ -3,7 +3,8 @@ import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestj
 import { Public } from '@kiorly/platform/common/auth';
 import { badRequest, conflict } from '@kiorly/platform/common/errors';
 import { FlagsService, RequiresFlag } from '@kiorly/platform/control-plane/control-plane-public';
-import { MarketService } from '@kiorly/platform/market/market-public';
+import { ProviderMarketGate } from '../provider-availability/provider-market.gate';
+import { productForProvider } from '../provider-availability/provider-market.gate.core';
 import { CatalogService, SearchParams } from './catalog.service';
 import { CareTypeDto, HomeDistrictDto, ProviderProfileDto, ProviderSlotsDto, SearchResultDto, SponsoredResultDto, ViewResultDto } from './catalog.dto';
 import { normalizeDistrict, ServiceLocation } from './provider-mapper';
@@ -14,7 +15,7 @@ const num = (v?: string) => (v === undefined || v === '' ? undefined : Number(v)
 @ApiTags('catalog')
 @Controller()
 export class CatalogController {
-  constructor(private readonly svc: CatalogService, private readonly markets: MarketService, private readonly flags: FlagsService) {}
+  constructor(private readonly svc: CatalogService, private readonly marketGate: ProviderMarketGate, private readonly flags: FlagsService) {}
 
   @ApiOkResponse({ type: SearchResultDto })
 
@@ -56,15 +57,16 @@ export class CatalogController {
   @ApiOkResponse({ type: ProviderProfileDto })
 
   @Public() @Get('providers/:id') @ApiOperation({ summary: 'KXM-PR-01/02/04 provider profile' })
-  profile(@Param('id') id: string) { return this.svc.profile(id); }
+  profile(@Param('id') id: string, @Query('channel') channel?: string) { return this.svc.profile(id, channel); }
 
   @ApiOkResponse({ type: ProviderSlotsDto })
 
   @Public() @Get('providers/:id/slots') @ApiOperation({ summary: 'KXM-BK-01 slots from Kiorly (60 s cache)' })
-  async slots(@Param('id') id: string, @Query('typeId') typeId: string, @Query('from') from?: string, @Query('to') to?: string, @Query('serviceLocation') serviceLocation?: string, @Query('district') district?: string, @Query('lat') lat?: string, @Query('lng') lng?: string) {
+  async slots(@Param('id') id: string, @Query('typeId') typeId: string, @Query('from') from?: string, @Query('to') to?: string, @Query('serviceLocation') serviceLocation?: string, @Query('district') district?: string, @Query('lat') lat?: string, @Query('lng') lng?: string, @Query('channel') channel?: string) {
     if (!typeId) throw badRequest('TYPE_REQUIRED', 'typeId required');
     const p = await this.svc.getPublicRow(id);
-    await this.markets.assertLive(p.market);
+    // AH-C3 slice 2 (D-AR PMA): detail route C4. Channel unknown = Marketplace mode; a recognised direct channel is provider-owned.
+    await this.marketGate.assertChannelAccess({ market: p.market, product: productForProvider(p), channel, operationClass: 'C4', providerOrgId: p.tenantId ?? undefined, branchId: p.clinicId ?? undefined });
     const f = from ? new Date(from) : new Date();
     const t = to ? new Date(to) : new Date(f.getTime() + 7 * 86400_000);
     if (Number.isNaN(f.getTime()) || Number.isNaN(t.getTime())) throw badRequest('INVALID_RANGE', 'invalid from/to');

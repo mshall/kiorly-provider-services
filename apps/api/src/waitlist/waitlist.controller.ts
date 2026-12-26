@@ -15,6 +15,8 @@ export class JoinWaitlistBody {
   @IsOptional() @IsString() dependantId?: string;
   /** Slice C: the confirmed booking this entry would replace with an earlier slot (kept until the Clinic accepts the move). */
   @IsOptional() @IsString() replacesBookingId?: string;
+  /** Optional booking channel (MARKETPLACE/CLINIC_LINK); omitted or unknown stays Marketplace-gated per D-AR 6.3. */
+  @IsOptional() @IsString() channel?: string;
 }
 
 @ApiTags('waitlist')

@@ -7,6 +7,8 @@ function make(marketplaceOn: boolean) {
   const svc: any = Object.create(BookingService.prototype);
   svc.prisma = { provider: { findUnique: async () => ({ id: 'p1', market: 'EG', tenantId: 't1', area: null }) }, patientProfile: { findUnique: async () => ({ market: 'EG' }) } }; // F2 (W540): the patient market is known; an unknown market is refused before the channel gate
   svc.markets = { assertLive: async () => undefined };
+  // AH-C3 slice 2: createIntent asks the provider-side market gate; this spec is about the channel feature flags only.
+  svc.marketGate = { assertBookingChannel: async () => undefined };
   svc.flags = {
     assertEnabled: async (k: string) => { asserted.push(k); if (k === 'kiorly.marketplace' && !marketplaceOn) { const e: any = new Error('FEATURE_DISABLED'); e.code = 'FEATURE_DISABLED'; throw e; } },
     evaluate: async () => { throw STOP; }, // first call after the gate

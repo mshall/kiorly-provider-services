@@ -1,0 +1,6 @@
+{
+  "_doc": "T8 (D-AR PMA AH-C3 slice 2 U4): shrink-only baseline of the Marketplace data-split cross-access register summary.crossAccessModels, recorded from kiorly-marketplace main 29dd7a3ea64ec5043b7ed5a45e6b63a43bae79e9 (apps/api/boundaries/data-split-access.json). Provider-services U4 adds zero cross-product DB reads. This number may only go down; raising it is a review failure.",
+  "register": "kiorly-marketplace/apps/api/boundaries/data-split-access.json",
+  "marketplaceMainSha": "29dd7a3ea64ec5043b7ed5a45e6b63a43bae79e9",
+  "crossAccessModels": 94
+}
