@@ -1,9 +1,7 @@
-import { Injectable, Inject } from '@nestjs/common';
-import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
+import { Injectable } from '@nestjs/common';
 import { badRequest } from '@kiorly/platform/common/errors';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
-import { VerticalBookingStore } from '../verticals/vertical-booking-store';
 import { funnelReport, liveGauges, prometheus, SEGMENTS, type AppInput, type ConnectionInput, type RecordLike, type Segment } from './onboarding-kpis-core';
 
 export const KPI_FLAG = 'kiorly.onboarding_kpis';
@@ -19,7 +17,7 @@ const ACTIVE_BOOKING = ['CONFIRMED', 'CHECKED_IN', 'COMPLETED'];
  */
 @Injectable()
 export class OnboardingKpisService {
-  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads, private readonly vertical: VerticalBookingStore) {}
+  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService) {}
 
   async inputs() {
     const rows = await this.prisma.providerApplication.findMany({ select: { record: true, partnerConnectionId: true, createdBy: true } });
@@ -31,9 +29,9 @@ export class OnboardingKpisService {
     if (orgs.length) {
       const bi = await this.prisma.bookingIntent.groupBy({ by: ['tenantId'], where: { tenantId: { in: orgs }, status: { in: ACTIVE_BOOKING } }, _min: { createdAt: true } });
       for (const b of bi) if (b.tenantId && b._min.createdAt) firstBookingAt.set(b.tenantId, b._min.createdAt);
-      // D09 wave 6 P4 (W528): the own table when the owned-store kill switch is ON (default), the Marketplace read view of the previous release when OFF
+      // the provider's own table (P5 contract step, W602): the Marketplace copy and its read view are no longer consulted
       const vbArgs = { by: ['orgRef' as const], where: { orgRef: { in: orgs }, status: 'CONFIRMED' }, _min: { createdAt: true as const } };
-      const vb = (await this.vertical.owned()) ? await this.prisma.verticalBooking.groupBy(vbArgs) : await this.marketOwned.verticalBooking.groupBy(vbArgs);
+      const vb = await this.prisma.verticalBooking.groupBy(vbArgs);
       for (const b of vb) { const at = b._min.createdAt; const prev = firstBookingAt.get(b.orgRef); if (at && (!prev || at < prev)) firstBookingAt.set(b.orgRef, at); }
     }
     return { apps, connections: new Map<string, ConnectionInput>(conns.map((c) => [c.id, c])), firstBookingAt };

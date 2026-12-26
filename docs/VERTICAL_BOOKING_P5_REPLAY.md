@@ -48,7 +48,7 @@ CI runs the unit and the database suite (`.github/workflows/ci.yml`, next to the
 
 ## 4. G6 post-deletion tests
 
-`apps/api/test/vertical-booking-g6.int.spec.ts`, real PostgreSQL, run for three conditions: flag `kiorly.vertical_booking_owned_store` ON with the Marketplace unreachable (the standalone condition after P5), ON with one database, OFF with one database. (OFF with the Marketplace unreachable is a typed 503, already covered by `vertical-booking-owned-store.int.spec.ts`.)
+`apps/api/test/vertical-booking-g6.int.spec.ts`, real PostgreSQL, run for two conditions: the Marketplace unreachable (the standalone condition after P5) and one database. Since the contract step (W602, 26 Dec 2026) the kill switch `kiorly.vertical_booking_owned_store`, the mirror to the Marketplace copy and the Marketplace-access path are removed from the provider, so the former OFF conditions no longer exist; `vertical-booking-owned-store.int.spec.ts` covers the Marketplace-unreachable journey and the absence of any Marketplace-bound member of the store.
 
 | Check (G6 item) | Test |
 |---|---|

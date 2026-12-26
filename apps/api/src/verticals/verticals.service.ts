@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { MARKETPLACE_OWNED_ACCESS, type MarketplaceOwnedAccess } from '@kiorly/platform/common/ports/owner-reads.port';
 import { ApiError, badRequest, conflict, forbidden, notFound, unavailable } from '@kiorly/platform/common/errors';
 import { newId } from '@kiorly/platform/common/ids';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
@@ -28,7 +27,7 @@ type Who = { sub: string; dependantId?: string | null };
 export class VerticalsService {
   private readonly log = new Logger('verticals');
   private readonly listed = new Map<VerticalProduct, { at: number; items: ProviderFacts[] }>();
-  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, @Inject(VERTICAL_PORT) private readonly port: VerticalPort, @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess, private readonly store: VerticalBookingStore) { store.useMarketplace(() => this.marketAccess.verticalBooking()); }
+  constructor(private readonly prisma: PrismaService, private readonly flags: FlagsService, @Inject(VERTICAL_PORT) private readonly port: VerticalPort, private readonly store: VerticalBookingStore) {}
 
   // ── plumbing ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   /** Provider answers reach the app with their status and code (FEATURE_DISABLED with its key, SLOT_UNAVAILABLE, PLAN_CHANGED...); an outage is 503 VERTICAL_UNAVAILABLE. */
