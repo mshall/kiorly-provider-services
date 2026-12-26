@@ -23,9 +23,7 @@ describe('applicant portal (OB-14)', () => {
     other = await c.as('sub_other', { email: 'other@example.test', emailVerified: true });
     ops = await c.as('ops_ob', { roles: ['ops_admin'] });
     support = await c.as('sup_1', { roles: ['support'] });
-    // the portal is launch-locked OFF until the founder's review (contracts 1.77.0): a labelled test fixture opens it here only
-    const admin = await c.as('adm_gate', { roles: ['super_admin', 'ops_admin'] });
-    await c.http().put('/api/v1/admin/flags/kiorly.provider_applicant_portal/gate').set(admin).send({ gateId: 'TEST-FIXTURE', approver: 'test fixture', approvedOn: '2027-01-01', documentUrl: 'https://example.test/fixture' }).expect(200);
+    // kiorly.provider_applicant_portal is a MODULE flag: ON by default, no gate evidence needed
   });
 
   const start = async (who = mona) => (await c.http().post(`${B}/drafts`).set(who).send({ locale: 'ar' }).expect(200)).body;
@@ -163,10 +161,13 @@ describe('applicant portal (OB-14)', () => {
     expect((await c.http().get(`/api/v1/provider-applications/${v.application.applicationId}`).set(ops).expect(200)).body.status).toBe('WITHDRAWN');
     expect((await c.http().get(`${B}/me`).set(mona).expect(200)).body.draft).toBeNull();
     expect((await start()).draftId).not.toBe(id);
-    const admin = await c.as('adm_ob', { roles: ['super_admin', 'ops_admin'] });
-    await c.http().put('/api/v1/admin/flags/kiorly.provider_applicant_portal/values').set(admin).send({ scope: 'GLOBAL', value: 'OFF', reason: 'test', ticket: 'T-1', emergency: true }).expect(200);
+    // the portal is a MODULE flag ON by default: exercise the OFF contract by turning it OFF explicitly, then restore ON
+    expect(await c.flags.evaluate('kiorly.provider_applicant_portal', { market: 'EG' })).toMatchObject({ effective: true, reason: 'ON' });
+    await c.flags.setValue('admin', { key: 'kiorly.provider_applicant_portal', scope: 'GLOBAL', value: 'OFF', reason: 'test', ticket: 'T-1' });
     const off = await c.http().post(`${B}/drafts`).set(other).send({}).expect(403);
     expect(off.body).toMatchObject({ code: 'FEATURE_DISABLED', key: 'kiorly.provider_applicant_portal' });
+    await c.flags.setValue('admin', { key: 'kiorly.provider_applicant_portal', scope: 'GLOBAL', value: 'ON', reason: 'test', ticket: 'T-1' });
+    expect((await c.http().post(`${B}/drafts`).set(other).send({}).expect(200)).body.draftId).toBeTruthy();
   });
 
   it('OB-35 consultant: flag OFF answers the deterministic checklist; ON (gate fixture) runs the tool loop, proposes only, applies on confirmation; injection, PHI and budget fall back; assistants get the checklist', async () => {
@@ -205,7 +206,7 @@ describe('applicant portal (OB-14)', () => {
   it('W348 consultant readiness: the portal flag never implies the consultant; AI needs explicit consent; uncertain proposals are dropped for a person; four languages; isolation; text-free audit', async () => {
     const v = await ready(); const id = v.draftId;
     const ask = (message?: string, who = mona, o: { consent?: boolean } = {}) => c.http().post(`${B}/drafts/${id}/consultant`).set(who).send({ ...(message ? { message } : {}), ...(o.consent === false ? {} : { aiConsent: true }) });
-    // the parent portal flag is ON (beforeEach) and the consultant has NO gate evidence: it is OFF, whatever the applicant sends (consent included)
+    // the parent portal flag is ON by default (MODULE) and the consultant is still launch-locked with NO gate evidence: it is OFF, whatever the applicant sends (consent included)
     expect((await ask('city: Giza').expect(200)).body).toMatchObject({ source: 'CHECKLIST' });
     const admin = await c.as('adm_ob2', { roles: ['super_admin', 'ops_admin'] });
     await c.http().put('/api/v1/admin/flags/kiorly.onboarding_ai_consultant/gate').set(admin).send({ gateId: 'TEST-FIXTURE', approver: 'test fixture', approvedOn: '2027-01-01', documentUrl: 'https://example.test/fixture' }).expect(200);

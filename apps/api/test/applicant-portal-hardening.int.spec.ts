@@ -28,8 +28,7 @@ describe('applicant portal hardening (W345)', () => {
     other = await c.as('sub_other', { email: 'other@example.test', emailVerified: true });
     ops = await c.as('ops_ob', { roles: ['ops_admin'] });
     support = await c.as('sup_1', { roles: ['support'] });
-    const admin = await c.as('adm_gate', { roles: ['super_admin', 'ops_admin'] });
-    await c.http().put('/api/v1/admin/flags/kiorly.provider_applicant_portal/gate').set(admin).send({ gateId: 'TEST-FIXTURE', approver: 'test fixture', approvedOn: '2027-01-01', documentUrl: 'https://example.test/fixture' }).expect(200);
+    // kiorly.provider_applicant_portal is a MODULE flag: ON by default, no gate evidence needed
   });
 
   const start = async (who = mona, locale = 'ar') => (await c.http().post(`${B}/drafts`).set(who).send({ locale }).expect(200)).body;
