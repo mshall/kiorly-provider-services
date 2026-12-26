@@ -2,24 +2,22 @@ import { FlagsService } from '@kiorly/platform/control-plane/control-plane-publi
 import { createCtx, TestCtx } from './harness';
 import { MockVerticalAdapter } from '../src/verticals/verticals-mock.adapter';
 import { VerticalsService } from '../src/verticals/verticals.service';
-import { VerticalBookingStore, OWNED_STORE_FLAG } from '../src/verticals/vertical-booking-store';
+import { VerticalBookingStore } from '../src/verticals/vertical-booking-store';
 import { providerIdOf } from '../src/verticals/vertical-core';
 
 /**
- * D09 wave 6 P5 gate G6 (W532): the post-deletion checks that were missing, run against the provider-OWNED VerticalBooking table (the only table that survives P5) with the kill switch
- * `kiorly.vertical_booking_owned_store` ON and OFF. Concurrency (exactly one of several simultaneous holds on one slot wins, no double booking), tenant isolation (a patient, a guardian
+ * D09 wave 6 P5 gate G6 (W532): the post-deletion checks that were missing, run against the provider-OWNED VerticalBooking table (the only table that survives P5). Since the P5 contract
+ * step (W602) the kill switch `kiorly.vertical_booking_owned_store` and the Marketplace path are gone, so the former OFF condition no longer exists. Concurrency (exactly one of several simultaneous holds on one slot wins, no double booking), tenant isolation (a patient, a guardian
  * and a stranger cannot read, confirm, release or reuse another tenant's booking), idempotency-key replay, release (cancel) and reschedule (release plus a new hold) paths, history
  * (the row is kept as RELEASED) and expiry. SYNTHETIC mock vertical products and synthetic accounts; real PostgreSQL. FIXTURE_TESTED only: this is NOT a TEST-environment journey.
- * Three conditions: ON with the Marketplace unreachable (the standalone Business condition after P5), ON with one shared database, OFF with one shared database (the kill-switch return
- * path; OFF with the Marketplace unreachable is a typed 503, covered by vertical-booking-owned-store.int.spec.ts).
+ * Two conditions: the Marketplace unreachable (the standalone Business condition after P5) and one shared database.
  */
 const CONDITIONS = [
-  { name: 'flag ON, Marketplace unreachable', owned: true, denied: true },
-  { name: 'flag ON, one database', owned: true, denied: false },
-  { name: 'flag OFF, one database', owned: false, denied: false },
+  { name: 'Marketplace unreachable', denied: true },
+  { name: 'one database', denied: false },
 ] as const;
 
-describe.each(CONDITIONS)('vertical booking G6 post-deletion checks ($name)', ({ owned, denied }) => {
+describe.each(CONDITIONS)('vertical booking G6 post-deletion checks ($name)', ({ denied }) => {
   let c: TestCtx; let mock: MockVerticalAdapter;
   let amira: { Authorization: string }; let omar: { Authorization: string }; let admin: { Authorization: string };
   const DENTAL = providerIdOf({ product: 'DENTAL', registrationId: 'pr_dental_mock', orgRef: 'mock-dental-1' });
@@ -37,7 +35,7 @@ describe.each(CONDITIONS)('vertical booking G6 post-deletion checks ($name)', ({
   afterAll(async () => { await c.close(); });
   beforeEach(async () => {
     jest.restoreAllMocks();
-    jest.spyOn(c.get(FlagsService), 'isEnabled').mockImplementation(async (k: string) => (k === OWNED_STORE_FLAG ? owned : true));
+    jest.spyOn(c.get(FlagsService), 'isEnabled').mockImplementation(async () => true);
     await c.reset(); mock.reset(); c.get(VerticalsService).clearCache();
     amira = await c.as('sub_amira'); omar = await c.as('sub_omar'); admin = await c.as('adm1', { roles: ['super_admin', 'ops_admin'] });
     await gate('dental.marketplace');
