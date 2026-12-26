@@ -8,8 +8,8 @@ import type { ReviewsPublicPort } from '@kiorly/platform/common/ports/reviews-pu
  * Adding a method here is a contract change with the marketplace owner (see docs/SEPARATION_BRIDGE.md).
  */
 export interface AvailabilityHandle {
-  publicDecision(market: string, o?: { district?: string; providerId?: string; [k: string]: unknown }): Promise<Record<string, any>>;
-  assertBookingOpen(market: string, o?: { district?: string }): Promise<void>;
+  publicDecision(market: string, o?: { district?: string; providerId?: string; mode?: string; operationClass?: string; product?: string; [k: string]: unknown }): Promise<Record<string, any>>;
+  assertBookingOpen(market: string, o?: { district?: string; mode?: string; operationClass?: string; product?: string }): Promise<void>;
 }
 export interface PassportLaunchHandle { assertAllowed(scope: Record<string, unknown>, ...rest: unknown[]): Promise<void> }
 export interface TrustHandle {

@@ -11,6 +11,8 @@ import { BRIDGED_HANDLES } from './marketplace-handles';
 import { SERVICE_HANDLE_EXPOSURE } from '@kiorly/platform/service-ports/owner-port-catalogue';
 import { degradedHandle, MARKETPLACE_HANDLE_UNAVAILABLE } from './degraded-handle';
 import { providerAvailabilityHandle, type AvailabilityPrisma } from './provider-availability';
+import { readProviderAvailabilitySnapshot, type AvailabilityPolicyPrisma } from '../provider-availability/availability-snapshot.reader';
+import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { BOOKING_GROWTH } from '@kiorly/platform/common/ports/growth.port';
 import { GROWTH_REVENUE } from '@kiorly/platform/common/ports/growth-revenue.port';
@@ -35,8 +37,19 @@ const providers: Provider[] = [];
 const handlesRemote = isPortRemote('service-handle-marketplace' as never, env);
 const exposedRemotely = (key: string) => handlesRemote && SERVICE_HANDLE_EXPOSURE[key]?.zone === 'MARKETPLACE';
 for (const [key, h] of Object.entries(BRIDGED_HANDLES)) if (key !== 'availability' && !exposedRemotely(key)) providers.push({ provide: h.token, useFactory: () => degradedHandle(key, h.methods) });
-// AH-C3 slice 1: standalone Business decides availability from its own live supply instead of the denied marketplace stand-in.
-if (!exposedRemotely('availability')) { const avh = BRIDGED_HANDLES.availability; providers.push({ provide: avh.token, useFactory: (prisma: PrismaService) => providerAvailabilityHandle(prisma as unknown as AvailabilityPrisma), inject: [PrismaService] }); }
+// AH-C3 slice 2 (D-AR PMA): standalone Business decides availability from its own policy store + supply fact instead of the denied marketplace stand-in.
+// The kill switch provider.market_availability_policy=false restores the slice-1 supply-only answer inside the handle.
+if (!exposedRemotely('availability')) {
+  const avh = BRIDGED_HANDLES.availability;
+  providers.push({
+    provide: avh.token,
+    useFactory: (prisma: PrismaService, flags: FlagsService) => providerAvailabilityHandle(prisma as unknown as AvailabilityPrisma, {
+      flags,
+      snapshot: () => readProviderAvailabilitySnapshot(prisma as unknown as AvailabilityPolicyPrisma),
+    }),
+    inject: [PrismaService, FlagsService],
+  });
+}
 providers.push(
   { provide: SVC.policyNow, useValue: () => undefined },                  // live policy reader of the marketplace: callers fall back to their documented defaults when it answers nothing
   ...(exposedRemotely('versionedConfig') ? [] : [{ provide: VERSIONED_CONFIG, useFactory: () => degradedHandle('versionedConfig', { resolve: 'deny', createDraft: 'deny', submit: 'deny', approve: 'deny', reject: 'deny', activateDue: 'ignore', get: 'deny' }) }]),

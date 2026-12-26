@@ -14,7 +14,8 @@ import { FlagsService } from '@kiorly/platform/control-plane/control-plane-publi
 import { ownerPatientMarket, PATIENT_MARKET_UNKNOWN, patientMarketOwnerReadOn, patientMarketStrict, resolvePatientMarket, type PatientIdentityReader } from './patient-market';
 import { providerSitesOn, PROVIDER_SITES_VAR } from '../provider-sites/provider-sites-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
-import { MarketService } from '@kiorly/platform/market/market-public';
+import { ProviderMarketGate } from '../provider-availability/provider-market.gate';
+import { BOOKING_INTERNAL_CAPABILITY, productForProvider } from '../provider-availability/provider-market.gate.core';
 import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
 import { ReviewInviteService } from './review-invite.service';
@@ -73,7 +74,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     private readonly engagement: EngagementService,
     private readonly outbox: OutboxService,
     private readonly reviewInvite: ReviewInviteService,
-    private readonly markets: MarketService,
+    private readonly marketGate: ProviderMarketGate,
     private readonly addresses: AddressService,
     @Inject(BOOKING_GROWTH) private readonly growth: BookingGrowthPort,
     @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads,
@@ -242,14 +243,20 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   async createIntent(sub: string, i: CreateIntentInput, g: BookingGrowthContext = {}, owner: { patientMarket?: string } = {}) {
     const p = await this.prisma.provider.findUnique({ where: { id: i.providerId } });
     if (!p) throw notFound('PROVIDER_NOT_FOUND', 'Provider not found');
-    await this.markets.assertLive(p.market);
+    // AH-C3 slice 2 (D-AR PMA): channel-derived market gate. CLINIC_LINK (direct/standalone) is decided by the provider-owned
+    // policy with no Marketplace call; Marketplace channels keep MarketService.assertLive and PMA only narrows when configured.
+    await this.marketGate.assertBookingChannel({
+      market: p.market, product: productForProvider(p), channel: i.channel,
+      providerOrgId: p.tenantId ?? undefined, branchId: p.clinicId ?? undefined,
+      capability: (i.channel ?? '').toUpperCase() === 'CLINIC_LINK' ? BOOKING_INTERNAL_CAPABILITY : undefined,
+    });
     // SAFETY: the launch gate state (PAUSED, KILL ...) belongs to the marketplace. When the marketplace handles are remote this service never decides on its OWN env switch (a provider process that missed
     // PASSPORT_LAUNCH_READINESS_ENABLED would otherwise skip the gate and book into a paused market): the handle is always asked, and an unreachable marketplace refuses (typed 503), never opens.
     if ((passportScaleOn('LAUNCH') || isPortRemote('service-handle-marketplace' as never, process.env)) && (i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') {
       const city = p.governorate?.toLowerCase() || undefined;
       await this.launchGate?.assertAllowed({ country: p.market, governorate: city, city, area: normalizeDistrict(p.area) ?? undefined, specialty: p.specialty?.toLowerCase() || undefined, providerType: (p.profession ?? 'PHYSICIAN').toLowerCase() }, 'NEW_MARKETPLACE_BOOKING');
     }
-    if ((i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') await this.availability?.assertBookingOpen(p.market, { district: normalizeDistrict(p.area) ?? undefined }); // D01: a Clinic direct booking never asks the Marketplace availability handle // the market and district decision only: a named provider IS the supply, and its own status and category flags keep their specific answers (409 / FEATURE_DISABLED) below
+    if ((i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') await this.availability?.assertBookingOpen(p.market, { district: normalizeDistrict(p.area) ?? undefined, mode: 'MARKETPLACE_BOOKING', operationClass: 'C4' }); // D01: a Clinic direct booking never asks the Marketplace availability handle // the market and district decision only: a named provider IS the supply, and its own status and category flags keep their specific answers (409 / FEATURE_DISABLED) below
     // Founder decision A (27 Nov 2026): a booking associates a patient with a provider of the SAME market only (the provider belongs to its country for life).
     // F2 (W540): fail closed. The market comes from the owner (signed port input) or the local profile; when neither is known the booking is refused (the guard used to be skipped, and the profile the auth layer creates later defaults to EG).
     const profileMarket = (await this.prisma.patientProfile.findUnique({ where: { sub }, select: { market: true } }))?.market;
@@ -382,7 +389,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   private async confirmLocked(sub: string, id: string, c: ConfirmInput, g: BookingGrowthContext = {}) {
     let b = await this.owned(sub, id);
     await this.assertChannelGate(b.channel, 'EG');
-    if (b.status === 'HELD' && b.channel !== 'CLINIC_LINK') await this.availability?.assertBookingOpen((await this.prisma.provider.findUnique({ where: { id: b.providerId }, select: { market: true } }))?.market ?? 'EG'); // D01 // a pause stops a hold from being confirmed; an already confirmed booking just returns
+    if (b.status === 'HELD' && b.channel !== 'CLINIC_LINK') await this.availability?.assertBookingOpen((await this.prisma.provider.findUnique({ where: { id: b.providerId }, select: { market: true } }))?.market ?? 'EG', { mode: 'MARKETPLACE_BOOKING', operationClass: 'C4' }); // D01 // a pause stops a hold from being confirmed; an already confirmed booking just returns
     if (['PENDING_CLINIC', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(b.status)) return this.present(b); // double click: same result
     if (b.status !== 'HELD') throw conflict('BOOKING_NOT_CONFIRMABLE', `Booking is ${b.status}`, { status: b.status, failureCode: b.failureCode });
     if (!c.marketplaceConsent) throw badRequest('CONSENT_REQUIRED', 'Marketplace processing consent is required to book');

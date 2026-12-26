@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { badRequest, notFound } from '@kiorly/platform/common/errors';
 import { validatePolicyInput, nextPolicyVersion, nextSetVersion, isLoosening, type ProviderAvailabilityPolicyInput } from './availability-policy.core';
+import { toProviderAvailabilityPolicy, type AvailabilityPolicyRow } from './availability-snapshot.reader';
 
 /** D-AR Provider Market Availability U3: append-only policy store (service half). */
 const SET_ID = 'singleton';
@@ -17,7 +18,7 @@ export class ProviderAvailabilityService {
   async snapshot() {
     const set = await this.prisma.providerAvailabilityPolicySet.findUnique({ where: { id: SET_ID } });
     const policies = await this.prisma.providerAvailabilityPolicy.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ policyId: 'asc' }, { version: 'desc' }] });
-    return { contractId: 'provider.availability.v1', setVersion: set?.setVersion ?? 0, emergencyEpoch: set?.emergencyEpoch ?? 0, generatedAt: new Date().toISOString(), policies };
+    return { contractId: 'provider.availability.v1', setVersion: set?.setVersion ?? 0, emergencyEpoch: set?.emergencyEpoch ?? 0, generatedAt: new Date().toISOString(), policies: policies.map((p) => toProviderAvailabilityPolicy(p as unknown as AvailabilityPolicyRow)) };
   }
 
   /** New version of one logical policy; append-only (the previous version stays). */

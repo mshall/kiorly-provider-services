@@ -18,6 +18,7 @@ import { CatalogService } from '../src/catalog/catalog-public';
 import { FakeKiorly } from './fake-kiorly';
 import { FakePassportMaprReader } from '@kiorly/platform/test-kit/fake-passport-mapr-reader';
 import { fakeMarketplaceAccess, fakeMarketplaceAvailability, fakeMarketplaceReads, fakeMarketplaceRecordsRelay, fakeMarketplaceReviewsPublic, fakeMarketplaceGrowthOwner } from './fake-marketplace';
+import { seedDefaultPmaPolicies } from './pma-fixtures';
 
 /** The provider's integration harness: the generic part (database, identity key, reset, tokens) comes from @kiorly/platform/test-kit; this file adds what is the provider's own. */
 export const KIORLY_WEBHOOK_SECRET = 'kx_dev_webhook_secret';
@@ -60,7 +61,10 @@ export async function createCtx(opts: { devMarketGate?: boolean; withOps?: boole
         return request(app.getHttpServer()).post('/api/v1/webhooks/kiorly').set({ ...s.headers, 'content-type': 'application/json' }).send(body);
       };
     },
-    onReset: (app, x) => { x.kiorly.reset(); x.passportMapr.clear(); app.get(KiorlyClient).resetCircuit(); },
+    // AH-C3 slice 2 (D-AR PMA): the integration database starts with the TEST-only country/product fixture rows so the
+    // default-ON provider.market_availability_policy flag keeps existing standalone flows working (spec 7.4: no
+    // Marketplace-mode row is seeded; Marketplace channels still answer to MarketService and the fake marketplace).
+    onReset: async (app, x) => { x.kiorly.reset(); x.passportMapr.clear(); app.get(KiorlyClient).resetCircuit(); await seedDefaultPmaPolicies(app.get(PrismaService)); },
     onClose: (x) => x.kiorly.stop(),
   }) as Promise<TestCtx>;
 }

@@ -39,7 +39,8 @@ export class ProviderPortHandlers implements OnModuleInit {
         ? (await this.catalog.getRow(requiredString(i.providerId, 'providerId'))).market
         : requiredString(i?.market, 'market');
       type AvailabilityOptions = NonNullable<Parameters<ServiceHandles['availability']['publicDecision']>[1]>;
-      const o: AvailabilityOptions = {};
+      // AH-C3 slice 2 (spec 6.1): the Marketplace-facing availabilitySummary port evaluates the Marketplace discovery mode/class.
+      const o: AvailabilityOptions = { mode: 'MARKETPLACE_DISCOVERY', operationClass: 'C9' };
       if (typeof i?.careType === 'string' && i.careType) o.careType = i.careType;
       if (typeof i?.district === 'string' && i.district) o.district = i.district;
       if (typeof i?.homeVisit === 'boolean') o.homeVisit = i.homeVisit;

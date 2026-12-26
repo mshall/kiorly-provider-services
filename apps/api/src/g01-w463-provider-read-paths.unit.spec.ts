@@ -68,6 +68,7 @@ export const READ_REGISTER: ReadonlyArray<{ file: string; method: string; cls: R
   { file: 'catalog/catalog.service.ts', method: 'search', cls: 'PUBLIC_DISCOVERY', why: 'the search, the reference for the gate' },
   { file: 'catalog/catalog.service.ts', method: 'syncOnce', cls: 'SYNC', why: 'projection of Kiorly listings' },
   { file: 'marketplace-bridge/provider-availability.ts', method: 'providerAvailabilityHandle', cls: 'INTERNAL_UNROUTED', why: 'market open decision from own supply; returns a state, never a listing' },
+  { file: 'provider-availability/provider-market.gate.ts', method: 'supply', cls: 'INTERNAL_UNROUTED', why: 'PMA supply fact for the provider-side market gate (count only, never a listing)' },
   { file: 'partner-onboarding/partner-onboarding.service.ts', method: 'runChecks', cls: 'ORG_SCOPED', why: 'own organisation only (tenantId = the applicant)' },
   { file: 'professional/profile.service.ts', method: 'providersOf', cls: 'ORG_SCOPED', why: 'rows the signed-in professional is linked to' },
   { file: 'provider-site-clinic/marketplace-clinic-backend.ts', method: 'getProvider', cls: 'ORG_SCOPED', why: 'limited to the clinics of the site target' },
