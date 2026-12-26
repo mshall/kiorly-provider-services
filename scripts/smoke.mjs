@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Boot smoke for the provider service (CI job `boot-smoke`; also runnable locally). Synthetic data only, no external network.
-//   SMOKE_DATABASE_URL=postgresql://.../empty_db  (migrations already applied: `npx prisma migrate deploy` in apps/api)  node scripts/smoke.mjs
+//   SMOKE_DATABASE_URL=postgresql://.../empty_db  (migrations already applied: `npx prisma7 migrate deploy` in apps/api)  node scripts/smoke.mjs
 // It starts apps/api/dist/main.js as its own process against its own database and proves:
 //   1. /health/live, /health/ready (database up) and /health/service (the service reports itself independent, marketplace handles degraded fail-closed);
 //   2. one provider onboarding write and read on synthetic data (create an application with an Idempotency-Key, replay it, read it back) through the real auth guard

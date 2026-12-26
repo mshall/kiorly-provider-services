@@ -4,15 +4,15 @@
   "private": true,
   "description": "Kiorly provider services API (NestJS)",
   "scripts": {
-    "build": "prisma generate && nest build",
+    "build": "prisma7 generate && nest build",
     "start": "node dist/main.js",
-    "typecheck": "prisma generate && NODE_OPTIONS='--max-old-space-size=8192' tsc --noEmit -p tsconfig.json",
+    "typecheck": "prisma7 generate && NODE_OPTIONS='--max-old-space-size=8192' tsc --noEmit -p tsconfig.json",
     "test:unit": "NODE_OPTIONS='--experimental-vm-modules --max-old-space-size=8192' jest --selectProjects unit",
     "test:integration": "node scripts/test-integration.mjs",
     "db:seed:demo:deployed": "DEMO_SEED_ALLOWED=true ts-node --transpile-only prisma/demo/seed-deployed.ts",
     "demo-data:remove": "ts-node --transpile-only scripts/demo-data-remove.ts",
     "openapi:export": "nest build && node dist/openapi-export.js",
-    "prisma:generate": "prisma generate"
+    "prisma:generate": "prisma7 generate"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.6",
@@ -42,7 +42,7 @@
     "@types/supertest": "^7.2.1",
     "fast-check": "^5.0.1",
     "jest": "^30.5.2",
-    "prisma": "^7.10.1",
+    "@prisma/prisma7": "7.10.1",
     "supertest": "^7.3.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",

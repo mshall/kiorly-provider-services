@@ -62,7 +62,7 @@ step prisma-client inb node scripts/bootstrap.mjs --prisma-client
 step bootstrap-check inb node scripts/bootstrap.mjs --check
 # 3. build and test
 step typecheck inb npm run typecheck
-step prisma-generate bash -c "cd '$SRC/apps/api' && npx prisma generate"
+step prisma-generate bash -c "cd '$SRC/apps/api' && npx prisma7 generate"
 step unit inb npm run test:unit
 step build inb npm run build
 step tree-gate inb node scripts/tree-gate.mjs
@@ -76,7 +76,7 @@ if docker run -d --rm --name "$CN" -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=
   PORT="$(docker port "$CN" 5432/tcp | head -1 | sed 's/.*://')"
   DBURL="postgresql://postgres:postgres@127.0.0.1:${PORT}/provider_g02?schema=public"
   for _ in $(seq 1 40); do docker exec "$CN" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
-  step migrate-deploy bash -c "cd '$SRC/apps/api' && DATABASE_URL='$DBURL' npx prisma migrate deploy"
+  step migrate-deploy bash -c "cd '$SRC/apps/api' && DATABASE_URL='$DBURL' npx prisma7 migrate deploy"
   step boot-smoke bash -c "cd '$SRC' && DATABASE_URL='$DBURL' SMOKE_DATABASE_URL='$DBURL' node scripts/smoke.mjs"
   if [[ "$INTEGRATION" == "--integration" ]]; then
     # the shared test kit defaults the per-run database to 127.0.0.1:5433, a port other work on a machine may own: TEST_DATABASE_URL points it at the private container instead

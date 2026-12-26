@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Guarded Provider schema migration step (W189, AH-C2 R3). One-shot, idempotent, additive-only, TEST only. DRY-RUN by default.
 //   node scripts/provider-migrate.mjs            plan only: reads the database, writes nothing
-//   node scripts/provider-migrate.mjs --apply    applies the pending Provider migrations with `prisma migrate deploy` (cwd apps/api), then re-reads the ledger
+//   node scripts/provider-migrate.mjs --apply    applies the pending Provider migrations with `prisma7 migrate deploy` (cwd apps/api), then re-reads the ledger
 // Environment: KX_ENV=test (anything else refuses), DATABASE_URL (from the host env file via the deploy tooling; NEVER printed, only the database name is).
 // The Provider owns its own migrations and its own `_prisma_migrations` ledger in its own database (AH-C2). While the Provider still shares the platform database,
 // that database holds the Marketplace's single ledger: this step then does NOTHING (status SKIPPED_SHARED_LEDGER) and never runs the Provider baseline into it.
@@ -99,7 +99,7 @@ export async function main(argv, env = process.env) {
   if (viol.length) { line('NOT_ADDITIVE', ` offending=${viol.map((v) => v.name).join(',')}`); for (const v of viol) say(`  ${v.name}: ${v.patterns.join(' | ')}`); return 6; }
   for (const n of d.pending) say(`  pending: ${n}`);
   if (!apply) { line('PLANNED', ' (dry-run: nothing written; pass --apply)'); return 0; }
-  const r = spawnSync('npx', ['prisma', 'migrate', 'deploy'], { cwd: join(root, 'apps/api'), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = spawnSync('npx', ['prisma7', 'migrate', 'deploy'], { cwd: join(root, 'apps/api'), env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   // prisma output can echo the datasource: print only a scrubbed tail
   const scrub = (t) => String(t).split(env.DATABASE_URL).join('<DATABASE_URL>').split('\n').slice(-8).join('\n');
   if (r.status !== 0) { line('APPLY_FAILED', ` exit=${r.status}`); say(scrub(r.stderr || r.stdout)); return 7; }
