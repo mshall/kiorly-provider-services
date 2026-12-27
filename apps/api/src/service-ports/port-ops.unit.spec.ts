@@ -45,9 +45,26 @@ const local = (registry: PortRegistry) => {
 beforeEach(() => { jest.clearAllMocks(); });
 
 describe('provider-directory / patient-identity ops in process', () => {
-  it('every declared operation of provider-directory and patient-identity has a handler', () => {
-    const wired = build().wired();
+  // Platform 0.64.0 (P12-04 pin): the patient-identity owner write commands are registered ONLY on a serving owner (`SEPARATION_PORT_PATIENT_IDENTITY_SERVE`),
+  // so a service that does not serve the port (this one by default) never holds them. The declared set is still fully wired when the port is served.
+  const withServe = <T>(value: string | undefined, fn: () => T): T => {
+    const prev = process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE;
+    if (value === undefined) delete process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE; else process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE = value;
+    try { return fn(); } finally { if (prev === undefined) delete process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE; else process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE = prev; }
+  };
+  const OWNER_ONLY = ['offboardingRevokeRelationships', 'ensureProfile', 'updateProfile', 'incrementNoShow', 'performDeletion', 'addDependant', 'updateDependant', 'removeDependant'];
+
+  it('every declared operation of provider-directory and patient-identity has a handler when the port is served', () => {
+    const wired = withServe('true', () => build().wired());
     for (const port of ['provider-directory', 'patient-identity'] as const) for (const op of Object.keys(PORT_DEFS[port].ops)) expect(wired).toContain(`${port}.${op}`);
+  });
+
+  it('with the patient-identity port not served (the default here) every declared operation has a handler except the owner-only write commands, which are not registered', () => {
+    const wired = withServe(undefined, () => build().wired());
+    const declared = Object.keys(PORT_DEFS['patient-identity'].ops);
+    for (const op of OWNER_ONLY) { expect(declared).toContain(op); expect(wired).not.toContain(`patient-identity.${op}`); }
+    for (const op of declared.filter((o) => !OWNER_ONLY.includes(o))) expect(wired).toContain(`patient-identity.${op}`);
+    for (const op of Object.keys(PORT_DEFS['provider-directory'].ops)) expect(wired).toContain(`provider-directory.${op}`);
   });
 });
 
