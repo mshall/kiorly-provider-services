@@ -2,3 +2,10 @@
 /scripts/ratchet/ @mshall
 /scripts/duplicate-guard.mjs @mshall
 /scripts/duplicate-guard.test.mjs @mshall
+# AH-C2 criterion 7 migrate diff gate: the fixed exception list (names, counts, expiry), the gate and its tests only change with the owner's review.
+/scripts/ratchet/migrate-diff-exceptions.json @mshall
+/scripts/migrate-diff-gate.mjs @mshall
+/scripts/migrate-diff-gate.test.mjs @mshall
+/scripts/fixtures/migrate-diff-expected.sql @mshall
+/scripts/fixtures/migrate-diff-ownership-map.json @mshall
+/scripts/fixtures/migrate-check-constraints-expected.json @mshall
