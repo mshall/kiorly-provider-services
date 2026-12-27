@@ -4792,6 +4792,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "channel",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4874,6 +4882,14 @@
           },
           {
             "name": "lng",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
             "required": false,
             "in": "query",
             "schema": {
@@ -8071,127 +8087,6 @@
         "summary": "Market-aware app and web bootstrap: live markets, regional API endpoint and capabilities. Public, cacheable for 60 seconds. The market comes from the account or link context (?cc=), never from the caller location.",
         "tags": [
           "bootstrap"
-        ]
-      }
-    },
-    "/api/v1/admin/policy": {
-      "get": {
-        "operationId": "PolicyController_describe",
-        "parameters": [
-          {
-            "name": "market",
-            "required": false,
-            "in": "query",
-            "description": "ISO country code (default EG)",
-            "schema": {}
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PolicyDescribeDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "OP: business policies resolved for a market (default EG), with source and overrides",
-        "tags": [
-          "policy"
-        ]
-      }
-    },
-    "/api/v1/admin/policy/{key}": {
-      "put": {
-        "operationId": "PolicyController_set",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetPolicyBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PolicySetResultDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "SA, or ops for the eRx policies: set a policy override at GLOBAL, MARKET or ORG scope (validated, audited)",
-        "tags": [
-          "policy"
-        ]
-      },
-      "delete": {
-        "operationId": "PolicyController_clear",
-        "parameters": [
-          {
-            "name": "key",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "scope",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "GLOBAL",
-                "MARKET",
-                "ORG"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "name": "scopeId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PolicyClearResultDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "SA, or ops for the eRx policies: remove an override (falls back to the next level / PROPOSED_DEFAULT)",
-        "tags": [
-          "policy"
         ]
       }
     },
@@ -30224,6 +30119,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,40}$"
           }
         },
         "required": [
@@ -35147,207 +35046,6 @@
           "capabilities"
         ]
       },
-      "PolicyOverrideDto": {
-        "type": "object",
-        "properties": {
-          "scope": {
-            "type": "string",
-            "enum": [
-              "GLOBAL",
-              "MARKET",
-              "ORG"
-            ]
-          },
-          "scopeId": {
-            "type": "string"
-          },
-          "value": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "updatedBy": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "scope",
-          "scopeId",
-          "value",
-          "note",
-          "updatedBy",
-          "updatedAt"
-        ]
-      },
-      "PolicyItemDto": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string",
-            "example": "pay.deposit_default"
-          },
-          "titleEn": {
-            "type": "string"
-          },
-          "titleAr": {
-            "type": "string"
-          },
-          "descriptionEn": {
-            "type": "string"
-          },
-          "descriptionAr": {
-            "type": "string"
-          },
-          "value": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "Resolved value for the market"
-          },
-          "source": {
-            "type": "string",
-            "enum": [
-              "ORG",
-              "MARKET",
-              "GLOBAL",
-              "PROPOSED_DEFAULT"
-            ]
-          },
-          "proposedDefault": {
-            "type": "boolean",
-            "description": "true while the value is the in-code PROPOSED_DEFAULT (founder-delegated 23 Nov 2026), i.e. no override stored"
-          },
-          "note": {
-            "type": "string",
-            "nullable": true
-          },
-          "defaults": {
-            "type": "object",
-            "additionalProperties": true
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "overrides": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PolicyOverrideDto"
-            }
-          }
-        },
-        "required": [
-          "key",
-          "titleEn",
-          "titleAr",
-          "descriptionEn",
-          "descriptionAr",
-          "value",
-          "source",
-          "proposedDefault",
-          "note",
-          "defaults",
-          "scopes",
-          "overrides"
-        ]
-      },
-      "PolicyDescribeDto": {
-        "type": "object",
-        "properties": {
-          "market": {
-            "type": "string",
-            "example": "EG"
-          },
-          "proposedDefaultNote": {
-            "type": "string"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PolicyItemDto"
-            }
-          }
-        },
-        "required": [
-          "market",
-          "proposedDefaultNote",
-          "items"
-        ]
-      },
-      "SetPolicyBody": {
-        "type": "object",
-        "properties": {
-          "scope": {
-            "enum": [
-              "GLOBAL",
-              "MARKET",
-              "ORG"
-            ],
-            "type": "string"
-          },
-          "scopeId": {
-            "type": "string",
-            "maxLength": 64,
-            "description": "MARKET: ISO country code; ORG: partner / clinic organisation id; GLOBAL: omit"
-          },
-          "value": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "Validated against the policy definition (e.g. { enabled, percentBps, capMajor })"
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 300
-          }
-        },
-        "required": [
-          "scope",
-          "value"
-        ]
-      },
-      "PolicySetResultDto": {
-        "type": "object",
-        "properties": {
-          "key": {
-            "type": "string"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "scopeId": {
-            "type": "string"
-          },
-          "value": {
-            "type": "object",
-            "additionalProperties": true
-          }
-        },
-        "required": [
-          "key",
-          "scope",
-          "scopeId",
-          "value"
-        ]
-      },
-      "PolicyClearResultDto": {
-        "type": "object",
-        "properties": {
-          "cleared": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "cleared"
-        ]
-      },
       "MeDto": {
         "type": "object",
         "properties": {
@@ -39891,6 +39589,9 @@
             "type": "string"
           },
           "replacesBookingId": {
+            "type": "string"
+          },
+          "channel": {
             "type": "string"
           }
         },

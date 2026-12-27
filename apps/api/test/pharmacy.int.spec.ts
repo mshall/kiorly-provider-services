@@ -2,6 +2,7 @@ import { createCtx, TestCtx } from './harness';
 import { FakePartner } from './fake-partner';
 import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
 import { PayService } from '@kiorly/platform/pay/pay-public';
+import { PolicyService } from '@kiorly/platform/policy/policy-public';
 
 const NOW = () => new Date().toISOString();
 
@@ -264,7 +265,7 @@ describe('pharmacy orders (launch-locked kiorly.pharmacy_orders; fake Kiorly Pha
       });
 
       it('policy is configurable per organisation: MANUAL_REVIEW parks the order, ops resolves it with the same pro-rata logic (corrected lines allowed)', async () => {
-        await c.http().put('/api/v1/admin/policy/pharmacy.partial_fulfilment').set(admin).send({ scope: 'ORG', scopeId: 'ph_1', value: { mode: 'MANUAL_REVIEW', refundDeliveryFeeIfNotDelivered: true, releaseFulfilledToPharmacy: true }, note: 'test' }).expect(200);
+        await c.get(PolicyService).set('pharmacy.partial_fulfilment', { scope: 'ORG', scopeId: 'ph_1', value: { mode: 'MANUAL_REVIEW', refundDeliveryFeeIfNotDelivered: true, releaseFulfilledToPharmacy: true }, note: 'test' }, 'adm1'); // the admin route is served by the policy owner, not the Provider (P12-04)
         const { o, partnerId } = await place([{ sku: 'PARA500', qty: 2 }, { sku: 'VITC', qty: 1 }], 'PICKUP');
         await event('DispenseCompleted', { orderId: partnerId, pharmacyId: 'ph_1', dispensedAt: NOW(), partial: true, pharmacistSignoff: so, lines: [{ sku: 'PARA500', quantityRequested: 2, quantityDispensed: 2 }, { sku: 'VITC', quantityRequested: 1, quantityDispensed: 0 }] });
         expect((await get(o.id)).status).toBe('PARTIAL_REVIEW');

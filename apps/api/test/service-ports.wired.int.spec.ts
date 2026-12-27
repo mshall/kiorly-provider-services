@@ -40,13 +40,26 @@ it('provider-directory.availabilitySummary returns the existing public availabil
   expect(typeof r.bookingOpen).toBe('boolean'); expect(typeof r.state).toBe('string');
   await expect(clients.get('provider-directory').availabilitySummary({})).rejects.toMatchObject({ status: 400, code: 'INVALID_INPUT' });
 });
-it('every operation of the booking, pay and notify ports is wired to a handler (no 501 stub left on these ports)', () => {
+// Platform 0.64.0 (P12-04 pin): some operations are registered ONLY on the serving owner of that op and are never wired on the Provider (the Provider owns neither the
+// notify direct-send ops nor the patient-identity write commands). They stay declared, and this suite asserts they are NOT wired here, so no 501 stub is hidden.
+const OWNER_ONLY: Record<string, string[]> = {
+  notify: ['sendDirect', 'sendSecure', 'receiveInbound'],
+  'patient-identity': ['offboardingRevokeRelationships', 'ensureProfile', 'updateProfile', 'incrementNoShow', 'performDeletion', 'addDependant', 'updateDependant', 'removeDependant'],
+};
+const checkPorts = (ports: PortName[]) => {
   const wired = registry.wired();
-  for (const port of ['booking', 'pay', 'notify'] as PortName[]) for (const op of Object.keys(PORT_DEFS[port].ops)) expect(wired).toContain(`${port}.${op}`);
+  for (const port of ports) {
+    const ownerOnly = OWNER_ONLY[port] ?? [];
+    const declared = Object.keys(PORT_DEFS[port].ops);
+    for (const op of ownerOnly) { expect(declared).toContain(op); expect(wired).not.toContain(`${port}.${op}`); }
+    for (const op of declared.filter((o) => !ownerOnly.includes(o))) expect(wired).toContain(`${port}.${op}`);
+  }
+};
+it('every operation of the booking, pay and notify ports is wired to a handler (no 501 stub left on these ports), except the notify owner-only ops', () => {
+  checkPorts(['booking', 'pay', 'notify'] as PortName[]);
 });
-it('every operation of the provider-directory and patient-identity ports is wired to a handler (no 501 stub left on these ports)', () => {
-  const wired = registry.wired();
-  for (const port of ['provider-directory', 'patient-identity'] as PortName[]) for (const op of Object.keys(PORT_DEFS[port].ops)) expect(wired).toContain(`${port}.${op}`);
+it('every operation of the provider-directory and patient-identity ports is wired to a handler (no 501 stub left on these ports), except the patient-identity owner-only write commands', () => {
+  checkPorts(['provider-directory', 'patient-identity'] as PortName[]);
 });
 it('the money and booking commands are wired: missing identifiers are a definitive 400 INVALID_INPUT, not 501 PORT_OP_NOT_WIRED', async () => {
   await expect(clients.get('pay').createDeposit({}, { idempotencyKey: 'deposit:x' })).rejects.toMatchObject({ status: 400, code: 'INVALID_INPUT' });
