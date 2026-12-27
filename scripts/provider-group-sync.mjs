@@ -174,6 +174,12 @@ export function orphanSql(fk) {
   return `SELECT count(*)::int AS n FROM ${q(fk.child)} c WHERE ${present} AND NOT EXISTS (SELECT 1 FROM ${q(fk.parent)} p WHERE ${match})`;
 }
 
+/** T8-a: the selected table names that are not among the tables present in the target (sorted, names only). A typo must never give a CLEAN check with fewer foreign keys. */
+export function missingTables(names, present) {
+  const have = new Set(present);
+  return [...new Set(names)].filter((n) => !have.has(n)).sort();
+}
+
 /** T8-a: read-only orphan scan of the TARGET database (the database to check; SYNC_SOURCE_URL is not read). Prints one JSON line with per-foreign-key counts only; exits 5 when the total is not 0. */
 async function scanOrphans(tables, dst, log) {
   const { default: pg } = await import('pg');
@@ -182,6 +188,9 @@ async function scanOrphans(tables, dst, log) {
   try {
     await b.query('SET default_transaction_read_only = on');
     if ((await b.query('SHOW transaction_read_only')).rows[0].transaction_read_only !== 'on') { log('refused: the checked session is not read only'); return 4; }
+    const present = (await b.query(`SELECT c.relname AS name FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public' WHERE c.relkind IN ('r', 'p')`)).rows.map((r) => r.name);
+    const unknown = missingTables(tables.names, present);
+    if (unknown.length) { log(JSON.stringify({ status: 'REFUSED', reason: 'TARGET_TABLE_MISSING', tables: unknown, note: 'a selected table is not in the checked database (typo?); no foreign key was counted' })); return 4; }
     const fks = groupForeignKeys((await b.query(FK_CATALOG_SQL)).rows, tables.names);
     const counts = [];
     for (const fk of fks) { const count = Number((await b.query(orphanSql(fk))).rows[0].n); counts.push({ child: fk.child, parent: fk.parent, columns: fk.columns, count }); }
