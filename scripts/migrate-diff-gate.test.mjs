@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { checkOwnership, checkRows, loadExceptions, obtainDiff, PINNED_LIST_DIGEST } from './migrate-diff-gate.mjs';
+import { checkOwnership, checkRows, judgeChecks, loadExceptions, obtainDiff, PINNED_LIST_DIGEST } from './migrate-diff-gate.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -257,4 +257,73 @@ test('wiring: the gate step is in the required job build-and-boot-smoke after mi
   assert.match(job('no-copies'), /node --test scripts\/migrate-diff-gate\.test\.mjs/);
   const req = /ci-required:[\s\S]*?needs: \[([^\]]*)\]/.exec(ci);
   assert.ok(req && req[1].includes('build-and-boot-smoke') && req[1].includes('no-copies'), 'both jobs are in ci-required needs');
+});
+
+// CHECK constraint comparison (closes the `migrate diff` blind spot). Offline: the fixture itself is the "clean" actual set; each test mutates a copy.
+const CHK_FIXTURE_PATH = path.join(HERE, 'fixtures', 'migrate-check-constraints-expected.json');
+const CHK_RAW = fs.readFileSync(CHK_FIXTURE_PATH, 'utf8');
+const cleanChecks = () => JSON.parse(CHK_RAW).constraints.map(({ table, name, definition, validated }) => ({ table, name, definition, validated }));
+const withChecks = (mut) => { const rows = cleanChecks(); mut(rows); return put(JSON.stringify(rows)); };
+const runChecks = (rowsFile) => {
+  const r = spawnSync(process.execPath, [GATE, '--diff-file', put(FIXTURE), '--exceptions', EXC, '--today', '2026-12-28', '--ownership-map', MAP, '--checks-file', rowsFile], { encoding: 'utf8' });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+};
+
+test('CHECK fixture: 106 entries, count asserted, the one NOT VALID entry is the pending-validation constraint', () => {
+  const fx = JSON.parse(CHK_RAW);
+  assert.equal(fx.count, 106);
+  assert.equal(fx.constraints.length, 106);
+  assert.deepEqual(fx.constraints.filter((c) => !c.validated).map((c) => `${c.table}.${c.name}`), ['GrowthConfigVersion.GrowthConfigVersion_approver_required_check']);
+  assert.deepEqual(judgeChecks(cleanChecks(), CHK_RAW), []);
+});
+
+test('clean CHECK rows plus the documented diff pass the gate', () => {
+  const r = runChecks(withChecks(() => {}));
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /CHECK constraints equal the golden fixture/);
+});
+
+test('a renamed CHECK fails (one unlisted, one missing)', () => {
+  const r = runChecks(withChecks((rows) => { rows[0].name = `${rows[0].name}_renamed`; }));
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /unlisted CHECK constraint/);
+  assert.match(r.out, /missing CHECK constraint/);
+});
+
+test('a CHECK with a drifted definition fails', () => {
+  const r = runChecks(withChecks((rows) => { rows[1].definition = rows[1].definition.replace('>= 0', '>= 1'); }));
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /CHECK definition drift/);
+});
+
+test('a CHECK whose validated flag differs fails (NOT VALID appearing or being validated without the fixture edit)', () => {
+  const r1 = runChecks(withChecks((rows) => { rows[2].validated = false; }));
+  assert.notEqual(r1.code, 0);
+  assert.match(r1.out, /validated flag drift/);
+  const r2 = runChecks(withChecks((rows) => { const g = rows.find((x) => x.name === 'GrowthConfigVersion_approver_required_check'); g.validated = true; }));
+  assert.notEqual(r2.code, 0);
+  assert.match(r2.out, /validated flag drift on GrowthConfigVersion\.GrowthConfigVersion_approver_required_check/);
+});
+
+test('an extra CHECK and a dropped CHECK both fail', () => {
+  const extra = runChecks(withChecks((rows) => { rows.push({ table: 'Drill', name: 'Drill_chk', definition: 'CHECK ((x > 0))', validated: true }); }));
+  assert.notEqual(extra.code, 0);
+  assert.match(extra.out, /unlisted CHECK constraint: Drill\.Drill_chk/);
+  const dropped = runChecks(withChecks((rows) => { rows.pop(); }));
+  assert.notEqual(dropped.code, 0);
+  assert.match(dropped.out, /missing CHECK constraint/);
+});
+
+test('whitespace-only differences in a definition do not fail, an unreadable rows file does', () => {
+  assert.deepEqual(judgeChecks(cleanChecks().map((r) => ({ ...r, definition: r.definition.replace(/ /g, '  ') })), CHK_RAW), []);
+  assert.notEqual(runChecks(put('not json')).code, 0);
+  assert.ok(judgeChecks(null, CHK_RAW).length > 0);
+  assert.ok(judgeChecks([], CHK_RAW).length > 0, 'an empty database CHECK set is not silently accepted');
+});
+
+test('a tampered CHECK fixture (count mismatch or duplicate) fails closed', () => {
+  const fx = JSON.parse(CHK_RAW); fx.count = 105;
+  assert.ok(judgeChecks(cleanChecks(), JSON.stringify(fx)).some((e) => /count assertion/.test(e)));
+  const fx2 = JSON.parse(CHK_RAW); fx2.constraints.push(fx2.constraints[0]); fx2.count = 107;
+  assert.ok(judgeChecks(cleanChecks(), JSON.stringify(fx2)).some((e) => /duplicate/.test(e)));
 });

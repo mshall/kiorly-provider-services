@@ -9,6 +9,8 @@
 //
 //   node scripts/migrate-diff-gate.mjs                      run `prisma7 migrate diff ... --script` in apps/api against DATABASE_URL (a migrated scratch database; `npm run setup` first), then count rows
 //   node scripts/migrate-diff-gate.mjs --diff-file <f>      judge a saved diff script instead (offline tests; the row check does not run)
+//   CHECK constraints (`migrate diff` does not model them): the migrated database's CHECKs (table, name, definition, validated flag) must equal scripts/fixtures/migrate-check-constraints-expected.json exactly (golden copy, no allowlist).
+//   --checks-file <json rows>   judge saved CHECK rows offline (tests); --check-fixture <file>
 //   options: --exceptions <file>  --ownership-map <model-databases.json>  --schema <schema.prisma>  --today YYYY-MM-DD (tests only; default is the UTC date)
 //
 // Not a weakening: there is no other `migrate diff` gate in CI. No ignore flag, no pattern: exact names only. The list may only shrink (ceilings and digest below).
@@ -152,6 +154,34 @@ export function judge(diffText, exceptionsRaw, today) {
   return { ok: errors.length === 0, errors, matched: errors.length === 0 ? total : 0, tables };
 }
 
+export const CHECK_SQL = `SELECT c.relname AS "table", con.conname AS name, pg_get_constraintdef(con.oid) AS definition, con.convalidated AS validated
+  FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE con.contype = 'c' AND n.nspname = 'public' ORDER BY 1, 2`;
+const normDef = (d) => String(d).replace(/\s+/g, ' ').trim();
+
+/** Compare actual CHECK rows ({table,name,definition,validated}) with the golden fixture text. Exact: missing, extra, changed definition, changed validated flag and a changed count all fail. */
+export function judgeChecks(actualRows, fixtureRaw) {
+  const errors = [];
+  let fx;
+  try { fx = JSON.parse(fixtureRaw); } catch (err) { return [`CHECK fixture is not valid JSON: ${err.message}`]; }
+  if (!fx || !Array.isArray(fx.constraints)) return ['CHECK fixture has no constraints array'];
+  if (fx.count !== fx.constraints.length) errors.push(`CHECK fixture count assertion failed: declares ${fx.count}, lists ${fx.constraints.length}`);
+  if (!Array.isArray(actualRows)) return [...errors, 'CHECK rows could not be read (fail closed)'];
+  const keyOfCheck = (r) => `${r.table}.${r.name}`;
+  const want = new Map();
+  for (const r of fx.constraints) { const k = keyOfCheck(r); if (want.has(k)) errors.push(`CHECK fixture duplicate entry ${k}`); want.set(k, r); }
+  const got = new Map();
+  for (const r of actualRows) { const k = keyOfCheck(r); if (got.has(k)) errors.push(`duplicate CHECK in the database: ${k}`); got.set(k, r); }
+  for (const [k, r] of got) {
+    const w = want.get(k);
+    if (!w) { errors.push(`unlisted CHECK constraint: ${k} (${normDef(r.definition).slice(0, 120)}, validated=${r.validated})`); continue; }
+    if (normDef(r.definition) !== normDef(w.definition)) errors.push(`CHECK definition drift on ${k}: database has ${normDef(r.definition).slice(0, 160)}, expected ${normDef(w.definition).slice(0, 160)}`);
+    if (Boolean(r.validated) !== Boolean(w.validated)) errors.push(`CHECK validated flag drift on ${k}: database validated=${Boolean(r.validated)}, expected ${Boolean(w.validated)}`);
+  }
+  for (const k of want.keys()) if (!got.has(k)) errors.push(`missing CHECK constraint (in the fixture, not in the database): ${k}`);
+  return errors;
+}
+
 /** Run prisma7 migrate diff. `spawn` is injectable for tests; any failure to run is an error (fail closed). */
 export function obtainDiff({ spawn = spawnSync, env = process.env, cwd = path.join(ROOT, 'apps', 'api') } = {}) {
   if (!env.DATABASE_URL) throw new Error('DATABASE_URL (a migrated scratch database) is required');
@@ -180,18 +210,27 @@ async function main() {
   try { schemaText = fs.readFileSync(schemaPath, 'utf8'); } catch (err) { fail([`cannot read ${schemaPath}: ${err.message}`]); }
   try { map = JSON.parse(fs.readFileSync(arg('--ownership-map') || createRequire(import.meta.url).resolve('@kiorly/platform/model-databases.json'), 'utf8')); } catch (err) { fail([`cannot load the pinned ownership map: ${err.message}`]); }
   const res = judge(diffText, raw, today);
+  let checkFixture = null;
+  try { checkFixture = fs.readFileSync(arg('--check-fixture') || path.join(HERE, 'fixtures', 'migrate-check-constraints-expected.json'), 'utf8'); } catch (err) { fail([`cannot read the CHECK fixture: ${err.message}`]); }
   const errors = [...res.errors, ...checkOwnership(res.tables, map, schemaText)];
+  const checksFile = arg('--checks-file');
+  if (checksFile) {
+    try { errors.push(...judgeChecks(JSON.parse(fs.readFileSync(checksFile, 'utf8')), checkFixture)); } catch (err) { errors.push(`cannot read ${checksFile}: ${err.message}`); }
+  }
   if (!diffFile) {
     try {
       const pg = createRequire(import.meta.url)('pg');
       const url = new URL(process.env.DATABASE_URL); for (const k of ['schema', 'sslmode', 'connection_limit']) url.searchParams.delete(k);
       const client = new pg.Client({ connectionString: url.toString() });
       await client.connect();
-      try { errors.push(...await checkRows(res.tables, async (sql) => (await client.query(sql)).rows)); } finally { await client.end(); }
+      try {
+        errors.push(...await checkRows(res.tables, async (sql) => (await client.query(sql)).rows));
+        errors.push(...judgeChecks((await client.query(CHECK_SQL)).rows, checkFixture));
+      } finally { await client.end(); }
     } catch (err) { errors.push(`row check could not run (fail closed): ${err.message}`); }
   }
   if (errors.length) fail(errors);
-  console.log(`migrate-diff-gate: OK, the diff equals the ${res.matched} documented exceptions and nothing else; the ${res.tables.length} carried tables are unmodelled, foreign-owned and empty (list expires ${JSON.parse(raw).expires}).`);
+  console.log(`migrate-diff-gate: OK, the diff equals the ${res.matched} documented exceptions and nothing else; the ${res.tables.length} carried tables are unmodelled, foreign-owned and empty${diffFile && !checksFile ? '' : '; CHECK constraints equal the golden fixture'} (list expires ${JSON.parse(raw).expires}).`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
