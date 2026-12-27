@@ -1,5 +1,5 @@
 import { decideAttribution, type AttributionInput, type ProviderSiteBookingService } from '../provider-site-booking/provider-site-booking-public';
-import { applyEvent, newJourney, type CallContext, type Compensation, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
+import { applyEvent, newJourney, type CallContext, type Compensation, type JourneyState, type Quote, type RequestAck, type StaffAction, type StaffRequestRow, type StatusView } from '../provider-sites/provider-sites-public';
 import {
   ARRIVAL_WINDOW_MINUTES, CARE_NEEDS, GUEST_PREFIX, MAX_ADVANCE_DAYS, MAX_DURATION_MINUTES, MAX_RECURRENCE_WEEKS, MIN_DURATION_MINUTES, MIN_LEAD_HOURS, NURSING_PRODUCT, NURSING_ROUTES, QUOTE_TTL_MS,
   actorKeyOf, blockSpan, checkCoverage, checkFeedback, checkPreferredWindow, checkRecurrence, checkReview, deriveFulfillment, findPreciseKey, guestSessionHash, isGuestSub, isHolding,
@@ -540,6 +540,41 @@ export class NursingSiteService {
     const t = await this.target(scope);
     const p = await this.d.backend.getProvider(t, providerId); if (!p) return fail('PROVIDER_NOT_FOUND', 'Not found');
     return p;
+  }
+
+  // ───────────── website staff worklist (V6 B05) ─────────────
+  /** Does the staff port make this account a dispatcher here, right now? */
+  async mayDispatch(sub: string, scope: SiteScope): Promise<boolean> {
+    try { await this.staffRole(sub, scope, 'DISPATCHER'); return true; } catch (e) { if (e instanceof NursingSiteError) return false; throw e; }
+  }
+  /** Rows carry ids, states and times only. The caller filters them by the port (mayDispatch). */
+  async staffList(siteId: string, organizationId: string, limit: number): Promise<StaffRequestRow[]> {
+    const rows: StaffRequestRow[] = [];
+    for (const r of await this.d.store.listSiteRequests(siteId, limit)) if (r.organizationId === organizationId) rows.push(await this.staffRow(await this.refresh(r)));
+    return rows;
+  }
+  async staffGet(siteId: string, organizationId: string, requestId: string): Promise<StaffRequestRow | null> {
+    const r = await this.d.store.getRequest(siteId, requestId);
+    return r && r.organizationId === organizationId ? this.staffRow(await this.refresh(r)) : null;
+  }
+  /** START_REVIEW or DECLINE. There is no CONFIRM here: it needs a named staff member who has accepted the visit. */
+  async staffAct(actorSub: string, scope: Omit<SiteScope, 'branchId'>, requestId: string, action: StaffAction): Promise<void> {
+    const found = await this.d.store.getRequest(scope.siteId, requestId);
+    if (!found || found.organizationId !== scope.organizationId) return fail('REQUEST_NOT_FOUND', 'Request not found');
+    const at: SiteScope = { siteId: scope.siteId, organizationId: scope.organizationId, branchId: found.branchId };
+    await this.staffRole(actorSub, at, 'DISPATCHER');
+    if (!(await this.staffRow(found)).actions.includes(action)) return fail('INVALID_TRANSITION', 'That change is not possible now');
+    const opKey = this.d.newId('wl');
+    if (action === 'DECLINE') { await this.reviewEligibility(actorSub, at, requestId, { decision: 'INELIGIBLE', reason: 'OTHER' }, opKey); return; }
+    await this.mutate(requestId, at.siteId, (r) => (r.journey.request === 'RECEIVED' ? { journey: this.advance(r.journey, 'request', 'UNDER_REVIEW', `review:${r.requestId}:${opKey}`).journey } : null));
+    await this.d.store.appendEvent({ eventKey: `review-start:${requestId}:${opKey}`, siteId: at.siteId, requestId, visitId: null, kind: 'REVIEW_STARTED', actorRef: actorKeyOf('STAFF', actorSub), data: {}, at: iso(this.d.now()) });
+  }
+  private async staffRow(r: RequestRecord): Promise<StaffRequestRow> {
+    const j = r.journey; const visits = await this.d.store.listVisits(r.siteId, r.requestId);
+    const waiting = j.request === 'RECEIVED' || j.request === 'UNDER_REVIEW';
+    // With a visit already assigned, ending the request belongs to dispatch (the visit must be released first).
+    const actions: StaffAction[] = !waiting || visits.some((v) => isHolding(v.status)) ? [] : j.request === 'RECEIVED' ? ['START_REVIEW', 'DECLINE'] : ['DECLINE'];
+    return { requestId: r.requestId, correlationId: r.correlationId, siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId, product: 'NURSING', kind: 'APPOINTMENT', request: j.request, payment: j.payment, fulfillment: deriveFulfillment(visits, r.visitsTotal), startsAt: r.preferredFrom, holdExpiresAt: waiting ? iso(new Date(ms(r.createdAt) + this.d.requestExpiryHours * 3_600_000)) : null, createdAt: r.createdAt, updatedAt: r.updatedAt, actions, note: null };
   }
 
   async upsertStaff(actorSub: string, scope: SiteScope, s: Omit<StaffRecord, 'version' | 'siteScope'>): Promise<StaffRecord> {

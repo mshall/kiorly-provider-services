@@ -10,6 +10,10 @@ import { isPortRemote } from '@kiorly/platform/service-ports/service-ports-publi
 import { BRIDGED_HANDLES } from './marketplace-handles';
 import { SERVICE_HANDLE_EXPOSURE } from '@kiorly/platform/service-ports/owner-port-catalogue';
 import { degradedHandle, MARKETPLACE_HANDLE_UNAVAILABLE } from './degraded-handle';
+import { providerAvailabilityHandle, type AvailabilityPrisma } from './provider-availability';
+import { readProviderAvailabilitySnapshot, type AvailabilityPolicyPrisma } from '../provider-availability/availability-snapshot.reader';
+import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
+import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { BOOKING_GROWTH } from '@kiorly/platform/common/ports/growth.port';
 import { GROWTH_REVENUE } from '@kiorly/platform/common/ports/growth-revenue.port';
 import { PortError } from '@kiorly/platform/service-ports/service-ports-public';
@@ -23,7 +27,7 @@ import { PortError } from '@kiorly/platform/service-ports/service-ports-public';
 const deny = (what: string) => () => Promise.reject(new PortError(503, MARKETPLACE_HANDLE_UNAVAILABLE, `${what} is owned by the marketplace and not reachable from the provider service`));
 /** A table view whose every operation is refused: used for MARKETPLACE_OWNED_READS / MARKETPLACE_OWNED_ACCESS while the marketplace port is not remote. */
 const NOT_A_TABLE = new Set(['then', 'catch', 'finally', 'toJSON', 'constructor', 'asymmetricMatch']); // a view must never look like a promise or a serialisable value to Nest or Jest
-const deniedTables = (what: string) => new Proxy({}, { get: (_t, table) => (typeof table === 'string' && !NOT_A_TABLE.has(table) ? new Proxy(deny(`${what}.${table}`), { get: (_x, op) => (typeof op === 'string' && !NOT_A_TABLE.has(op) ? deny(`${what}.${table}.${op}`) : undefined), apply: () => new Proxy({}, { get: (_x, op) => (typeof op === 'string' && !NOT_A_TABLE.has(op) ? deny(`${what}.${table}.${op}`) : undefined) }) }) : undefined) });
+export const deniedTables = (what: string) => new Proxy({}, { get: (_t, table) => (typeof table === 'string' && !NOT_A_TABLE.has(table) ? new Proxy(deny(`${what}.${table}`), { get: (_x, op) => (typeof op === 'string' && !NOT_A_TABLE.has(op) ? deny(`${what}.${table}.${op}`) : undefined), apply: () => new Proxy({}, { get: (_x, op) => (typeof op === 'string' && !NOT_A_TABLE.has(op) ? deny(`${what}.${table}.${op}`) : undefined) }) }) : undefined) });
 
 const env = process.env;
 const providers: Provider[] = [];
@@ -32,7 +36,20 @@ const providers: Provider[] = [];
 // MARKETPLACE_LOCAL_ONLY_HANDLES) keep their local stand-in in every mode.
 const handlesRemote = isPortRemote('service-handle-marketplace' as never, env);
 const exposedRemotely = (key: string) => handlesRemote && SERVICE_HANDLE_EXPOSURE[key]?.zone === 'MARKETPLACE';
-for (const [key, h] of Object.entries(BRIDGED_HANDLES)) if (!exposedRemotely(key)) providers.push({ provide: h.token, useFactory: () => degradedHandle(key, h.methods) });
+for (const [key, h] of Object.entries(BRIDGED_HANDLES)) if (key !== 'availability' && !exposedRemotely(key)) providers.push({ provide: h.token, useFactory: () => degradedHandle(key, h.methods) });
+// AH-C3 slice 2 (D-AR PMA): standalone Business decides availability from its own policy store + supply fact instead of the denied marketplace stand-in.
+// The kill switch provider.market_availability_policy=false restores the slice-1 supply-only answer inside the handle.
+if (!exposedRemotely('availability')) {
+  const avh = BRIDGED_HANDLES.availability;
+  providers.push({
+    provide: avh.token,
+    useFactory: (prisma: PrismaService, flags: FlagsService) => providerAvailabilityHandle(prisma as unknown as AvailabilityPrisma, {
+      flags,
+      snapshot: () => readProviderAvailabilitySnapshot(prisma as unknown as AvailabilityPolicyPrisma),
+    }),
+    inject: [PrismaService, FlagsService],
+  });
+}
 providers.push(
   { provide: SVC.policyNow, useValue: () => undefined },                  // live policy reader of the marketplace: callers fall back to their documented defaults when it answers nothing
   ...(exposedRemotely('versionedConfig') ? [] : [{ provide: VERSIONED_CONFIG, useFactory: () => degradedHandle('versionedConfig', { resolve: 'deny', createDraft: 'deny', submit: 'deny', approve: 'deny', reject: 'deny', activateDue: 'ignore', get: 'deny' }) }]),

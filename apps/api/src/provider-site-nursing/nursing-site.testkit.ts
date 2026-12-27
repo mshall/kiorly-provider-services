@@ -26,6 +26,7 @@ export class MemoryNursingStore implements NursingSiteStore {
   }
   async listRequestsByOwner(siteId: string, sub: string) { return [...this.requests.values()].filter((r) => r.siteId === siteId && r.requesterSub === sub).map((r) => structuredClone(r)); }
   async listOpenRequests(siteId: string, limit: number) { return [...this.requests.values()].filter((r) => r.siteId === siteId && r.open).slice(0, limit).map((r) => structuredClone(r)); }
+  async listSiteRequests(siteId: string, limit: number) { return [...this.requests.values()].filter((r) => r.siteId === siteId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit).map((r) => structuredClone(r)); }
   async listOpenRequestsAll(limit: number) { return [...this.requests.values()].filter((r) => r.open).slice(0, limit).map((r) => structuredClone(r)); }
   async upsertStaff(s: StaffRecord) { this.staff.set(`${s.providerId}|${s.staffId}`, structuredClone(s)); return structuredClone(s); }
   async getStaff(providerId: string, staffId: string) { const s = this.staff.get(`${providerId}|${staffId}`); return s ? structuredClone(s) : null; }

@@ -1,5 +1,5 @@
 import { createCtx, futureSlot, seedProvider, TestCtx } from './harness';
-import { CARDGW_ENV, PAYMOB_ENV, cardgwEvent, cardgwSigned, fakeVendor, fixture, fixtureText, paymobCallback, paymobTxn } from './pay-fixtures';
+import { CARDGW_ENV, PAYMOB_ENV, cardgwEvent, cardgwSigned, fakeVendor, fixture, fixtureText, paymobCallback, paymobTxn } from '@kiorly/platform/test-kit/pay-fixtures';
 import { stepUp } from './pay-orchestration-fixtures';
 import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
 import { PayService, PspConfigService } from '@kiorly/platform/pay/pay-public';

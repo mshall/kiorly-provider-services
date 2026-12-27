@@ -8,9 +8,10 @@ import { ProvidersModule } from '@kiorly/platform/providers/providers-public';
 import { ProviderApplicationsModule } from '../provider-applications/provider-applications-public';
 import { PartnerOnboardingWebhookRoutes } from './partner-onboarding-webhook.routes';
 import { PartnerOnboardingZoneReads } from './partner-onboarding-zone-reads';
+import { DocumentIntelModule } from '../document-intel/document-intel-public';
 
 @Global()
-@Module({ imports: [ProvidersModule, ProviderApplicationsModule], controllers: [PartnerConnectionPublicController, PartnerEnrolmentController, PartnerOnboardingController, VerificationUpdateController], providers: [PartnerOnboardingZoneReads, { provide: SVC.partnerEnrolment, useExisting: PartnerEnrolmentService }, { provide: SVC.partnerOnboarding, useExisting: PartnerOnboardingService }, PartnerOnboardingService, PartnerEnrolmentService, VerificationUpdateService, PartnerOnboardingWebhookRoutes], exports: [SVC.partnerEnrolment, SVC.partnerOnboarding, PartnerOnboardingService, PartnerEnrolmentService, VerificationUpdateService] })
+@Module({ imports: [ProvidersModule, ProviderApplicationsModule, DocumentIntelModule], controllers: [PartnerConnectionPublicController, PartnerEnrolmentController, PartnerOnboardingController, VerificationUpdateController], providers: [PartnerOnboardingZoneReads, { provide: SVC.partnerEnrolment, useExisting: PartnerEnrolmentService }, { provide: SVC.partnerOnboarding, useExisting: PartnerOnboardingService }, PartnerOnboardingService, PartnerEnrolmentService, VerificationUpdateService, PartnerOnboardingWebhookRoutes], exports: [SVC.partnerEnrolment, SVC.partnerOnboarding, PartnerOnboardingService, PartnerEnrolmentService, VerificationUpdateService] })
 export class PartnerOnboardingModule {}
 
 declare module '@kiorly/platform/common/ports/service-handles' {

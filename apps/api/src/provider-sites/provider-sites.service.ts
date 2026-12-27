@@ -4,7 +4,7 @@ import {
   DEFAULT_POLICY, OPEN_STATES, mayApprove, mayPerform, signPreview, verifyPreview, PREVIEW_TTL_MAX_S,
   type LivePointer, type RevisionRecord, type SiteAction, type SiteActor, type SitePolicy, type SiteRole,
 } from './revision-core';
-import { SITE_MODEL_SCHEMA, checkPublishContext, contentHash, diffModels, presetModel, projectPublic, validateSiteModel, type Blocker, type Issue, type PresetSeed, type ProductKey, type PublicProjection, type PublishContext, type SiteModel } from './site-model';
+import { SITE_MODEL_SCHEMA, checkPublishContext, missingTranslations, contentHash, diffModels, presetModel, projectPublic, validateSiteModel, type Blocker, type Issue, type PresetSeed, type ProductKey, type PublicProjection, type PublishContext, type SiteModel, type I18nText } from './site-model';
 import { PublishKeyReuseError, RevisionConflictError, type SitesRepo } from './sites.port';
 
 export type SitesErrorCode =
@@ -19,9 +19,17 @@ export interface RegistryGateway {
   bumpPublicationVersion(siteId: string, reason: string): Promise<{ publicationVersion: number; purged: string[] }>;
 }
 /** Server-side truth for entitlements, media rights and profile prerequisites. Implemented per product by the lane that owns the data; the engine never trusts the stored model for these. */
-export interface ContextPort { publishContext(site: SiteRecord, model: SiteModel): Promise<PublishContext> }
+export interface ContextPort {
+  publishContext(site: SiteRecord, model: SiteModel): Promise<PublishContext>;
+  /** Labels of the offerings the public page can list, so publishing can block untranslated ones. Absent = there are none. */
+  offeringLabels?(site: SiteRecord, model: SiteModel): Promise<ReadonlyArray<{ ref: string; label: I18nText }>>;
+}
 /** Fresh role lookup. Called at the start of a protected action and again right before the commit, so a revoked permission stops a publish in flight. Return null for "no longer a member". */
-export interface AccessPort { currentRoles(sub: string, site: SiteRecord): Promise<readonly SiteRole[] | null> }
+export interface AccessPort {
+  currentRoles(sub: string, site: SiteRecord): Promise<readonly SiteRole[] | null>;
+  /** V6 B14: the products this member may publish on this site. null = not narrowed. */
+  publishableProducts?(sub: string, site: SiteRecord): Promise<ReadonlySet<ProductKey> | null>;
+}
 
 export interface SitesConfig { previewSecrets: ReadonlyArray<string>; policyFor?: (site: SiteRecord) => SitePolicy | Promise<SitePolicy>; historyLimit?: number }
 const HISTORY_DEFAULT = 50;
@@ -54,6 +62,18 @@ export class ProviderSitesService {
     }
     if (!mayPerform(a, action, site)) throw new SitesError('FORBIDDEN', `${action} not permitted`, { action });
     return a;
+  }
+  /** V6 B14: publishing, restoring or withdrawing changes every product of the models involved, so the member needs the right for each. Read fresh, right before the write. */
+  private async requireProducts(actor: SiteActor, site: SiteRecord, models: ReadonlyArray<SiteModel>): Promise<void> {
+    if (actor.ops || actor.system || !this.access.publishableProducts) return;
+    const allowed = await this.access.publishableProducts(actor.sub, site);
+    if (allowed === null) return;
+    const missing = [...new Set(models.flatMap((m) => m.products.filter((p) => p.enabled).map((p) => p.product)))].filter((p) => !allowed.has(p));
+    if (missing.length) throw new SitesError('FORBIDDEN', 'you may not publish every product on this site', { action: 'PUBLISH_PRODUCT', products: missing });
+  }
+  private async liveModel(siteId: string): Promise<SiteModel[]> {
+    const live = await this.repo.getLive(siteId);
+    return live ? [(await this.rev(siteId, live.revisionId)).model] : [];
   }
   private async event(siteId: string, event: string, actor: string, revisionId: string | null, detail?: Record<string, unknown>) { await this.repo.addEvent({ siteId, revisionId, event, actor, detail: detail ?? null }); }
   private async rev(siteId: string, revisionId: string): Promise<RevisionRecord> {
@@ -139,9 +159,22 @@ export class ProviderSitesService {
     const site = await this.siteFor(actor, siteId); await this.require(actor, 'VIEW', site, false);
     const r = await this.rev(siteId, revisionId);
     const issues = validateSiteModel(r.model);
-    const blockers = issues.length ? [] : checkPublishContext(r.model, await this.ctx.publishContext(site, r.model));
+    const blockers = issues.length ? [] : await this.publishBlockers(site, r.model);
     if (site.publication === 'SUSPENDED') blockers.push({ code: 'SITE_SUSPENDED' });
     return { ready: issues.length === 0 && blockers.length === 0, blockers, issues };
+  }
+
+  /** Everything that stops this model from going live now. Offering labels come from the product systems, so they are checked here and not in the pure model check. */
+  private async publishBlockers(site: SiteRecord, model: SiteModel): Promise<Blocker[]> {
+    const c = await this.ctx.publishContext(site, model);
+    const blockers = checkPublishContext(model, c);
+    const p = projectPublic(model, { siteId: site.siteId, revisionNumber: 0, publicationVersion: 0 }, c);
+    const refs = new Set(p.pages.flatMap((pg) => pg.sections.flatMap((s) => s.refs ?? [])));
+    if (!refs.size || !this.ctx.offeringLabels) return blockers;
+    for (const o of await this.ctx.offeringLabels(site, model)) {
+      if (refs.has(o.ref)) blockers.push(...missingTranslations(p.locales, o.label, `offerings[${o.ref}].label`));
+    }
+    return blockers;
   }
 
   // ───────────── preview ─────────────
@@ -186,9 +219,10 @@ export class ProviderSitesService {
     }
     if (contentHash(r.model) !== r.contentHash) throw new SitesError('HASH_MISMATCH', 'stored content does not match its hash');
     this.assertModel(site, r.model);
-    const blockers = checkPublishContext(r.model, await this.ctx.publishContext(site, r.model));
+    const blockers = await this.publishBlockers(site, r.model);
     if (blockers.length) throw new SitesError('PUBLISH_BLOCKED', 'publish is blocked', { blockers });
     const live = await this.repo.getLive(site.siteId);
+    await this.requireProducts(actor, site, [r.model, ...(await this.liveModel(site.siteId))]);
     await this.require(actor, action, site); // permission revoked while we validated: nothing has been written yet
     let committed;
     try { committed = await this.repo.commitPublish({ siteId: site.siteId, revisionId: r.revisionId, expectedRevisionVersion: r.version, expectedLiveVersion: live?.version ?? null, publisherSub: actor.sub, publishKey, now: this.clock().toISOString() }); }
@@ -238,6 +272,7 @@ export class ProviderSitesService {
 
   async unpublish(actor: SiteActor, siteId: string): Promise<{ unpublished: boolean; purged: string[]; publicationVersion: number | null }> {
     const site = await this.siteFor(actor, siteId); await this.require(actor, 'UNPUBLISH', site);
+    await this.requireProducts(actor, site, await this.liveModel(siteId));
     const live = await this.repo.getLive(siteId);
     if (live) { try { await this.repo.clearLive({ siteId, expectedLiveVersion: live.version }); } catch (e) { if (e instanceof RevisionConflictError) throw new SitesError('VERSION_CONFLICT', 'someone else changed this site; reload and retry'); throw e; } await this.event(siteId, 'UNPUBLISHED', actor.sub, live.revisionId); }
     // Public content goes first (pointer cleared above); the registry step then invalidates caches, sitemap and assets via the purge tags. Existing records and obligations are untouched.

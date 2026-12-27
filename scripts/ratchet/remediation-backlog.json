@@ -1,0 +1,41 @@
+{
+ "schema": 1,
+ "migrationTransitionValidated": false,
+ "exit": {
+  "criteria": [
+   "AH-C2 (validated provider migration ownership transition) is done and migrationTransitionValidated is set to true by that PR.",
+   "Every other backlog item is removed (copy deleted here or in the marketplace, or moved once into its shared package) through `node scripts/duplicate-guard.mjs --update-baseline`.",
+   "The baseline ceiling reaches 0."
+  ],
+  "action": "Set the ceiling to 0 (empty baseline), delete scripts/ratchet/ and the ratchet code paths in scripts/duplicate-guard.mjs and restore the plain zero-unauthorised-copies rule (every duplicate fails, no baseline). Retire this backlog."
+ },
+ "items": [
+  {
+   "id": "AH-C2",
+   "match": "(^|/)prisma/(split/[^/]+/)?migrations/|(^|/)migration_lock\\.toml$",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "agent": "DeepSeek (AH-C2 owner)",
+   "dependency": "AH-C2 validated migration ownership transition",
+   "milestone": "AH-C2 done, then the cleanup PR removes these entries"
+  },
+  {
+   "id": "SHARED-TESTKIT",
+   "match": "^apps/api/test/(fake-passport-mapr-reader\\.ts|pay-fixtures\\.ts|fixtures/pay/)",
+   "owner": "SHARED (published test kit, one copy)",
+   "justification": "test helper and payment fixtures used by both services: must live once in the shared test kit and be consumed by a pinned version",
+   "agent": "DeepSeek (shared-testkit PR)",
+   "dependency": "shared test kit package published and pinned (deepseek/shared-testkit)",
+   "milestone": "cleanup after the shared test kit is published"
+  },
+  {
+   "id": "SHARED-UI-BRAND",
+   "match": "^apps/widget/src/brand/",
+   "owner": "SHARED (kiorly-ui-components)",
+   "justification": "brand mark is shared UI: it belongs in kiorly-ui-components, not copied per app",
+   "agent": "DeepSeek (widget brand home PR)",
+   "dependency": "kiorly-ui-components release carrying the logo, consumed by pinned version",
+   "milestone": "cleanup after the ui-components release"
+  }
+ ]
+}

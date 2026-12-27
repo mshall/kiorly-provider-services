@@ -205,6 +205,7 @@ export class PharmacyMemoryStore implements PharmacySiteStore {
   async findByRequestKey(siteId: string, key: string) { return [...this.recs.values()].find((x) => x.siteId === siteId && x.requestKey === key) ?? null; }
   async updateOrder(id: string, v: number, patch: Partial<SiteOrderRecord>) { const r = this.recs.get(id); if (!r || r.version !== v) throw new PharmacyStoreConflict(id); const n = { ...r, ...patch, version: r.version + 1, updatedAt: new Date().toISOString() }; this.recs.set(id, n); return n; }
   async listByOwner(siteId: string, ownerSub: string) { return [...this.recs.values()].filter((r) => r.siteId === siteId && r.ownerSub === ownerSub); }
+  async listBySite(siteId: string, limit: number) { return [...this.recs.values()].filter((r) => r.siteId === siteId).reverse().slice(0, limit); }
   async listOpen(limit: number) { return [...this.recs.values()].filter((r) => isOpenJourney(r.journey)).slice(0, limit); }
 }
 

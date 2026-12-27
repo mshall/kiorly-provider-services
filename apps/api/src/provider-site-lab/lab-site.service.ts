@@ -1,4 +1,4 @@
-import { newJourney, type CallContext, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
+import { type StaffRequestRow, newJourney, type CallContext, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
 import {
   GUEST_PREFIX, LAB_PRODUCT, MAX_TESTS_PER_ORDER, PAGE_SIZE, QUOTE_TTL_MS, REQUEST_TTL_DAYS, actorKeyOf, addressHash, decideHome, deriveAxes, guestSessionHash, isMissedVisit, isOpenJourney, mapLine, normaliseText,
   normaliseWindow, outstandingTasks, panelsAt, parseRef, phoneHash, priceFromLab, refOf, releaseView, scoreTest, searchTests, syncJourney, usableSlots, validContact,
@@ -560,6 +560,16 @@ export class LabSiteService {
   }
 
   /** Sweeper: brings open orders in line with the lab system (late payments, missed visits, releases, corrections, withdrawals). */
+  /** V6-B03 site worklist, view only. The caller has already authorised the staff member. */
+  async staffList(siteId: string, organizationId: string, limit: number): Promise<StaffRequestRow[]> {
+    const rows = (await this.d.store.listOrdersBySite(siteId, limit)).filter((r) => r.organizationId === organizationId);
+    return Promise.all(rows.map(async (r0) => {
+      let r = r0; let stale = false;
+      try { r = (await this.refresh(r0)).rec; } catch { stale = true; }
+      const j = r.journey;
+      return { requestId: r.orderId, correlationId: r.correlationId, siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId, product: 'LAB' as const, kind: 'ORDER', request: j.request, payment: j.payment, fulfillment: j.fulfillment, startsAt: null, holdExpiresAt: null, createdAt: r.createdAt, updatedAt: r.updatedAt, actions: [], note: stale ? 'MAY_BE_STALE' as const : 'ACT_IN_LAB' as const };
+    }));
+  }
   async reconcile(limit = 200): Promise<{ checked: number; changed: number; failed: number }> {
     const open = await this.d.store.listOpenOrders(limit); let changed = 0; let failed = 0;
     for (const r of open) { try { const before = r.version; const after = await this.refresh(r); if (after.rec.version !== before) changed++; } catch { failed++; } }

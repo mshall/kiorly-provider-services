@@ -49,7 +49,7 @@ describe('V6-B site model', () => {
     expect(d.some((x) => x.path.includes('pg-home') && x.path.includes('titleI18n'))).toBe(true);
   });
   it('publish context: unentitled module, missing prerequisite and stale media consent are blockers with fix links', () => {
-    const m = edit((x) => { x.pages[0].sections.push({ sectionId: 'sc-g', type: 'GALLERY', media: [{ mediaId: 'media-1', consentRef: 'cons-1', altI18n: { en: 'x' } }] }); });
+    const m = edit((x) => { x.pages[0].sections.push({ sectionId: 'sc-g', type: 'GALLERY', media: [{ mediaId: 'media-1', consentRef: 'cons-1', altI18n: { en: 'x', ar: 'س' } }] }); });
     expect(checkPublishContext(m, { ...ctx(), consentedMedia: new Set(['media-1']), prerequisites: [] })).toEqual([]);
     const b = checkPublishContext(m, { ...ctx({ ent: ['clinic.practitioners'] }), prerequisites: [{ code: 'PROFILE_NOT_VERIFIED', fixLink: 'profile' }] });
     expect(b.map((x) => x.code)).toEqual(expect.arrayContaining(['PROFILE_NOT_VERIFIED', 'MODULE_NOT_ENTITLED', 'MEDIA_CONSENT_NOT_CURRENT']));
@@ -57,7 +57,7 @@ describe('V6-B site model', () => {
   });
   it('public projection applies HIDE, hidden pages, unentitled modules and media consent; carries no identity or draft data', () => {
     const m = edit((x) => {
-      x.pages[0].sections.push({ sectionId: 'sc-g', type: 'GALLERY', media: [{ mediaId: 'media-1', consentRef: 'c1', altI18n: { en: 'a' } }, { mediaId: 'media-2', consentRef: 'c2', altI18n: { en: 'b' } }] });
+      x.pages[0].sections.push({ sectionId: 'sc-g', type: 'GALLERY', media: [{ mediaId: 'media-1', consentRef: 'c1', altI18n: { en: 'a', ar: 'أ' } }, { mediaId: 'media-2', consentRef: 'c2', altI18n: { en: 'b', ar: 'ب' } }] });
       x.pages.push({ pageId: 'pg-draft', slug: 'draft', titleI18n: { en: 'D' }, visible: false, sections: [] });
       x.fieldVisibility['$.contact.phone'] = 'HIDE';
     });

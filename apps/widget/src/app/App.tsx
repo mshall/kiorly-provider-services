@@ -1,4 +1,4 @@
-import { KiorlyLogo } from '../brand/kiorly-logo/KiorlyLogo.preact';
+import { KiorlyLogo } from '@kiorly/ui-components/brand/preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { ApiError, call, get, hasBearer, post, setBearer, setWidgetToken } from './api';

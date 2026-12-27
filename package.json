@@ -26,6 +26,7 @@
     "@kiorly/patient-identity": "file:vendor/kiorly-patient-identity",
     "@kiorly/pay-contract": "file:vendor/kiorly-pay-contract",
     "@kiorly/platform": "file:vendor/kiorly-platform",
-    "@kiorly/prisma-client": "file:vendor/kiorly-prisma-client"
+    "@kiorly/prisma-client": "file:vendor/kiorly-prisma-client",
+    "@kiorly/ui-components": "file:vendor/kiorly-ui-components"
   }
 }

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { applyEvent, expireIfDue, newJourney, type CallContext, type Compensation, type JourneyState } from '../provider-sites/provider-sites-public';
+import { StaffWorklistError, type StaffAction, type StaffRequestRow, applyEvent, expireIfDue, newJourney, type CallContext, type Compensation, type JourneyState } from '../provider-sites/provider-sites-public';
 import {
   applyRadiologyEvent, chooseFallback, checkDocument, checkViewerUrl, clampShareHours, confirmGate, decideShareAccess, documentsRequired, eligibleExams, emptyReason, machineUsable, mayDecideCheck, newRadiologyState, planSlots, publicExam, reassign, requiredChecks,
   resolveEffectiveScope, RadiologySiteError, routeChecks, shareTokenHash, verifyStudyMatch,
@@ -329,6 +329,23 @@ export class RadiologySiteService {
     const r = await this.load(siteId, requestId);
     if (!r || r.rec.organizationId !== staff.organizationId || !staff.branchIds.includes(r.rec.branchId)) return null;
     return r.rec;
+  }
+  // V6-B03 site worklist. The caller has already authorised the staff member for this organisation and branch.
+  /** The branch of the centre or department behind a site; requests carry it even when the site itself is organisation wide. */
+  async centreBranch(siteId: string): Promise<string | null> { return (await this.d.store.centreLink(siteId))?.branchId ?? null; }
+  async staffList(siteId: string, organizationId: string, limit: number): Promise<StaffRequestRow[]> {
+    await this.expireDue(siteId);
+    const rows = await this.d.store.list<RequestRecord>('REQUEST', siteId, { limit });
+    return rows.map((r) => r.data).filter((r) => r.organizationId === organizationId).map((r) => this.staffRow(r));
+  }
+  async staffGet(siteId: string, organizationId: string, requestId: string): Promise<StaffRequestRow | null> {
+    const r = await this.load(siteId, requestId);
+    return r && r.rec.organizationId === organizationId ? this.staffRow(await this.expireHold(r.rec)) : null;
+  }
+  private staffRow(r: RequestRecord): StaffRequestRow {
+    const j = r.journey; const waiting = j.request === 'RECEIVED' || j.request === 'UNDER_REVIEW';
+    const actions: StaffAction[] = waiting ? ['DECLINE'] : [];
+    return { requestId: r.requestId, correlationId: r.correlationId, siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId, product: 'RADIOLOGY', kind: 'EXAMINATION', request: j.request, payment: j.payment, fulfillment: j.fulfillment, startsAt: r.reservation?.startsAt ?? null, holdExpiresAt: waiting ? r.holdExpiresAt : null, createdAt: r.createdAt, updatedAt: r.updatedAt, actions, note: waiting ? 'CHECKS_IN_RADIOLOGY' : null };
   }
   async worklist(staff: StaffPrincipal, siteId: string, role: StaffMember['roles'][number]): Promise<Array<{ requestId: string; branchId: string; checks: CheckKind[]; status: RadiologyStatus['radiology']; correlationId: string }>> {
     const link = await this.d.store.centreLink(siteId); if (!link || link.organizationId !== staff.organizationId) return [];

@@ -10,3 +10,4 @@ coverage/
 vendor/
 apps/api/src/prisma/generated/
 .data/
+reports/

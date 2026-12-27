@@ -1,3 +1,4 @@
+import type { PractitionerGate } from '../provider-sites/provider-sites-public';
 import type { I18nText, JourneyState } from '../provider-sites/provider-sites-public';
 import type { DBooking, DentalResources, MediaAsset, PaymentRow, PlanVersion, DelegateScope, Window } from './dental-site-core';
 
@@ -47,7 +48,7 @@ export interface DentalBackend {
   /** Facts for a branch and range. `bookings` includes the clinician's bookings in other branches. Throws NOT_WIRED where the practice system does not offer it yet. */
   resources(t: DentalTarget, branchId: string, from: Date, to: Date): Promise<DentalResources>;
   /** Authoritative: re-runs the clinician + chair + equipment + duration + branch check atomically. Idempotent on `requestKey`. Throws SLOT_TAKEN with conflict codes. */
-  hold(t: DentalTarget, i: { requestKey: string; branchId: string; serviceRef: string; clinicianId: string; chairId: string; equipmentIds: string[]; start: string; end: string; ownerRef: string; holdMinutes: number }): Promise<AppointmentSnap>;
+  hold(t: DentalTarget, i: { requestKey: string; branchId: string; serviceRef: string; clinicianId: string; chairId: string; equipmentIds: string[]; start: string; end: string; ownerRef: string; holdMinutes: number; /** Given by the visitor for this request, so the front desk knows whom to expect. Goes only to the practice system. */ contact?: { name: string; phone: string } }): Promise<AppointmentSnap>;
   confirm(t: DentalTarget, appointmentRef: string): Promise<AppointmentSnap>;
   cancel(t: DentalTarget, appointmentRef: string, reason: string): Promise<AppointmentSnap>;
   appointment(t: DentalTarget, appointmentRef: string): Promise<AppointmentSnap | null>;
@@ -97,6 +98,8 @@ export interface DentalSiteStore {
   /** Optimistic: applies the patch only when `expectedVersion` is current, bumps the version, else throws DentalStoreConflict. */
   updateRequest(requestId: string, expectedVersion: number, patch: Partial<Omit<SiteRequestRecord, 'requestId' | 'siteId' | 'version' | 'createdAt'>>): Promise<SiteRequestRecord>;
   listOpen(limit: number): Promise<SiteRequestRecord[]>;
+  /** Newest first. For the staff worklist. */
+  listBySite(siteId: string, limit: number): Promise<SiteRequestRecord[]>;
   // media publication register (organisation scoped)
   putAsset(a: MediaAsset): Promise<void>;
   getAsset(organizationId: string, assetId: string): Promise<MediaAsset | null>;
@@ -111,9 +114,11 @@ export interface DentalSiteStore {
 export interface SiteFacts { siteServes: boolean; canonicalHost: string | null; hostOrigin: 'INCLUDED' | 'CUSTOM' }
 export interface MediaPurgePort {
   /** `confirmed: false` leaves the job PENDING for the reconcile loop. Never throws for "not configured". */
-  purge(tags: readonly string[], derivativeIds: readonly string[], reason: string): Promise<{ confirmed: boolean }>;
+  purge(tags: readonly string[], derivativeIds: readonly string[], reason: string, organizationId?: string): Promise<{ confirmed: boolean }>;
 }
 export interface DentalSiteDeps {
+  /** V6 B15: a practitioner is shown on a site only while their affiliation is approved. */
+  practitioners: PractitionerGate;
   backend: DentalBackend; store: DentalSiteStore; purger: MediaPurgePort;
   siteFacts(siteId: string): Promise<SiteFacts | null>;
   /** Direct commission is zero unless an explicit agreement says otherwise. */

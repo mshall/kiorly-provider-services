@@ -24,7 +24,7 @@ delete process.env.WIDGET_HOST;
 async function main() {
   const admin = new Client({ connectionString: ADMIN }); await admin.connect();
   await admin.query(`DROP DATABASE IF EXISTS "${DB}"`); await admin.query(`CREATE DATABASE "${DB}"`);
-  execSync('npx prisma migrate deploy', { stdio: 'ignore', env: { ...process.env, DATABASE_URL: DBURL } });
+  execSync('npx prisma7 migrate deploy', { stdio: 'ignore', env: { ...process.env, DATABASE_URL: DBURL } });
   execSync('npm run build', { cwd: `${__dirname}/..`, stdio: 'ignore' });
 
   // eslint-disable-next-line @typescript-eslint/no-require-imports

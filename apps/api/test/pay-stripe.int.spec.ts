@@ -1,5 +1,5 @@
 import { createCtx, futureSlot, seedProvider, TestCtx } from './harness';
-import { fakeVendor } from './pay-fixtures';
+import { fakeVendor } from '@kiorly/platform/test-kit/pay-fixtures';
 import { __setPspAdapterOverride } from '@kiorly/platform/pay/psp';
 import { PspConfigService } from '@kiorly/platform/pay/pay-public';
 import { StripePspAdapter } from '@kiorly/platform/pay/psp.vendors';

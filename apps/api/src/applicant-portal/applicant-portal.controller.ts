@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
+import { Body, Controller, UseGuards, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
 import { ApiHeader, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsArray, IsBoolean, IsIn, IsInt, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import type { Response } from 'express';
 import { AuthUser, CurrentUser } from '@kiorly/platform/common/auth';
+import { ApplicantRateLimitGuard } from './applicant-rate-limit.guard';
 import { AssistId } from './assist-header';
 import { ApplicantPortalService } from './applicant-portal.service';
 import { ConsultantService } from './consultant.service';
@@ -21,9 +22,9 @@ export class ApplicantSaveBody {
   @IsInt() version!: number;
   @IsOptional() @IsObject() setup?: ApplicantSetupBody;
   @IsOptional() @IsObject() answers?: Record<string, string | number>;
-  @IsOptional() @IsIn(['ar', 'en']) locale?: 'ar' | 'en';
+  @IsOptional() @IsIn(['ar', 'en', 'fr', 'es']) locale?: 'ar' | 'en' | 'fr' | 'es';
 }
-export class ApplicantStartBody { @IsOptional() @IsIn(['ar', 'en']) locale?: 'ar' | 'en' }
+export class ApplicantStartBody { @IsOptional() @IsIn(['ar', 'en', 'fr', 'es']) locale?: 'ar' | 'en' | 'fr' | 'es' }
 export class ApplicantUploadBody {
   @IsString() @MaxLength(60) taskKey!: string;
   @IsString() @MaxLength(200) fileName!: string;
@@ -33,10 +34,11 @@ export class ApplicantUploadBody {
 export class ApplicantDeclarationBody { @IsOptional() @IsBoolean() declaration?: boolean }
 export class ApplicantConfirmBody { @IsOptional() @IsBoolean() confirm?: boolean }
 export class ApplicantAssistRedeemBody { @IsString() @MaxLength(12) code!: string }
-export class ApplicantConsultantBody { @IsOptional() @IsString() @MaxLength(500) message?: string }
+export class ApplicantConsultantBody { @IsOptional() @IsString() @MaxLength(500) message?: string; @IsOptional() @IsBoolean() aiConsent?: boolean }
 
 /** OB-14 self-service applicant portal (kiorly.provider_applicant_portal): any verified Passport account applies as a provider (AR/EN web). */
 @ApiTags('applicant')
+@UseGuards(ApplicantRateLimitGuard)
 @Controller('applicant')
 export class ApplicantPortalController {
   constructor(private readonly svc: ApplicantPortalService, private readonly consultant: ConsultantService) {}
@@ -72,7 +74,7 @@ export class ApplicantPortalController {
   @Post('assist/redeem') @HttpCode(200) @ApiOperation({ summary: 'Kiorly support: redeem an applicant\'s code (then help as yourself for 24 h)' }) @ApiOkResponse(OBJ)
   redeem(@CurrentUser() u: AuthUser, @Body() b: ApplicantAssistRedeemBody) { return this.svc.redeemAssistCode(u, b.code); }
   @ASSIST() @Post('drafts/:id/consultant') @HttpCode(200) @ApiOperation({ summary: 'OB-35: the next steps. With kiorly.onboarding_ai_consultant OFF (default) a deterministic checklist; ON, a non-clinical consultant that only reads and proposes' }) @ApiOkResponse(OBJ)
-  ask(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: ApplicantConsultantBody, @AssistId() assist?: string) { return this.consultant.ask(u, id, b.message, assist); }
+  ask(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() b: ApplicantConsultantBody, @AssistId() assist?: string) { return this.consultant.ask(u, id, b.message, assist, b.aiConsent === true); }
   @Post('drafts/:id/consultant/proposals/:pid/apply') @HttpCode(200) @ApiOperation({ summary: 'OB-35: the applicant confirms a suggested answer (applied through autosave)' }) @ApiOkResponse(OBJ)
   applyProposal(@CurrentUser() u: AuthUser, @Param('id') id: string, @Param('pid') pid: string) { return this.consultant.apply(u, id, pid); }
   @Post('drafts/:id/consultant/proposals/:pid/discard') @HttpCode(200) @ApiOperation({ summary: 'OB-35: the applicant discards a suggestion' }) @ApiOkResponse(OBJ)

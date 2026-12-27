@@ -68,6 +68,8 @@ export interface NursingSiteStore {
   listRequestsByOwner(siteId: string, requesterSub: string): Promise<RequestRecord[]>;
   listOpenRequests(siteId: string, limit: number): Promise<RequestRecord[]>;
   listOpenRequestsAll(limit: number): Promise<RequestRecord[]>;
+  /** Newest first, closed ones included: the staff website worklist. */
+  listSiteRequests(siteId: string, limit: number): Promise<RequestRecord[]>;
 
   upsertStaff(s: StaffRecord): Promise<StaffRecord>;
   getStaff(providerId: string, staffId: string): Promise<StaffRecord | null>;
@@ -87,7 +89,7 @@ export interface NursingSiteStore {
   listEvents(siteId: string, requestId: string): Promise<EventRecord[]>;
 }
 
-/** Roles of a staff account at one site, read fresh on every call. Default implementation denies everything. */
+/** Roles of a staff account at one site, read fresh on every call. Anything not proven is denied. */
 export interface StaffAuthPort {
   rolesOf(sub: string, scope: SiteScope): Promise<{ roles: ReadonlySet<'DISPATCHER' | 'NURSE'>; staffId: string | null; branchIds: readonly string[] | null }>;
 }

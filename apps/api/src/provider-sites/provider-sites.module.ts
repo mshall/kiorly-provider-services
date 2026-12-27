@@ -16,6 +16,11 @@ import { CompositeContext, MediaConsentRegistry, MediaConsentToken, MyWebsiteAcc
 import { IdentityOwnerPort, MasterOrganizationProfilePort } from './my-website/prisma-ports';
 import { PrismaMyWebsiteStore } from './my-website/prisma-store';
 import type { MyWebsiteStore } from './my-website/store.port';
+import { SiteGovernanceController } from './governance/governance.controller';
+import { SiteGovernanceService } from './governance/governance.service';
+import { PractitionerGateToken, StorePractitionerGate, type PractitionerGate } from './governance/gate';
+import { PrismaGovernanceStore } from './governance/prisma-store';
+import { GovernanceStoreToken, type GovernanceStore } from './governance/store.port';
 
 /**
  * V6-B engine plus the V6-C My Website workspace. Safe defaults: a product module is entitled only when its lane registers a binding (ProductBindingRegistry), media has no consent
@@ -23,7 +28,7 @@ import type { MyWebsiteStore } from './my-website/store.port';
  */
 @Module({
   imports: [PrismaModule, ProviderDomainsModule, RelationshipsModule],
-  controllers: [MyWebsiteController],
+  controllers: [MyWebsiteController, SiteGovernanceController],
   providers: [
     MyWebsiteGuard,
     ProductBindingRegistry,
@@ -34,8 +39,15 @@ import type { MyWebsiteStore } from './my-website/store.port';
     // Product lanes add their own media port to the registry; nothing is consented until one does.
     MediaConsentRegistry,
     { provide: MediaConsentToken, useExisting: MediaConsentRegistry },
-    { provide: SitesAccessToken, inject: [MyWebsiteStoreToken, OwnerToken], useFactory: (store: MyWebsiteStore, owners: OwnerPort) => new MyWebsiteAccess(store, owners) },
-    { provide: SitesContextToken, inject: [ProductBindingRegistry, MediaConsentToken, ProfileToken], useFactory: (b: ProductBindingRegistry, m: MediaConsentPort, p: ProfilePort) => new CompositeContext(b, m, p) },
+    { provide: GovernanceStoreToken, inject: [PrismaService], useFactory: (db: PrismaService) => new PrismaGovernanceStore(db) },
+    { provide: PractitionerGateToken, inject: [GovernanceStoreToken], useFactory: (g: GovernanceStore) => new StorePractitionerGate(g) },
+    { provide: SitesAccessToken, inject: [MyWebsiteStoreToken, OwnerToken, GovernanceStoreToken], useFactory: (store: MyWebsiteStore, owners: OwnerPort, g: GovernanceStore) => new MyWebsiteAccess(store, owners, g) },
+    { provide: SitesContextToken, inject: [ProductBindingRegistry, MediaConsentToken, ProfileToken, PractitionerGateToken], useFactory: (b: ProductBindingRegistry, m: MediaConsentPort, p: ProfilePort, gate: PractitionerGate) => new CompositeContext(b, m, p, gate) },
+    {
+      provide: SiteGovernanceService, inject: [GovernanceStoreToken, SitesRepoToken, ProviderDomainsRepoToken, ProviderDomainsService, SitesAccessToken, OwnerToken, ProductBindingRegistry],
+      useFactory: (g: GovernanceStore, sites: PrismaSitesRepo, registry: RegistryRepo, domains: ProviderDomainsService, access: AccessPort, owners: OwnerPort, bindings: ProductBindingRegistry) =>
+        new SiteGovernanceService({ store: g, sites, registry, publisher: new ProviderDomainsRegistryGateway(domains, registry), access, owners, bindings }),
+    },
     { provide: AdapterGateway, useFactory: () => new AdapterGateway() },
     {
       provide: ProviderSitesService, inject: [SitesRepoToken, ProviderDomainsService, ProviderDomainsRepoToken, SitesContextToken, SitesAccessToken, MyWebsiteStoreToken],
@@ -48,6 +60,6 @@ import type { MyWebsiteStore } from './my-website/store.port';
         new MyWebsiteService({ engine, sites, registry, store, access, owners, bindings, profile, media }),
     },
   ],
-  exports: [ProviderSitesService, AdapterGateway, SitesRepoToken, MyWebsiteService, ProductBindingRegistry, MediaConsentToken, MediaConsentRegistry],
+  exports: [ProviderSitesService, AdapterGateway, SitesRepoToken, MyWebsiteService, ProductBindingRegistry, MediaConsentToken, MediaConsentRegistry, PractitionerGateToken],
 })
 export class ProviderSitesModule {}

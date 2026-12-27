@@ -9,7 +9,7 @@ import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import { redactPhi } from '@kiorly/platform/safety/safety-public';
 import { ApplicantPortalService, isVerifiedAccount } from './applicant-portal.service';
 import { validateAnswers, type Plan } from './applicant-questions';
-import { checklist, consultantRegistry, CONSULTANT_AGENT, looksLikeInjection, validateToolCall, type ChecklistItem, type ConsultantContext, type ConsultantModel, type ToolCall } from './consultant';
+import { checklist, confidenceBand, consultantLocale, consultantRegistry, CONSULTANT_AGENT, looksLikeInjection, validateToolCall, type ChecklistItem, type ConsultantContext, type ConsultantModel, type ToolCall } from './consultant';
 
 export const CONSULTANT_MODEL = Symbol('ONBOARDING_CONSULTANT_MODEL');
 const AI_FLAG = 'kiorly.onboarding_ai_consultant';
@@ -17,11 +17,14 @@ const AI_FLAG = 'kiorly.onboarding_ai_consultant';
 export const CONSULTANT_BUDGET = { turnsPerDay: 20, toolCallsPerTurn: 4, stepsPerTurn: 3, messageChars: 500 } as const;
 
 type Refusal = 'INJECTION' | 'BUDGET' | 'NOT_AUTHORIZED' | 'PROVIDER_ERROR' | 'PROVIDER_UNAVAILABLE';
+/** Not a refusal: the AI path is available but the applicant has not (yet) agreed to use it in this request. */
+const CONSENT_NOTE = { aiAvailable: true as const, consentRequired: true as const };
 
 /**
  * OB-35 non-clinical onboarding consultant (launch-locked flag kiorly.onboarding_ai_consultant, OFF by default; OFF answers the deterministic checklist).
- * Order of checks for an AI turn: flag (and its gate) -> a bound model -> daily budget -> injection screen -> PHI redaction and E42 agent authorisation
- * (PHI never reaches a model) -> bounded tool loop over the validated catalogue -> audit row. Any refusal falls back to the checklist, recorded with why.
+ * Order of checks for an AI turn: flag (and its gate; the parent portal flag never implies it) -> a bound model -> the applicant's explicit AI consent for this request -> daily budget -> injection screen -> PHI redaction and E42 agent authorisation
+ * (PHI never reaches a model) -> bounded tool loop over the validated catalogue -> confidence gate (an uncertain proposal is never offered; a person is pointed to instead) -> turn row and a text-free audit row. Any refusal falls back to the checklist, recorded with why.
+ * The consultant only ever sees the applicant's own draft (access() scopes it) and answers with i18n keys in ar/en/fr/es.
  * Proposals change nothing until the applicant confirms them; applying goes through the portal's autosave (same validation, compare-and-set).
  */
 @Injectable()
@@ -48,17 +51,19 @@ export class ConsultantService {
   }
 
   /** One consultant turn for the applicant (or a Kiorly assistant reading along: checklist only). */
-  async ask(u: AuthUser, draftId: string, message?: string, assistId?: string) {
+  async ask(u: AuthUser, draftId: string, message?: string, assistId?: string, aiConsent = false) {
     const a = await this.portal.access(u, draftId, assistId);
     const view = await this.portal.view(a, u);
     const items = checklist(this.contextOf(view, u));
     const market = (view.setup.market ?? 'EG') as string;
-    const fallback = async (refused?: Refusal) => {
+    const locale = consultantLocale(u.locale);
+    const fallback = async (refused?: Refusal, extra: Record<string, unknown> = {}) => {
       await this.turn(draftId, a.actor, { source: 'CHECKLIST', model: 'checklist', inputChars: message?.length ?? 0, refused });
-      return { source: 'CHECKLIST' as const, checklist: items, proposals: await this.openProposals(draftId), ...(refused ? { refused } : {}) };
+      return { source: 'CHECKLIST' as const, locale, checklist: items, proposals: await this.openProposals(draftId), ...(refused ? { refused } : {}), ...extra };
     };
     if (a.role !== 'OWNER' || !(await this.flags.isEnabled(AI_FLAG, { market }).catch(() => false))) return fallback();
     if (!this.model) return fallback('PROVIDER_UNAVAILABLE');
+    if (aiConsent !== true) return fallback(undefined, CONSENT_NOTE); // explicit, per-request consent to AI assistance; none = the deterministic checklist, never a silent AI turn
     const since = new Date(Date.now() - 86_400_000);
     if ((await this.prisma.onboardingConsultantTurn.count({ where: { sub: a.actor, source: 'AI', createdAt: { gte: since } } })) >= CONSULTANT_BUDGET.turnsPerDay) return fallback('BUDGET');
     const text = (message ?? '').trim().slice(0, CONSULTANT_BUDGET.messageChars);
@@ -71,22 +76,29 @@ export class ConsultantService {
     const log: { tool: string; ok: boolean; code?: string }[] = [];
     const results: { name: string; ok: boolean; result?: unknown; code?: string }[] = [];
     let reply: { key: string; params?: Record<string, string | number> } | undefined;
+    let uncertain = false;
     const turnId = newId('pct');
     try {
       for (let step = 0; step < CONSULTANT_BUDGET.stepsPerTurn && !reply; step++) {
-        const s = await this.model.step({ message: red.text || null, checklist: items, toolResults: results, locale: u.locale === 'en' ? 'en' : 'ar' });
-        for (const call of (s.toolCalls ?? []).slice(0, CONSULTANT_BUDGET.toolCallsPerTurn)) {
+        const s = await this.model.step({ message: red.text || null, checklist: items, toolResults: results, locale });
+        // confidence gate: a step that proposes an answer must report confidence >= MIN_CONFIDENCE, otherwise the proposal is dropped (never stored) and a person is suggested
+        const wantsProposal = (s.toolCalls ?? []).some((c) => c.name === 'propose_answer');
+        const calls = wantsProposal && confidenceBand(s.confidence) === 'LOW' ? (uncertain = true, (s.toolCalls ?? []).filter((c) => c.name !== 'propose_answer')) : (s.toolCalls ?? []);
+        for (const call of calls.slice(0, CONSULTANT_BUDGET.toolCallsPerTurn)) {
           const r = await this.runTool(call, { draftId, turnId, plan, items, view });
           results.push({ name: call.name, ...r }); log.push({ tool: call.name, ok: r.ok, ...(r.code ? { code: r.code } : {}) });
         }
         if (s.reply) reply = s.reply;
+        if (uncertain) { reply = { key: 'consultant.reply.unsure' }; break; }
         if (!s.toolCalls?.length && !s.reply) break;
       }
     } catch {
       return fallback('PROVIDER_ERROR');
     }
     await this.prisma.onboardingConsultantTurn.create({ data: { id: turnId, draftId, sub: a.actor, source: 'AI', model: this.model.name, inputChars: text.length, outputChars: JSON.stringify(reply ?? {}).length, toolCalls: log as Prisma.InputJsonValue } });
-    return { source: 'AI' as const, model: this.model.name, reply: reply ?? { key: 'consultant.reply.allDone' }, checklist: items, proposals: await this.openProposals(draftId), decisionsStayWithPeople: true };
+    // text-free audit row: who, which draft, which language, that consent was given and the confidence band; never the message, the reply or any value
+    await this.prisma.auditLog.create({ data: { actor: u.sub, action: 'applicant.consultant_ai_turn', resource: 'ProviderApplicantDraft', resourceId: draftId, metadata: { turnId, locale, consent: true, confidence: uncertain ? 'LOW' : 'HIGH', tools: log.length } } });
+    return { source: 'AI' as const, model: this.model.name, locale, reply: reply ?? { key: 'consultant.reply.allDone' }, checklist: items, proposals: await this.openProposals(draftId), decisionsStayWithPeople: true, ...(uncertain ? { humanReviewSuggested: true } : {}) };
   }
 
   /** Executes one tool call from the catalogue. Anything outside it, or with invalid arguments, is refused (and logged). */

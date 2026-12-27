@@ -1,5 +1,6 @@
 import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
 import { BookingIntent, Prisma, Provider } from '@kiorly/prisma-client';
 import { createHash } from 'node:crypto';
@@ -8,11 +9,13 @@ import { ApiError, badRequest, conflict, forbidden, notFound, unavailable, unpro
 import { newId } from '@kiorly/platform/common/ids';
 import { CatalogService } from '../catalog/catalog-public';
 import { passportScaleOn } from '@kiorly/platform/common/passport-scale-flags';
-import { isPortRemote } from '@kiorly/platform/service-ports/service-ports-public';
+import { isPortRemote, PortClients } from '@kiorly/platform/service-ports/service-ports-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
+import { ownerPatientMarket, PATIENT_MARKET_UNKNOWN, patientMarketOwnerReadOn, patientMarketStrict, resolvePatientMarket, type PatientIdentityReader } from './patient-market';
 import { providerSitesOn, PROVIDER_SITES_VAR } from '../provider-sites/provider-sites-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
-import { MarketService } from '@kiorly/platform/market/market-public';
+import { ProviderMarketGate } from '../provider-availability/provider-market.gate';
+import { BOOKING_INTERNAL_CAPABILITY, productForProvider } from '../provider-availability/provider-market.gate.core';
 import { KiorlyClient, KiorlyHttpError, KiorlyTransientError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { OutboxService } from '@kiorly/platform/outbox/outbox-public';
 import { ReviewInviteService } from './review-invite.service';
@@ -26,6 +29,7 @@ import { ReliabilityService, type Urgency } from '@kiorly/platform/reliability/r
 import { addressForLog, normalizeDistrict } from '@kiorly/platform/common/district';
 import { isTelehealthEvent, parseTelehealth, presentTelehealth, safeJoinUrl, TELE_EVENT_STATE, TeleBlock, TeleState } from './telehealth';
 import { BookingStatus, fromKiorlyStatus, HomeState, isHomeEvent, isTerminal, nextHomeState, nextStatus } from './booking-state';
+import { analyticsTotal, ANALYTICS_AGGREGATE_DEFAULT_NAMES, type AnalyticsAggregateAnswer } from '@kiorly/contracts';
 
 export interface CreateIntentInput {
   providerId: string; typeId: string; startsAt: string; endsAt?: string; dependantId?: string; channel?: 'MARKETPLACE' | 'CLINIC_LINK' | 'WHATSAPP'; bookingPageSlug?: string;
@@ -70,7 +74,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     private readonly engagement: EngagementService,
     private readonly outbox: OutboxService,
     private readonly reviewInvite: ReviewInviteService,
-    private readonly markets: MarketService,
+    private readonly marketGate: ProviderMarketGate,
     private readonly addresses: AddressService,
     @Inject(BOOKING_GROWTH) private readonly growth: BookingGrowthPort,
     @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads,
@@ -83,8 +87,16 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     applied again at submission time (a pause or a closed mode stops new holds and confirms; existing bookings are untouched). */
     @Optional() @Inject(SVC.availability) private readonly availability?: ServiceHandles['availability'],
     /** PASSPORT_SCALE_01 s23: the launch gate for NEW marketplace bookings only (provider links, existing bookings, refunds and recovery are never gated). Absent or OFF: nothing changes. */
-    @Optional() @Inject(SVC.passportLaunch) private readonly launchGate?: ServiceHandles['passportLaunch']
+    @Optional() @Inject(SVC.passportLaunch) private readonly launchGate?: ServiceHandles['passportLaunch'],
+    /** D09 wave 3: the marketplace-owned analytics aggregate (signed port); absent/denied → zeros flagged degraded. */
+    @Optional() @Inject(SVC.analyticsAggregate) private readonly analyticsAggregate?: ServiceHandles['analyticsAggregate'],
+    /** W573: resolves the signed `patient-identity` client lazily (BookingModule does not import ServicePortsModule); absent: no owner lookup, the guard behaves as in F2. */
+    @Optional() private readonly moduleRef?: ModuleRef
   ) {}
+
+  private identityReader(): PatientIdentityReader | undefined {
+    try { return this.moduleRef?.get(PortClients, { strict: false })?.get('patient-identity') as unknown as PatientIdentityReader | undefined; } catch { return undefined; }
+  }
 
   /** Other modules (family share) subscribe to home status changes without this module importing them. */
   onHomeStatus(fn: HomeListener) { this.homeListeners.push(fn); }
@@ -228,19 +240,30 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     await this.flags.assertEnabled('kiorly.marketplace', { market });
   }
 
-  async createIntent(sub: string, i: CreateIntentInput, g: BookingGrowthContext = {}) {
+  async createIntent(sub: string, i: CreateIntentInput, g: BookingGrowthContext = {}, owner: { patientMarket?: string } = {}) {
     const p = await this.prisma.provider.findUnique({ where: { id: i.providerId } });
     if (!p) throw notFound('PROVIDER_NOT_FOUND', 'Provider not found');
-    await this.markets.assertLive(p.market);
+    // AH-C3 slice 2 (D-AR PMA): channel-derived market gate. CLINIC_LINK (direct/standalone) is decided by the provider-owned
+    // policy with no Marketplace call; Marketplace channels keep MarketService.assertLive and PMA only narrows when configured.
+    await this.marketGate.assertBookingChannel({
+      market: p.market, product: productForProvider(p), channel: i.channel,
+      providerOrgId: p.tenantId ?? undefined, branchId: p.clinicId ?? undefined,
+      capability: (i.channel ?? '').toUpperCase() === 'CLINIC_LINK' ? BOOKING_INTERNAL_CAPABILITY : undefined,
+    });
     // SAFETY: the launch gate state (PAUSED, KILL ...) belongs to the marketplace. When the marketplace handles are remote this service never decides on its OWN env switch (a provider process that missed
     // PASSPORT_LAUNCH_READINESS_ENABLED would otherwise skip the gate and book into a paused market): the handle is always asked, and an unreachable marketplace refuses (typed 503), never opens.
     if ((passportScaleOn('LAUNCH') || isPortRemote('service-handle-marketplace' as never, process.env)) && (i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') {
       const city = p.governorate?.toLowerCase() || undefined;
       await this.launchGate?.assertAllowed({ country: p.market, governorate: city, city, area: normalizeDistrict(p.area) ?? undefined, specialty: p.specialty?.toLowerCase() || undefined, providerType: (p.profession ?? 'PHYSICIAN').toLowerCase() }, 'NEW_MARKETPLACE_BOOKING');
     }
-    await this.availability?.assertBookingOpen(p.market, { district: normalizeDistrict(p.area) ?? undefined }); // the market and district decision only: a named provider IS the supply, and its own status and category flags keep their specific answers (409 / FEATURE_DISABLED) below
+    if ((i.channel ?? 'MARKETPLACE') !== 'CLINIC_LINK') await this.availability?.assertBookingOpen(p.market, { district: normalizeDistrict(p.area) ?? undefined, mode: 'MARKETPLACE_BOOKING', operationClass: 'C4' }); // D01: a Clinic direct booking never asks the Marketplace availability handle // the market and district decision only: a named provider IS the supply, and its own status and category flags keep their specific answers (409 / FEATURE_DISABLED) below
     // Founder decision A (27 Nov 2026): a booking associates a patient with a provider of the SAME market only (the provider belongs to its country for life).
-    const patientMarket = (await this.prisma.patientProfile.findUnique({ where: { sub }, select: { market: true } }))?.market;
+    // F2 (W540): fail closed. The market comes from the owner (signed port input) or the local profile; when neither is known the booking is refused (the guard used to be skipped, and the profile the auth layer creates later defaults to EG).
+    const profileMarket = (await this.prisma.patientProfile.findUnique({ where: { sub }, select: { market: true } }))?.market;
+    let patientMarket = resolvePatientMarket(owner.patientMarket, profileMarket);
+    // W573: a patient with no market from the signed port input and no local profile row (a brand-new patient on a split deployment): ask the identity owner over the signed read. Never when an owner value was supplied (even an unusable one stays unknown).
+    if (!patientMarket && (owner.patientMarket === undefined || owner.patientMarket === null) && profileMarket === undefined && patientMarketStrict() && patientMarketOwnerReadOn()) patientMarket = await ownerPatientMarket(this.identityReader(), sub);
+    if (!patientMarket && patientMarketStrict()) throw forbidden('CROSS_MARKET_BOOKING', 'The patient market could not be established; a booking cannot be created until it is known', { providerMarket: p.market, reason: PATIENT_MARKET_UNKNOWN });
     if (patientMarket && patientMarket !== p.market) throw forbidden('CROSS_MARKET_BOOKING', 'This provider belongs to another country market; a booking cannot cross markets', { providerMarket: p.market, patientMarket });
     await this.assertChannelGate(i.channel, p.market);
     if (p.tenantId && (await this.flags.evaluate('clinic.kiorly_listing', { market: p.market, orgId: p.tenantId })).reason === 'OFF_ORG') throw forbidden('FEATURE_DISABLED', 'Listing paused', { key: 'clinic.kiorly_listing', scope: 'ORG' });
@@ -366,7 +389,7 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
   private async confirmLocked(sub: string, id: string, c: ConfirmInput, g: BookingGrowthContext = {}) {
     let b = await this.owned(sub, id);
     await this.assertChannelGate(b.channel, 'EG');
-    if (b.status === 'HELD') await this.availability?.assertBookingOpen((await this.prisma.provider.findUnique({ where: { id: b.providerId }, select: { market: true } }))?.market ?? 'EG'); // a pause stops a hold from being confirmed; an already confirmed booking just returns
+    if (b.status === 'HELD' && b.channel !== 'CLINIC_LINK') await this.availability?.assertBookingOpen((await this.prisma.provider.findUnique({ where: { id: b.providerId }, select: { market: true } }))?.market ?? 'EG', { mode: 'MARKETPLACE_BOOKING', operationClass: 'C4' }); // D01 // a pause stops a hold from being confirmed; an already confirmed booking just returns
     if (['PENDING_CLINIC', 'CONFIRMED', 'CHECKED_IN', 'COMPLETED'].includes(b.status)) return this.present(b); // double click: same result
     if (b.status !== 'HELD') throw conflict('BOOKING_NOT_CONFIRMABLE', `Booking is ${b.status}`, { status: b.status, failureCode: b.failureCode });
     if (!c.marketplaceConsent) throw badRequest('CONSENT_REQUIRED', 'Marketplace processing consent is required to book');
@@ -716,8 +739,8 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
         case 'PENDING': await notify('BOOKING_PENDING_CLINIC', 'pending'); break;
         case 'APPOINTMENT_CONFIRMED':
           await this.pay.captureOnConfirmation(b.id).catch((e) => this.log.warn(`capture on confirmation for ${b.id} not queued: ${(e as Error).message}`)); // G9 (KX_PAY_CAPTURE_ON_CONFIRM, default off)
-          await notify('BOOKING_CONFIRMED', 'confirmed');
-          await this.engagement.scheduleBookingReminders({ id: b.id, sub: b.sub, startsAt: b.startsAt }, params);
+          try { await notify('BOOKING_CONFIRMED', 'confirmed'); }
+          finally { await this.engagement.scheduleBookingReminders({ id: b.id, sub: b.sub, startsAt: b.startsAt }, params); } // V6 B17: a failed notice never drops the reminders; the error is still recorded below
           break;
         case 'RESCHEDULED':
           await this.engagement.cancelBookingMessages(b.id);
@@ -1051,17 +1074,22 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
     const bookingMarketWhere = providerIds
       ? { providerId: { in: providerIds.length ? providerIds : ['__none__'] } }
       : {};
-    const [listed, live, byStatus, searches, booked, attended, noShow] = await Promise.all([
+    const emptyMarkets = !!markets && markets.length === 0;
+    const [listed, live, byStatus, aggregate] = await Promise.all([
       this.prisma.provider.count({ where: marketFilter }),
       this.prisma.provider.count({ where: { status: 'LIVE', ...marketFilter } }),
       this.prisma.bookingIntent.groupBy({ by: ['status'], _count: true, where: { createdAt: { gte: since }, ...bookingMarketWhere } }),
-      this.marketOwned.analyticsEvent.count({ where: { name: 'results_viewed', createdAt: { gte: since }, ...marketFilter } }),
-      this.marketOwned.analyticsEvent.count({ where: { name: 'booking_confirmed', createdAt: { gte: since }, ...marketFilter } }),
-      this.marketOwned.analyticsEvent.count({ where: { name: 'visit_attended', createdAt: { gte: since }, ...marketFilter } }),
-      this.marketOwned.analyticsEvent.count({ where: { name: 'no_show', createdAt: { gte: since }, ...marketFilter } }),
+      !emptyMarkets && this.analyticsAggregate
+        ? this.analyticsAggregate.aggregate({ since: since.toISOString(), ...(markets ? { markets } : {}), names: [...ANALYTICS_AGGREGATE_DEFAULT_NAMES] }).catch(() => null)
+        : Promise.resolve(null),
     ]);
-    const ev = await this.marketOwned.analyticsEvent.groupBy({ by: ['name', 'careType', 'serviceLocation'], _count: true, where: { createdAt: { gte: since }, name: { in: ['results_viewed', 'booking_confirmed', 'visit_attended', 'no_show', 'aborted_unsafe', 'home_visit_safety_alert'] }, ...marketFilter } });
-    const byCareType = ev.map((e) => ({ name: e.name, careType: e.careType, serviceLocation: e.serviceLocation, count: e._count }));
+    const analyticsDegraded = aggregate === null && !emptyMarkets;
+    const answer: AnalyticsAggregateAnswer = aggregate ?? { totals: [], groups: [], asOf: new Date().toISOString() };
+    const searches = analyticsTotal(answer, 'results_viewed');
+    const booked = analyticsTotal(answer, 'booking_confirmed');
+    const attended = analyticsTotal(answer, 'visit_attended');
+    const noShow = analyticsTotal(answer, 'no_show');
+    const byCareType = answer.groups.map((e) => ({ name: e.name, careType: e.careType, serviceLocation: e.serviceLocation, count: e.count }));
     const homeEnabledByDistrict = await this.catalog.homeDistricts();
     const alerts = await this.prisma.safetyAlert.groupBy({ by: ['kind'], _count: true, where: { raisedAt: { gte: since } } });
     const safetyAlerts = {
@@ -1069,6 +1097,6 @@ export class BookingService implements OnModuleInit, OnModuleDestroy {
       byKind: Object.fromEntries(alerts.map((a) => [a.kind, a._count])),
       unsafeAborts: await this.prisma.bookingIntent.count({ where: { homeState: 'ABORTED_UNSAFE', abortedAt: { gte: since }, ...bookingMarketWhere } }),
     };
-    return { byCareType, homeEnabledByDistrict, safetyAlerts, windowDays: days, listedDoctors: listed, liveDoctors: live, bookingsByStatus: byStatus.map((s) => ({ status: s.status, count: s._count })), searchToBook: searches ? booked / searches : null, searches, confirmedBookings: booked, attended, noShow, noShowRate: attended + noShow ? noShow / (attended + noShow) : null, slotsPerDay: 'TODO: needs Kiorly slot count API (not in marketplace contract)' };
+    return { byCareType, analyticsDegraded, homeEnabledByDistrict, safetyAlerts, windowDays: days, listedDoctors: listed, liveDoctors: live, bookingsByStatus: byStatus.map((s) => ({ status: s.status, count: s._count })), searchToBook: searches ? booked / searches : null, searches, confirmedBookings: booked, attended, noShow, noShowRate: attended + noShow ? noShow / (attended + noShow) : null, slotsPerDay: 'TODO: needs Kiorly slot count API (not in marketplace contract)' };
   }
 }

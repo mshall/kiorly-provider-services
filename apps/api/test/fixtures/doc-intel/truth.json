@@ -1,0 +1,56 @@
+{
+ "en-licence-clean.jpg": {
+  "kind": "MEDICAL_LICENCE",
+  "fields": {
+   "full_name": "Elena Brennan",
+   "document_number": "ML-284643",
+   "issue_date": "2020-10-14",
+   "expiry_date": "2024-10-14",
+   "issuing_authority": "Ministry of Health (synthetic sample)"
+  },
+  "synthetic": true
+ },
+ "ar-licence-clean.jpg": {
+  "kind": "MEDICAL_LICENCE",
+  "fields": {
+   "full_name": "كريم عبد الرحيم",
+   "document_number": "ML-551259",
+   "issue_date": "2021-09-21",
+   "expiry_date": "2027-09-21",
+   "issuing_authority": "وزارة الصحة (عينة تجريبية)"
+  },
+  "synthetic": true
+ },
+ "fr-commercial-degraded.jpg": {
+  "kind": "COMMERCIAL_REGISTRATION",
+  "fields": {
+   "business_name": "Clinique du Parc Bleu",
+   "document_number": "CR-495036",
+   "issue_date": "2021-10-01",
+   "expiry_date": "2024-10-01",
+   "issuing_authority": "Ministère de la Santé (échantillon synthétique)"
+  },
+  "synthetic": true
+ },
+ "en-licence-blurry.jpg": {
+  "kind": "MEDICAL_LICENCE",
+  "fields": {
+   "full_name": "Marcus Dunmore",
+   "document_number": "ML-316236",
+   "issue_date": "2022-07-16",
+   "expiry_date": "2027-07-16",
+   "issuing_authority": "Ministry of Health (synthetic sample)"
+  },
+  "synthetic": true
+ },
+ "es-national-id.pdf": {
+  "kind": "NATIONAL_ID",
+  "fields": {
+   "full_name": "Alejandro Arroyo",
+   "document_number": "67799433244269",
+   "issue_date": "2021-08-06",
+   "expiry_date": "2024-08-06"
+  },
+  "synthetic": true
+ }
+}

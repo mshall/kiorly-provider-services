@@ -9,7 +9,8 @@ import { ProviderSiteBookingModule, ProviderSiteBookingService } from '../provid
 import { AdapterGateway, ProductBindingRegistry, ProviderSitesModule, ProviderSitesService } from '../provider-sites/provider-sites-public';
 import { MarketplacePharmacyBackend } from './marketplace-pharmacy-backend';
 import { PharmacySiteAdapter } from './pharmacy-site.adapter';
-import { refOf, type SiteControlsFacts } from './pharmacy-site-core';
+import { pharmacyOfferings } from './pharmacy-site-offerings';
+import type { SiteControlsFacts } from './pharmacy-site-core';
 import type { PharmacySiteDeps, SiteFacts } from './pharmacy-site.ports';
 import { PharmacySiteService } from './pharmacy-site.service';
 import { PrismaPharmacySiteStore } from './prisma-store';
@@ -67,10 +68,7 @@ export class ProviderSitePharmacyModule implements OnModuleInit {
         if (this.backend.capabilities().rxIntake && branches.some((b) => b.onlineSale === 'ENABLED' || b.onlineSale === 'REVIEW_ONLY')) mods.push('pharmacy.prescription_request');
         return mods;
       },
-      offerings: async (site) => {
-        const t = await this.backend.scope({ siteId: site.siteId, organizationId: site.organizationId, branchId: site.branchId ?? null });
-        return (await this.backend.branches(t)).map((b) => ({ ref: refOf({ kind: 'BRANCH', branchId: b.branchId }), product: 'PHARMACY' as const, label: { ...(b.nameEn ? { en: b.nameEn } : {}), ...(b.nameAr ? { ar: b.nameAr } : {}) } }));
-      },
+      offerings: (site) => pharmacyOfferings(this.backend, { siteId: site.siteId, organizationId: site.organizationId, branchId: site.branchId ?? null }),
     });
   }
 }

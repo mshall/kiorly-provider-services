@@ -11,7 +11,12 @@ on:
   workflow_call:
   workflow_dispatch:
   schedule:
-    - cron: '15 3 * * 1'
+    - cron: '23 4 * * 1' # Mondays 04:23 UTC (staggered 10 min after the other weekly scans)
+
+concurrency:
+  group: gitleaks-${{ github.event_name }}-${{ github.ref }}
+  # Only superseded pull_request runs are cancelled; main, schedule and manual runs never are.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -24,7 +29,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout (full history for gitleaks git)
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -54,7 +59,7 @@ jobs:
 
       - name: Upload gitleaks reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: gitleaks-reports
           path: gitleaks-*.sarif

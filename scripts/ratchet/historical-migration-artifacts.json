@@ -1,0 +1,187 @@
+{
+ "schema": 1,
+ "decision": {
+  "id": "G02-OPTION-B",
+  "approvedBy": "founder",
+  "approvedOn": "2026-12-24",
+  "summary": "The four historical no-copies migration entries stay as immutable historical compatibility artifacts. They are never edited, replaced, moved or removed, they are not retired by a transition, and no new copy of provider-owned schema or migration is added next to them.",
+  "optionCNotApproved": true,
+  "optionAFutureOption": "A validated ownership transition (migrationTransitionValidated true) is a future option that needs its own founder-approved change of this record and guard; it is NOT approved or done.",
+  "migrationTransitionValidated": false,
+  "notAGate": "This record never sets a launch gate. G02 stays decided by launch-gates evidence (REAL_TEST) in the Clinic repository."
+ },
+ "provenance": {
+  "recordedBy": "W344",
+  "measuredProviderBase": "dd340aa036dc6fd55ac4aed2392a4d89a8ad3f55",
+  "measuredMarketplaceCommit": "8943f9ab059d285acee6a856ad63e6d2946b5f25"
+ },
+ "artifacts": [
+  {
+   "id": "H1",
+   "path": "apps/api/prisma/migrations/00000000000002_owner_access_intent/migration.sql",
+   "kind": "migration-sql",
+   "sha256": "8665841679bbe258002ec6665086fafcdf12e9d615d11279650f902b86779a34",
+   "gitBlob": "75a54d39c5b67b05dd430f194e19ad7538ca6b3e",
+   "bytes": 1270,
+   "prismaChecksum": "8665841679bbe258002ec6665086fafcdf12e9d615d11279650f902b86779a34",
+   "originalOwner": "MARKETPLACE (authored as a split platform migration; the Provider repository holds a byte-identical copy)",
+   "original": {
+    "repository": "mshall/kiorly-marketplace",
+    "path": "apps/api/prisma/split/platform/migrations/20261220185703_owner_access_intent_outbox/migration.sql",
+    "sha256": "8665841679bbe258002ec6665086fafcdf12e9d615d11279650f902b86779a34",
+    "introducedCommit": "205e9c2dcb840ee4da272cc5378663e7e227dd81",
+    "measuredAtCommit": "8943f9ab059d285acee6a856ad63e6d2946b5f25",
+    "evidence": "MEASURED: `git show` of the file at measuredAtCommit hashed with SHA-256, equal to this entry"
+   },
+   "introducedInProviderCommit": "af32dcd5696ce6c40a326299f26b3bb0b65b3475",
+   "historicalPurpose": "Creates the OwnerAccessIntent table (owner-access intents of the outbox) in the Provider own database. Authored in the Marketplace as the platform split migration 20261220185703_owner_access_intent_outbox; the Provider applies the byte-identical file as its third migration because its database needs the table (docs/MIGRATION_OWNERSHIP.md).",
+   "currentExecution": {
+    "prismaMigrateDeploy": true,
+    "providerMigrate": true,
+    "ledgerName": "00000000000002_owner_access_intent",
+    "behaviour": "EXECUTED: it is in the migrations directory configured in apps/api/prisma.config.ts, so a fresh own database applies it as the third migration (after 00000000000000_baseline and 00000000000001_baseline_supplement); its _prisma_migrations checksum is the SHA-256 of this file."
+   },
+   "ratchet": {
+    "baselineFile": "scripts/ratchet/duplicate-baseline.json",
+    "remediation": "AH-C2",
+    "countedInCeiling": true,
+    "class": "migration"
+   }
+  },
+  {
+   "id": "H2",
+   "path": "apps/api/prisma/split/provider/migrations/20261219142208_data_split_inbox_replica/migration.sql",
+   "kind": "migration-sql",
+   "sha256": "3965c4a9b9956b02fc03cfb109de912f0286dd11903db8fc6ac57436c8c43394",
+   "gitBlob": "7f6dd08484278dd5372c31fa99ec23d7069bea2c",
+   "bytes": 1216,
+   "prismaChecksum": "3965c4a9b9956b02fc03cfb109de912f0286dd11903db8fc6ac57436c8c43394",
+   "originalOwner": "MARKETPLACE (authored as a split platform migration; the Provider repository holds a byte-identical copy)",
+   "original": {
+    "repository": "mshall/kiorly-marketplace",
+    "path": "apps/api/prisma/split/platform/migrations/20261219142208_data_split_inbox_replica/migration.sql",
+    "sha256": "3965c4a9b9956b02fc03cfb109de912f0286dd11903db8fc6ac57436c8c43394",
+    "introducedCommit": "e3ef626153aa97fe92c6dc3825c5d8cb4ec44cd7",
+    "measuredAtCommit": "8943f9ab059d285acee6a856ad63e6d2946b5f25",
+    "evidence": "MEASURED: `git show` of the file at measuredAtCommit hashed with SHA-256, equal to this entry"
+   },
+   "introducedInProviderCommit": "af32dcd5696ce6c40a326299f26b3bb0b65b3475",
+   "historicalPurpose": "Historical per-database copy of the data-split kernel migration (InboxEvent and ReplicaRecord replica tables) from the three-database split design of 19 Dec 2026, copied into the Provider repository when it was extracted (af32dcd).",
+   "currentExecution": {
+    "prismaMigrateDeploy": false,
+    "providerMigrate": false,
+    "ledgerName": null,
+    "behaviour": "NOT EXECUTED: apps/api/prisma.config.ts points Prisma at prisma/migrations and scripts/provider-migrate.mjs reads only that directory; nothing in the build, image or CI references prisma/split. Kept as immutable history; it is not applied to any database by this repository."
+   },
+   "ratchet": {
+    "baselineFile": "scripts/ratchet/duplicate-baseline.json",
+    "remediation": "AH-C2",
+    "countedInCeiling": true,
+    "class": "migration"
+   }
+  },
+  {
+   "id": "H3",
+   "path": "apps/api/prisma/split/provider/migrations/20261219225803_provider_site_models/migration.sql",
+   "kind": "migration-sql",
+   "sha256": "3965c4a9b9956b02fc03cfb109de912f0286dd11903db8fc6ac57436c8c43394",
+   "gitBlob": "7f6dd08484278dd5372c31fa99ec23d7069bea2c",
+   "bytes": 1216,
+   "prismaChecksum": "3965c4a9b9956b02fc03cfb109de912f0286dd11903db8fc6ac57436c8c43394",
+   "originalOwner": "MARKETPLACE (authored as a split platform migration; the Provider repository holds a byte-identical copy)",
+   "original": {
+    "repository": "mshall/kiorly-marketplace",
+    "path": "apps/api/prisma/split/platform/migrations/20261219225803_provider_site_models/migration.sql",
+    "sha256": "3965c4a9b9956b02fc03cfb109de912f0286dd11903db8fc6ac57436c8c43394",
+    "introducedCommit": "e7b4c6c296ab2936cdfa8478b485c290128c3748",
+    "measuredAtCommit": "8943f9ab059d285acee6a856ad63e6d2946b5f25",
+    "evidence": "MEASURED: `git show` of the file at measuredAtCommit hashed with SHA-256, equal to this entry"
+   },
+   "introducedInProviderCommit": "af32dcd5696ce6c40a326299f26b3bb0b65b3475",
+   "historicalPurpose": "Historical per-database copy of the provider-site-models split migration (same bytes as H2 in both repositories), copied into the Provider repository at extraction (af32dcd).",
+   "currentExecution": {
+    "prismaMigrateDeploy": false,
+    "providerMigrate": false,
+    "ledgerName": null,
+    "behaviour": "NOT EXECUTED: same as H2."
+   },
+   "ratchet": {
+    "baselineFile": "scripts/ratchet/duplicate-baseline.json",
+    "remediation": "AH-C2",
+    "countedInCeiling": true,
+    "class": "migration"
+   }
+  },
+  {
+   "id": "H4",
+   "path": "apps/api/prisma/split/provider/migrations/migration_lock.toml",
+   "kind": "migration-lock",
+   "sha256": "99836963713b4f5b269ad49af0ed3d7b0b2e336115c2f92dc9ac683d139d0900",
+   "gitBlob": "044d57cdb0d5b5bff3475112359a4ee70439bf78",
+   "bytes": 128,
+   "prismaChecksum": null,
+   "originalOwner": "MARKETPLACE (authored as a split platform migration; the Provider repository holds a byte-identical copy)",
+   "original": {
+    "repository": "mshall/kiorly-marketplace",
+    "path": "apps/api/prisma/split/platform/migrations/migration_lock.toml",
+    "sha256": "99836963713b4f5b269ad49af0ed3d7b0b2e336115c2f92dc9ac683d139d0900",
+    "introducedCommit": "e3ef626153aa97fe92c6dc3825c5d8cb4ec44cd7",
+    "measuredAtCommit": "8943f9ab059d285acee6a856ad63e6d2946b5f25",
+    "evidence": "MEASURED: `git show` of the file at measuredAtCommit hashed with SHA-256, equal to this entry"
+   },
+   "introducedInProviderCommit": "af32dcd5696ce6c40a326299f26b3bb0b65b3475",
+   "historicalPurpose": "Prisma migration lock (provider = \"postgresql\") of the historical split/provider migration directory.",
+   "currentExecution": {
+    "prismaMigrateDeploy": false,
+    "providerMigrate": false,
+    "ledgerName": null,
+    "behaviour": "NOT EXECUTED: Prisma reads the lock of the configured migrations directory (prisma/migrations/migration_lock.toml), not this one."
+   },
+   "ratchet": {
+    "baselineFile": "scripts/ratchet/duplicate-baseline.json",
+    "remediation": "AH-C2",
+    "countedInCeiling": true,
+    "class": "migration"
+   }
+  }
+ ],
+ "frozenTrees": [
+  {
+   "root": "apps/api/prisma/split",
+   "rule": "closed: no file may be added, removed, replaced or edited; new Provider migrations are written only under apps/api/prisma/migrations (additive, never a byte copy of a Marketplace file: the no-copies ratchet fails any new duplicate)",
+   "files": [
+    {
+     "path": "apps/api/prisma/split/provider.state.json",
+     "sha256": "f1ee5219bb6b3b3c90bb1908445ea03116104c29692cdae6f15c101444dcb103"
+    },
+    {
+     "path": "apps/api/prisma/split/provider/migrations/20261219142208_data_split_inbox_replica/migration.sql",
+     "sha256": "3965c4a9b9956b02fc03cfb109de912f0286dd11903db8fc6ac57436c8c43394"
+    },
+    {
+     "path": "apps/api/prisma/split/provider/migrations/20261219225803_provider_site_models/migration.sql",
+     "sha256": "3965c4a9b9956b02fc03cfb109de912f0286dd11903db8fc6ac57436c8c43394"
+    },
+    {
+     "path": "apps/api/prisma/split/provider/migrations/20261219233851_provider_site_dental_models/migration.sql",
+     "sha256": "7aa3af9e8ca4c076217154fb9f90d91d796ef32318016a32c6e3e4bd1b5e7147"
+    },
+    {
+     "path": "apps/api/prisma/split/provider/migrations/20261220121635_brand_values_kiorly/migration.sql",
+     "sha256": "e74aefacaa94f0578f6b27692c58cffaac33f028ee6226ae6a246d201a65bf26"
+    },
+    {
+     "path": "apps/api/prisma/split/provider/migrations/migration_lock.toml",
+     "sha256": "99836963713b4f5b269ad49af0ed3d7b0b2e336115c2f92dc9ac683d139d0900"
+    }
+   ]
+  }
+ ],
+ "enforcement": {
+  "guard": "scripts/historical-artifacts-guard.mjs",
+  "test": "scripts/historical-artifacts-guard.test.mjs",
+  "ciJob": "no-copies",
+  "baseComparison": "RATCHET_BASE_REF: artifacts, decision and frozenTrees must equal the PR base exactly (no addition, removal or edit)",
+  "wildcards": false
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "schema": 1,
+ "ceiling": 4,
+ "entries": [
+  {
+   "path": "apps/api/prisma/migrations/00000000000002_owner_access_intent/migration.sql",
+   "blob": "75a54d39c5b67b05dd430f194e19ad7538ca6b3e",
+   "marketplacePath": "apps/api/prisma/split/platform/migrations/20261220185703_owner_access_intent_outbox/migration.sql",
+   "class": "migration",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "remediation": "AH-C2"
+  },
+  {
+   "path": "apps/api/prisma/split/provider/migrations/20261219142208_data_split_inbox_replica/migration.sql",
+   "blob": "7f6dd08484278dd5372c31fa99ec23d7069bea2c",
+   "marketplacePath": "apps/api/prisma/split/platform/migrations/20261219225803_provider_site_models/migration.sql",
+   "class": "migration",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "remediation": "AH-C2"
+  },
+  {
+   "path": "apps/api/prisma/split/provider/migrations/20261219225803_provider_site_models/migration.sql",
+   "blob": "7f6dd08484278dd5372c31fa99ec23d7069bea2c",
+   "marketplacePath": "apps/api/prisma/split/platform/migrations/20261219225803_provider_site_models/migration.sql",
+   "class": "migration",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "remediation": "AH-C2"
+  },
+  {
+   "path": "apps/api/prisma/split/provider/migrations/migration_lock.toml",
+   "blob": "044d57cdb0d5b5bff3475112359a4ee70439bf78",
+   "marketplacePath": "apps/api/prisma/split/platform/migrations/migration_lock.toml",
+   "class": "migration",
+   "owner": "PROVIDER (blocked by AH-C2: validated migration ownership transition)",
+   "justification": "blocked by AH-C2 (validated migration ownership transition): applied migrations and migration metadata are never moved or modified until the transition is validated",
+   "remediation": "AH-C2"
+  }
+ ]
+}

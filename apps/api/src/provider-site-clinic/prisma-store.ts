@@ -51,5 +51,6 @@ export class PrismaClinicSiteStore implements ClinicSiteStore {
     return toRec(await this.db.clinicSiteBooking.findUniqueOrThrow({ where: { requestId } }));
   }
   async listByOwner(siteId: string, ownerSub: string) { return (await this.db.clinicSiteBooking.findMany({ where: { siteId, ownerSub }, take: 100 })).map(toRec); }
+  async listBySite(siteId: string, limit: number) { return (await this.db.clinicSiteBooking.findMany({ where: { siteId }, orderBy: { createdAt: 'desc' }, take: limit })).map(toRec); }
   async listOpen(limit: number) { return (await this.db.clinicSiteBooking.findMany({ where: { open: true }, orderBy: { updatedAt: 'asc' }, take: limit })).map(toRec); }
 }
