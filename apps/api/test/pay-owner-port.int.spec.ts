@@ -1,13 +1,17 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import type { TestCtx } from './harness';
 
 type Harness = typeof import('./harness'); // loaded after the environment is set (the Pay owner module reads it when it is imported)
+// The 15 guarded money tables (14 W540 + RefundDestinationChoice, Phase B step 5 Option B) come from the guard register, the same list the guard spec and the writer proof read.
+const GUARD_REGISTER = JSON.parse(fs.readFileSync(path.join(__dirname, 'pay-ledger-guard-register.json'), 'utf8')) as { guarded: string[] };
 
 /**
  * AH-C2 F1 lift (W544): the Provider's own database REFUSES money writes (guard `deny`, W540); with `PAY_OWNER_PORT_REMOTE=true` the money methods of PayService go to the Pay owner over the signed `pay-owner` port.
  * The owner here is the MOCK fixture owner of @kiorly/platform/pay-owner-port (in-memory ledger, real signature/nonce/idempotency over node:http). That proves this service's routing and its refusal to write money
  * locally; it does NOT prove the real Pay owner service (not built yet): see docs/PAY_OWNER_PORT_WIRING.md. All money is MOCK.
  */
-const MONEY_TABLES = ['PaymentIntent', 'PaymentAttempt', 'PaymentDispute', 'PaymentMethodToken', 'Refund', 'Payout', 'LedgerTx', 'LedgerEntry', 'PayLink', 'PayLinkIssue', 'PayRoutingDecision', 'PayWebhookInbox', 'PspSettlementFile', 'PspSettlementLine'];
+const MONEY_TABLES = GUARD_REGISTER.guarded;
 const SECRET = 'w544-provider-pair-secret-0123456789abcdef-01';
 
 describe('Provider money through the Pay owner port, guard ON (own database), owner = MOCK fixture', () => {

@@ -1,0 +1,81 @@
+{
+  "$comment": "AH-C2 Phase B step 5, Option B (coordinator ANSWER 20261227T1405Z; O-5 ACCEPTED 20261228T0200Z). The Provider's Pay ledger write guard is a database row trigger; this file is the recorded exclusion register and the single machine-readable list of the 20 money tables the Provider database holds. 19 Pay-owner money tables = 14 guarded + 5 recorded exclusions; 15 guarded = 14 + RefundDestinationChoice (MARKETPLACE-owned kernel variant, the only writer is the Marketplace owner). Read by apps/api/test/pay-ledger-guard.int.spec.ts (T-B2) and apps/api/src/pay-ledger-guard-writer-proof.unit.spec.ts (the writer proof). Expiry is measurable, never a calendar date. Do not widen an exclusion by editing this file: the expiry procedure is in docs/PAY_LEDGER_WRITE_GUARD.md.",
+  "version": 1,
+  "decision": "AH-C2 Phase B step 5 — Option B (guard 14 -> 15 tables, 5 recorded exclusions)",
+  "guarded": [
+    "PaymentIntent",
+    "PaymentAttempt",
+    "PaymentDispute",
+    "PaymentMethodToken",
+    "Refund",
+    "Payout",
+    "LedgerTx",
+    "LedgerEntry",
+    "PayLink",
+    "PayLinkIssue",
+    "PayRoutingDecision",
+    "PayWebhookInbox",
+    "PspSettlementFile",
+    "PspSettlementLine",
+    "RefundDestinationChoice"
+  ],
+  "exclusions": [
+    {
+      "table": "PayFraudAssessment",
+      "owner": "Pay owner (single writer on the platform database; the pinned @kiorly/platform PayModule is still mounted on the Provider until P12-16 PR-4 owner composition is live)",
+      "reason": "Live Provider admin route POST /api/v1/admin/payments/fraud/{id}/review and the local-finalisation afterFinal hook write it through PayUnifiedService (pay-unified.service.ts). Guarding it would refuse those mounted Provider writes.",
+      "writerFiles": ["pay/pay-unified.service.ts"],
+      "expiry": "Measured, no calendar date: P12-16 PR-4 owner composition is live, OR the writer-proof scan returns 0 writer statements for this table, whichever is MEASURED first. At expiry delete this row and add the guard trigger in one new additive migration."
+    },
+    {
+      "table": "PayKillSwitch",
+      "owner": "Pay owner (single writer on the platform database; the pinned @kiorly/platform PayModule is still mounted on the Provider until P12-16 PR-4 owner composition is live)",
+      "reason": "Live Provider emergency-stop admin routes POST /api/v1/admin/payments/control-plane/kill-switches, /{id}/request-lift and /{id}/lift write it through PayControlPlaneService (pay-control-plane.service.ts). Guarding it would refuse those mounted Provider writes.",
+      "writerFiles": ["pay/orchestration/pay-control-plane.service.ts"],
+      "expiry": "Measured, no calendar date: P12-16 PR-4 owner composition is live, OR the writer-proof scan returns 0 writer statements for this table, whichever is MEASURED first. At expiry delete this row and add the guard trigger in one new additive migration."
+    },
+    {
+      "table": "PayMatchSignal",
+      "owner": "Pay owner (single writer on the platform database; the pinned @kiorly/platform PayModule is still mounted on the Provider until P12-16 PR-4 owner composition is live)",
+      "reason": "Live Provider admin routes POST /api/v1/admin/payments/matching/ipn, /matching/{id}/confirm and /matching/{id}/reject write it through PayUnifiedService (pay-unified.service.ts). Guarding it would refuse those mounted Provider writes.",
+      "writerFiles": ["pay/pay-unified.service.ts"],
+      "expiry": "Measured, no calendar date: P12-16 PR-4 owner composition is live, OR the writer-proof scan returns 0 writer statements for this table, whichever is MEASURED first. At expiry delete this row and add the guard trigger in one new additive migration."
+    },
+    {
+      "table": "PayOrgProviderPref",
+      "owner": "Pay owner (single writer on the platform database; the pinned @kiorly/platform PayModule is still mounted on the Provider until P12-16 PR-4 owner composition is live)",
+      "reason": "Live Provider admin route PUT /api/v1/admin/payments/organisations/{id}/provider-preference writes it through PayUnifiedService (pay-unified.service.ts). Guarding it would refuse that mounted Provider write.",
+      "writerFiles": ["pay/pay-unified.service.ts"],
+      "expiry": "Measured, no calendar date: P12-16 PR-4 owner composition is live, OR the writer-proof scan returns 0 writer statements for this table, whichever is MEASURED first. At expiry delete this row and add the guard trigger in one new additive migration."
+    },
+    {
+      "table": "PspSetting",
+      "owner": "Pay owner (single writer on the platform database; the pinned @kiorly/platform PayModule is still mounted on the Provider until P12-16 PR-4 owner composition is live)",
+      "reason": "Live Provider admin route PUT /api/v1/admin/payments/settings/{psp} writes it through PspConfigService (psp-config.service.ts); the Provider integration test pay-real-psp.int.spec.ts asserts that route. Guarding it would refuse that mounted Provider write.",
+      "writerFiles": ["pay/psp-config.service.ts"],
+      "expiry": "Measured, no calendar date: P12-16 PR-4 owner composition is live, OR the writer-proof scan returns 0 writer statements for this table, whichever is MEASURED first. At expiry delete this row and add the guard trigger in one new additive migration."
+    }
+  ],
+  "moneyTables": [
+    "PaymentIntent",
+    "PaymentAttempt",
+    "PaymentDispute",
+    "PaymentMethodToken",
+    "Refund",
+    "Payout",
+    "LedgerTx",
+    "LedgerEntry",
+    "PayLink",
+    "PayLinkIssue",
+    "PayRoutingDecision",
+    "PayWebhookInbox",
+    "PspSettlementFile",
+    "PspSettlementLine",
+    "RefundDestinationChoice",
+    "PayFraudAssessment",
+    "PayKillSwitch",
+    "PayMatchSignal",
+    "PayOrgProviderPref",
+    "PspSetting"
+  ]
+}
