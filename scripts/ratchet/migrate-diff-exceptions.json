@@ -1,0 +1,308 @@
+{
+  "$comment": "AH-C2 criterion 7, Option B strict (coordinator decision 28 Dec 2026). The ONLY differences `prisma migrate diff` may report between the migration ledger and apps/api/prisma/schema.prisma. Exact names, no wildcards, count assertions, expiry. The list may only shrink: scripts/migrate-diff-gate.mjs hard-codes the ceilings, rejects an expired list and rejects a stale entry (an exception the diff no longer reports must be deleted). Option C (dropping the 15 tables) is founder-only and not decided here; the expiry is its removal condition.",
+  "version": 2,
+  "owner": "provider-services owner (mshall)",
+  "expires": "2027-03-31",
+  "expectedCounts": {
+    "tables": 15,
+    "foreignKeys": 15,
+    "indexes": 3,
+    "columns": 1,
+    "total": 34
+  },
+  "tables": [
+    {
+      "name": "CmsPublishRun",
+      "zone": "PLATFORM",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by PLATFORM in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "CmsPublishStaging",
+      "zone": "PLATFORM",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by PLATFORM in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "CorporateLeadHistory",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "GrowthAttributionDecision",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "GrowthCampaignBudgetDaily",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "GrowthCampaignCreative",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "GrowthCampaignStatusHistory",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "GrowthProviderProspectHistory",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "LeadEnrolmentReveal",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "LeadEvent",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "LeadOnboardingRequest",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "PartnershipCode",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "PartnershipCodeRedemption",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "PartnershipProgram",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "RewardLot",
+      "zone": "MARKETPLACE",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Created by the Provider baseline migration but owned by MARKETPLACE in the pinned ownership map and not modelled in the Provider schema; carried, empty and unused by the Provider service (decision note 2026-12-27 section 1).",
+      "removal": "Option C (class G, founder decision): drop the table after zero-reader and zero-row proof on TEST and LIVE, a restore point and a tested rollback; delete this entry and its foreign key entries in the same change. Or the table is modelled/owned by the Provider (then this entry is stale and the gate fails).",
+      "expires": "2027-03-31"
+    }
+  ],
+  "foreignKeys": [
+    {
+      "table": "CmsPublishRun",
+      "constraint": "CmsPublishRun_documentId_fkey",
+      "companionOf": "CmsPublishRun",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table CmsPublishRun to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the CmsPublishRun table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "CmsPublishStaging",
+      "constraint": "CmsPublishStaging_documentId_fkey",
+      "companionOf": "CmsPublishStaging",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table CmsPublishStaging to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the CmsPublishStaging table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "CorporateLeadHistory",
+      "constraint": "CorporateLeadHistory_leadId_fkey",
+      "companionOf": "CorporateLeadHistory",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table CorporateLeadHistory to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the CorporateLeadHistory table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "GrowthAttributionDecision",
+      "constraint": "GrowthAttributionDecision_policyVersionId_fkey",
+      "companionOf": "GrowthAttributionDecision",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table GrowthAttributionDecision to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the GrowthAttributionDecision table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "GrowthCampaignBudgetDaily",
+      "constraint": "GrowthCampaignBudgetDaily_campaignId_fkey",
+      "companionOf": "GrowthCampaignBudgetDaily",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table GrowthCampaignBudgetDaily to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the GrowthCampaignBudgetDaily table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "GrowthCampaignCreative",
+      "constraint": "GrowthCampaignCreative_campaignId_fkey",
+      "companionOf": "GrowthCampaignCreative",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table GrowthCampaignCreative to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the GrowthCampaignCreative table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "GrowthCampaignStatusHistory",
+      "constraint": "GrowthCampaignStatusHistory_campaignId_fkey",
+      "companionOf": "GrowthCampaignStatusHistory",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table GrowthCampaignStatusHistory to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the GrowthCampaignStatusHistory table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "GrowthProviderProspectHistory",
+      "constraint": "GrowthProviderProspectHistory_prospectId_fkey",
+      "companionOf": "GrowthProviderProspectHistory",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table GrowthProviderProspectHistory to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the GrowthProviderProspectHistory table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "LeadEnrolmentReveal",
+      "constraint": "LeadEnrolmentReveal_requestId_fkey",
+      "companionOf": "LeadEnrolmentReveal",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table LeadEnrolmentReveal to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the LeadEnrolmentReveal table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "LeadEvent",
+      "constraint": "LeadEvent_leadId_fkey",
+      "companionOf": "LeadEvent",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table LeadEvent to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the LeadEvent table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "LeadOnboardingRequest",
+      "constraint": "LeadOnboardingRequest_leadId_fkey",
+      "companionOf": "LeadOnboardingRequest",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table LeadOnboardingRequest to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the LeadOnboardingRequest table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "PartnershipCode",
+      "constraint": "PartnershipCode_programId_fkey",
+      "companionOf": "PartnershipCode",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table PartnershipCode to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the PartnershipCode table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "PartnershipCodeRedemption",
+      "constraint": "PartnershipCodeRedemption_programId_fkey",
+      "companionOf": "PartnershipCodeRedemption",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table PartnershipCodeRedemption to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the PartnershipCodeRedemption table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "PartnershipProgram",
+      "constraint": "PartnershipProgram_campaignId_fkey",
+      "companionOf": "PartnershipProgram",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Foreign key of the carried table PartnershipProgram to a modelled parent; it goes when the table goes.",
+      "removal": "Removed with the PartnershipProgram table entry (Option C).",
+      "expires": "2027-03-31"
+    },
+    {
+      "table": "RewardLedgerEntry",
+      "constraint": "RewardLedgerEntry_lotId_fkey",
+      "companionOf": "RewardLot",
+      "owner": "provider-services owner (mshall)",
+      "reason": "RewardLedgerEntry (modelled) has a database foreign key to the carried table RewardLot, but the schema declares lotId as a plain String with no relation.",
+      "removal": "Dropped together with RewardLot by Option C, or removed when lotId gets a relation because RewardLot is modelled; delete this entry with the RewardLot entry.",
+      "expires": "2027-03-31"
+    }
+  ],
+  "indexes": [
+    {
+      "name": "NurseLabRelay_registrationId_idx",
+      "table": "NurseLabRelay",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Raw-SQL object of migration 00000000000001_baseline_supplement on modelled table NurseLabRelay that schema.prisma (derived from @kiorly/platform, not editable here) does not declare. Removing it from the supplement would drop a live index; it cannot be modelled additively in this repository.",
+      "removal": "The derived schema (generated from @kiorly/platform) models the object, or a reviewed additive migration changes it; then regenerate the schema, confirm migrate diff no longer reports it and delete this entry. Not removed by Option C.",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "PaymentIntent_status_createdAt_idx",
+      "table": "PaymentIntent",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Raw-SQL object of migration 00000000000001_baseline_supplement on modelled table PaymentIntent that schema.prisma (derived from @kiorly/platform, not editable here) does not declare. Removing it from the supplement would drop a live index; it cannot be modelled additively in this repository.",
+      "removal": "The derived schema (generated from @kiorly/platform) models the object, or a reviewed additive migration changes it; then regenerate the schema, confirm migrate diff no longer reports it and delete this entry. Not removed by Option C.",
+      "expires": "2027-03-31"
+    },
+    {
+      "name": "Provider_searchText_trgm",
+      "table": "Provider",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Raw-SQL object of migration 00000000000001_baseline_supplement on modelled table Provider that schema.prisma (derived from @kiorly/platform, not editable here) does not declare. Removing it from the supplement would drop a live index; it cannot be modelled additively in this repository.",
+      "removal": "The derived schema (generated from @kiorly/platform) models the object, or a reviewed additive migration changes it; then regenerate the schema, confirm migrate diff no longer reports it and delete this entry. Not removed by Option C.",
+      "expires": "2027-03-31"
+    }
+  ],
+  "columns": [
+    {
+      "table": "LabSiteOrder",
+      "column": "holdsRequest",
+      "owner": "provider-services owner (mshall)",
+      "reason": "Raw-SQL column of migration 00000000000001_baseline_supplement on modelled table LabSiteOrder; the partial unique index LabSiteOrder_serviceRequestId_open_key depends on it, and the derived schema does not declare it. Cannot be modelled additively in this repository.",
+      "removal": "The derived schema (generated from @kiorly/platform) models the object, or a reviewed additive migration changes it; then regenerate the schema, confirm migrate diff no longer reports it and delete this entry. Not removed by Option C.",
+      "expires": "2027-03-31"
+    }
+  ]
+}
