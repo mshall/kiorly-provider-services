@@ -1,6 +1,11 @@
 {
   "_doc": "Provider-owned zone map (W211, 24 Dec 2026): hand-written, additive companion to boundaries/generated/module-zones.json (which is generated and never edited by hand). Same shape as the marketplace classification.json so the R1-R6 scanner (kiorly-workspace tools/fitness/boundary-r1-r6.mjs) reads it as a further --classification; the first map that knows a module wins, so list this file AFTER the generated map. It only adds modules that no other map classifies; it carries no allow-list, no baseline and no exception.",
   "modules": {
+    "commercial-offers": {
+      "zone": "PROVIDER",
+      "note": "ADR-212 rule 2 commercial offers, decisions and exceptions (flag OFF): owns the CommercialOffer tables of this service (provider-only fragment commercial-offers.prisma, migration 00000000000004_commercial_offers); no write to a model another service owns",
+      "evidence": "CODE-READ"
+    },
     "i18n": {
       "zone": "PROVIDER",
       "note": "provider fr/es copy catalogue and locale gate (provider-copy.ts, provider-locale.ts). Imports only @kiorly/contracts, no Prisma access, no other module; imported only by provider modules (catalog, widget, provider-site-clinic, provider-site-nursing). Not the shared content-i18n library.",
