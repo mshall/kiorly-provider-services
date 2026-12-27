@@ -233,9 +233,9 @@
   {
    "table": "GrowthConfigVersion",
    "name": "GrowthConfigVersion_approver_required_check",
-   "definition": "CHECK (((status <> ALL (ARRAY['APPROVED'::text, 'ACTIVE'::text, 'SUPERSEDED'::text, 'ROLLED_BACK'::text])) OR (\"approvedBy\" IS NOT NULL) OR (ticket = 'PROPOSED_DEFAULT'::text))) NOT VALID",
-   "validated": false,
-   "note": "NOT VALID in the frozen supplement; an additive VALIDATE migration is pending in another PR. That PR must flip validated to true here in the same change (reviewed edit)."
+   "definition": "CHECK (((status <> ALL (ARRAY['APPROVED'::text, 'ACTIVE'::text, 'SUPERSEDED'::text, 'ROLLED_BACK'::text])) OR (\"approvedBy\" IS NOT NULL) OR (ticket = 'PROPOSED_DEFAULT'::text)))",
+   "validated": true,
+   "note": "Validated by additive migration 20271227900002_growth_config_version_validate_approver_check (was NOT VALID in the frozen supplement)."
   },
   {
    "table": "GrowthConfigVersion",

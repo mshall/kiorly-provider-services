@@ -229,6 +229,9 @@ jobs:
         if: matrix.shard == 1
         env:
           VERTICAL_BACKFILL_TEST_PG: postgresql://postgres:postgres@127.0.0.1:5433/postgres
+      - run: node --test scripts/growth-config-validate.test.mjs   # AH-C2 criterion 7: VALIDATE CONSTRAINT migration, passes on conforming data, fails loudly on a violating row (synthetic, throwaway database)
+        env:
+          GROWTH_VALIDATE_TEST_PG: postgresql://postgres:postgres@127.0.0.1:5433/postgres
       - run: node --test scripts/vertical-booking-replay.test.mjs   # D09 wave 6 P5 G4 (W532): replay against the throwaway Postgres service (dry-run default, newer-wins, tenant isolation, idempotence, conflicts) and the kill-mutation checks
         if: matrix.shard == 1
         env:
