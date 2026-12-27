@@ -7,3 +7,4 @@
 /scripts/migrate-diff-gate.mjs @mshall
 /scripts/migrate-diff-gate.test.mjs @mshall
 /scripts/fixtures/migrate-diff-expected.sql @mshall
+/scripts/fixtures/migrate-diff-ownership-map.json @mshall

@@ -7,17 +7,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { checkOwnership, checkRows, loadExceptions, obtainDiff, PINNED_KEYS_SHA256 } from './migrate-diff-gate.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const GATE = path.join(HERE, 'migrate-diff-gate.mjs');
 const EXC = path.join(HERE, 'ratchet', 'migrate-diff-exceptions.json');
+const MAP = path.join(HERE, 'fixtures', 'migrate-diff-ownership-map.json');
 const FIXTURE = fs.readFileSync(path.join(HERE, 'fixtures', 'migrate-diff-expected.sql'), 'utf8');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'c7-gate-'));
 let n = 0;
 const put = (text) => { const f = path.join(tmp, `f${n += 1}`); fs.writeFileSync(f, text); return f; };
-const run = ({ diff, exceptions = EXC, today = '2026-12-28' }) => {
-  const args = [GATE, '--diff-file', diff, '--exceptions', exceptions, '--today', today];
+const run = ({ diff, exceptions = EXC, today = '2026-12-28', map = MAP, schema }) => {
+  const args = [GATE, '--diff-file', diff, '--exceptions', exceptions, '--today', today, '--ownership-map', map, ...(schema ? ['--schema', schema] : [])];
   const r = spawnSync(process.execPath, args, { encoding: 'utf8' });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 };
@@ -107,47 +109,152 @@ test('a missing owner fails', () => {
   assert.notEqual(run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.owner = ''; }) }).code, 0);
 });
 
+const entry = (name) => ({ name, zone: 'MARKETPLACE', owner: 'o', reason: 'a reason', removal: 'a removal', expires: '2027-03-31' });
+
 test('count assertion: a list longer than its declared counts fails', () => {
-  const ex = withExc((e) => { e.tables.push('SomeOtherTable'); });
+  const ex = withExc((e) => { e.tables.push(entry('SomeOtherTable')); });
   const r = run({ diff: put(`${FIXTURE}\n-- DropTable\nDROP TABLE "SomeOtherTable";\n`), exceptions: ex });
   assert.notEqual(r.code, 0);
   assert.match(r.out, /count/i);
 });
 
 test('ceiling: raising the declared count together with the list still fails (the list may only shrink)', () => {
-  const ex = withExc((e) => { e.tables.push('SomeOtherTable'); e.expectedCounts.tables = 16; e.expectedCounts.total = 35; });
+  const ex = withExc((e) => { e.tables.push(entry('SomeOtherTable')); e.expectedCounts.tables = 16; e.expectedCounts.total = 35; });
   const r = run({ diff: put(`${FIXTURE}\n-- DropTable\nDROP TABLE "SomeOtherTable";\n`), exceptions: ex });
   assert.notEqual(r.code, 0);
   assert.match(r.out, /ceiling/i);
 });
 
+test('same-size name swap fails: one carried table replaced by another in the list AND in the diff', () => {
+  const ex = withExc((e) => { e.tables.find((t) => t.name === 'RewardLot').name = 'SomeOtherTable'; e.foreignKeys.find((f) => f.constraint === 'RewardLedgerEntry_lotId_fkey').companionOf = 'SomeOtherTable'; });
+  const r = run({ diff: put(FIXTURE.replace('DROP TABLE "RewardLot"', 'DROP TABLE "SomeOtherTable"')), exceptions: ex });
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /pinned digest/i);
+});
+
+test('same-size swap of an index name fails the pinned digest too', () => {
+  const ex = withExc((e) => { e.indexes[0].name = 'Other_idx'; });
+  const r = run({ diff: put(FIXTURE.replace('DROP INDEX "NurseLabRelay_registrationId_idx"', 'DROP INDEX "Other_idx"')), exceptions: ex });
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /pinned digest/i);
+});
+
 test('wildcards, patterns and odd names are refused', () => {
   for (const bad of ['Growth*', 'Lead%', 'Lead.*', 'a b', '']) {
-    const r = run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.tables[0] = bad; }) });
+    const r = run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.tables[0].name = bad; }) });
     assert.notEqual(r.code, 0, bad);
     assert.match(r.out, /name|wildcard|pattern/i);
   }
 });
 
-test('duplicate names in the list are refused', () => {
-  assert.notEqual(run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.indexes.push(e.indexes[0]); e.expectedCounts.indexes = 4; e.expectedCounts.total = 35; }) }).code, 0);
+test('duplicate entries are refused', () => {
+  assert.notEqual(run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.indexes.push({ ...e.indexes[0] }); e.expectedCounts.indexes = 4; e.expectedCounts.total = 35; }) }).code, 0);
 });
 
-test('an unknown key in the exception file is refused', () => {
+test('an unknown key (top level or per entry) in the exception file is refused', () => {
   assert.notEqual(run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.ignore = ['.*']; }) }).code, 0);
+  assert.notEqual(run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.tables[0].ignore = true; }) }).code, 0);
 });
 
-test('a missing diff file or a failing prisma run fails closed', () => {
+test('every entry needs owner, reason, removal and expires: a missing or empty field fails (every group, every field)', () => {
+  const groups = ['tables', 'foreignKeys', 'indexes', 'columns'];
+  for (const g of groups) for (const f of ['owner', 'reason', 'removal', 'expires']) {
+    for (const how of ['delete', 'empty']) {
+      const ex = withExc((e) => { if (how === 'delete') delete e[g][0][f]; else e[g][0][f] = ''; });
+      const r = run({ diff: put(FIXTURE), exceptions: ex });
+      assert.notEqual(r.code, 0, `${g}.${f} ${how}`);
+      assert.match(r.out, new RegExp(`${f}`), `${g}.${f} ${how}`);
+    }
+  }
+});
+
+test('an expired or later-than-list entry expiry fails', () => {
+  assert.notEqual(run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.indexes[1].expires = '2026-12-01'; }) }).code, 0);
+  const late = run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.columns[0].expires = '2028-01-01'; }) });
+  assert.notEqual(late.code, 0);
+  assert.match(late.out, /later than/);
+});
+
+test('a foreign key must name a listed table as companionOf', () => {
+  assert.notEqual(run({ diff: put(FIXTURE), exceptions: withExc((e) => { e.foreignKeys[0].companionOf = 'NotListed'; }) }).code, 0);
+});
+
+test('a missing diff file fails closed; empty output is not an empty-migration marker', () => {
   assert.notEqual(run({ diff: path.join(tmp, 'does-not-exist') }).code, 0);
-  assert.notEqual(run({ diff: put('') }).code, 0, 'empty output is not an empty-migration marker');
+  assert.notEqual(run({ diff: put('') }).code, 0);
 });
 
-test('the committed exception file satisfies its own counts', () => {
+test('ownership: a carried table that becomes modelled in schema.prisma fails (red first)', () => {
+  const schema = put('model Foo {\n  id String @id\n}\nmodel LeadEvent {\n  id String @id\n}\n');
+  const r = run({ diff: put(FIXTURE), schema });
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /LeadEvent is now modelled/);
+  assert.equal(run({ diff: put(FIXTURE), schema: put('model Foo {\n  id String @id\n}\n') }).code, 0);
+});
+
+test('ownership: a carried table owned by PROVIDER or ALL in the pinned map fails (red first)', () => {
+  for (const owner of ['PROVIDER', 'ALL']) {
+    const m = JSON.parse(fs.readFileSync(MAP, 'utf8')); m.RewardLot = owner;
+    const r = run({ diff: put(FIXTURE), map: put(JSON.stringify(m)) });
+    assert.notEqual(r.code, 0, owner);
+    assert.match(r.out, new RegExp(`RewardLot is owned by ${owner}`));
+  }
+});
+
+test('ownership: a map that disagrees with the entry zone, or lacks the table, fails', () => {
+  const m = JSON.parse(fs.readFileSync(MAP, 'utf8')); m.CmsPublishRun = 'MARKETPLACE'; delete m.PartnershipCode;
+  const r = run({ diff: put(FIXTURE), map: put(JSON.stringify(m)) });
+  assert.notEqual(r.code, 0);
+  assert.match(r.out, /CmsPublishRun: ownership map says/);
+  assert.match(r.out, /PartnershipCode: ownership map says/);
+});
+
+test('ownership: a missing map fails closed', () => {
+  assert.notEqual(run({ diff: put(FIXTURE), map: path.join(tmp, 'no-map.json') }).code, 0);
+});
+
+test('row check: any row in a carried table fails; zero passes; a failing query fails closed (red first)', async () => {
+  const tables = exc().tables;
+  assert.deepEqual(await checkRows(tables, async () => [{ n: 0 }]), []);
+  const one = await checkRows(tables, async (sql) => [{ n: sql.includes('"LeadEvent"') ? 3 : 0 }]);
+  assert.equal(one.length, 1);
+  assert.match(one[0], /LeadEvent holds 3 row/);
+  const boom = await checkRows(tables, async () => { throw new Error('relation does not exist'); });
+  assert.equal(boom.length, tables.length);
+  assert.match(boom[0], /row count failed/);
+  assert.match((await checkRows(tables, async () => []))[0], /could not be read/);
+});
+
+test('checkOwnership unit: clean on the committed list and the fixture map', () => {
+  assert.deepEqual(checkOwnership(exc().tables, JSON.parse(fs.readFileSync(MAP, 'utf8')), 'model Foo {\n}\n'), []);
+});
+
+test('prisma7 failure branches fail closed (stubbed spawn)', () => {
+  const env = { DATABASE_URL: 'postgresql://x' };
+  assert.throws(() => obtainDiff({ env: {}, spawn: () => ({ status: 0, stdout: 'x' }) }), /DATABASE_URL/);
+  assert.throws(() => obtainDiff({ env, spawn: () => ({ status: 1, stdout: '', stderr: 'boom' }) }), /failed \(exit 1\)/);
+  assert.throws(() => obtainDiff({ env, spawn: () => ({ status: null, error: new Error('ENOENT') }) }), /could not run/);
+  assert.equal(obtainDiff({ env, spawn: () => ({ status: 0, stdout: 'diff' }) }), 'diff');
+});
+
+test('the committed exception file satisfies its own counts, digest and expiry', () => {
   const e = exc();
-  assert.equal(e.tables.length, e.expectedCounts.tables);
-  assert.equal(e.foreignKeys.length, e.expectedCounts.foreignKeys);
-  assert.equal(e.indexes.length, e.expectedCounts.indexes);
-  assert.equal(e.columns.length, e.expectedCounts.columns);
-  assert.equal(e.tables.length + e.foreignKeys.length + e.indexes.length + e.columns.length, e.expectedCounts.total);
+  const r = loadExceptions(JSON.stringify(e), '2026-12-28');
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.total, 34);
+  assert.match(PINNED_KEYS_SHA256, /^[0-9a-f]{64}$/);
   assert.equal(e.expires, '2027-03-31');
+});
+
+test('wiring: the gate step is in the required job build-and-boot-smoke after migrate deploy, and these tests run in no-copies', () => {
+  const ci = fs.readFileSync(path.join(HERE, '..', '.github', 'workflows', 'ci.yml'), 'utf8');
+  const job = (name) => { const m = new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z0-9-]*:\\n|$)`).exec(ci); assert.ok(m, `job ${name}`); return m[1]; };
+  const smoke = job('build-and-boot-smoke');
+  const iDeploy = smoke.indexOf('npx prisma7 migrate deploy');
+  const iGate = smoke.indexOf('run: node scripts/migrate-diff-gate.mjs');
+  assert.ok(iDeploy > -1 && iGate > iDeploy, 'gate step after migrate deploy');
+  assert.ok(!/continue-on-error|\|\| true/.test(smoke), 'no soft-fail in the job');
+  assert.match(job('no-copies'), /node --test scripts\/migrate-diff-gate\.test\.mjs/);
+  const req = /ci-required:[\s\S]*?needs: \[([^\]]*)\]/.exec(ci);
+  assert.ok(req && req[1].includes('build-and-boot-smoke') && req[1].includes('no-copies'), 'both jobs are in ci-required needs');
 });

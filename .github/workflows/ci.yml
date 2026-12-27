@@ -169,7 +169,7 @@ jobs:
         working-directory: apps/api
       # AH-C2 criterion 7 (Option B strict, coordinator decision 28 Dec 2026): `prisma migrate diff` from the migrated database to schema.prisma may report ONLY the fixed, expiring exception list
       # (scripts/ratchet/migrate-diff-exceptions.json: 15 ledger-only tables + FKs + 4 supplement objects). Runs inside this REQUIRED job (in `ci-required` through its needs): no new job, no new check name.
-      - name: migrate diff gate (criterion 7, scoped to Provider-owned models)
+      - name: migrate diff gate (criterion 7, full derived schema)
         run: node scripts/migrate-diff-gate.mjs
       - name: Boot smoke
         run: node scripts/smoke.mjs
