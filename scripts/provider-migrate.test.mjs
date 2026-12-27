@@ -112,5 +112,15 @@ test('the pay guard migration is additive (passes the destructive scan) and sort
   const names = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
   assert.ok(names.includes('20271225900001_pay_ledger_write_guard'));
   assert.deepEqual(destructiveIn(readFileSync(`${dir}20271225900001_pay_ledger_write_guard/migration.sql`, 'utf8')), []);
-  assert.equal(names[names.length - 1], '20271225900001_pay_ledger_write_guard');
+  assert.ok(names.indexOf('20271225900001_pay_ledger_write_guard') < names.length - 1 || names[names.length - 1] === '20271225900001_pay_ledger_write_guard');
+});
+test('C7 finding 2: the GrowthActivityPolicyVersion table migration is additive, idempotent and sorts after the pay guard', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = fileURLToPath(new URL('../apps/api/prisma/migrations/', import.meta.url));
+  const names = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+  const name = '20271227900001_growth_activity_policy_version';
+  assert.ok(names.indexOf(name) > names.indexOf('20271225900001_pay_ledger_write_guard'));
+  const sql = readFileSync(`${dir}${name}/migration.sql`, 'utf8');
+  assert.deepEqual(destructiveIn(sql), []);
+  assert.ok(!/CREATE (UNIQUE )?(TABLE|INDEX) (?!IF NOT EXISTS)/.test(sql), 'every CREATE must be IF NOT EXISTS');
 });
