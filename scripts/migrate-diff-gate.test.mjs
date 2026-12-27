@@ -269,11 +269,15 @@ const runChecks = (rowsFile) => {
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 };
 
-test('CHECK fixture: 116 entries, count asserted, the one NOT VALID entry is the pending-validation constraint', () => {
+test('CHECK fixture: 116 entries, count asserted, every entry validated after the approver-check migration', () => {
   const fx = JSON.parse(CHK_RAW);
   assert.equal(fx.count, 116);
   assert.equal(fx.constraints.length, 116);
-  assert.deepEqual(fx.constraints.filter((c) => !c.validated).map((c) => `${c.table}.${c.name}`), ['GrowthConfigVersion.GrowthConfigVersion_approver_required_check']);
+  assert.deepEqual(fx.constraints.filter((c) => !c.validated).map((c) => `${c.table}.${c.name}`), []);
+  const g = fx.constraints.find((c) => c.table === 'GrowthConfigVersion' && c.name === 'GrowthConfigVersion_approver_required_check');
+  assert.ok(g, 'the approver check entry is present');
+  assert.equal(g.validated, true);
+  assert.ok(!/NOT VALID\s*$/.test(g.definition), 'the validated definition has no NOT VALID suffix');
   assert.deepEqual(judgeChecks(cleanChecks(), CHK_RAW), []);
 });
 
@@ -296,13 +300,16 @@ test('a CHECK with a drifted definition fails', () => {
   assert.match(r.out, /CHECK definition drift/);
 });
 
-test('a CHECK whose validated flag differs fails (NOT VALID appearing or being validated without the fixture edit)', () => {
+test('a CHECK whose validated flag or definition differs fails (a validated check reported NOT VALID, or a NOT VALID definition)', () => {
   const r1 = runChecks(withChecks((rows) => { rows.find((x) => x.name === 'CommissionOrgRateLink_product_chk').validated = false; }));
   assert.notEqual(r1.code, 0);
   assert.match(r1.out, /validated flag drift/);
-  const r2 = runChecks(withChecks((rows) => { const g = rows.find((x) => x.name === 'GrowthConfigVersion_approver_required_check'); g.validated = true; }));
+  const r2 = runChecks(withChecks((rows) => { const g = rows.find((x) => x.name === 'GrowthConfigVersion_approver_required_check'); g.validated = false; }));
   assert.notEqual(r2.code, 0);
   assert.match(r2.out, /validated flag drift on GrowthConfigVersion\.GrowthConfigVersion_approver_required_check/);
+  const r3 = runChecks(withChecks((rows) => { const g = rows.find((x) => x.name === 'GrowthConfigVersion_approver_required_check'); g.definition += ' NOT VALID'; }));
+  assert.notEqual(r3.code, 0);
+  assert.match(r3.out, /CHECK definition drift on GrowthConfigVersion\.GrowthConfigVersion_approver_required_check/);
 });
 
 test('an extra CHECK and a dropped CHECK both fail', () => {
