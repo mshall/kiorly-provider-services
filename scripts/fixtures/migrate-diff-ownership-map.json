@@ -1,0 +1,19 @@
+{
+  "CmsPublishRun": "PLATFORM",
+  "CmsPublishStaging": "PLATFORM",
+  "CorporateLeadHistory": "MARKETPLACE",
+  "GrowthAttributionDecision": "MARKETPLACE",
+  "GrowthCampaignBudgetDaily": "MARKETPLACE",
+  "GrowthCampaignCreative": "MARKETPLACE",
+  "GrowthCampaignStatusHistory": "MARKETPLACE",
+  "GrowthProviderProspectHistory": "MARKETPLACE",
+  "LeadEnrolmentReveal": "MARKETPLACE",
+  "LeadEvent": "MARKETPLACE",
+  "LeadOnboardingRequest": "MARKETPLACE",
+  "PartnershipCode": "MARKETPLACE",
+  "PartnershipCodeRedemption": "MARKETPLACE",
+  "PartnershipProgram": "MARKETPLACE",
+  "RewardLot": "MARKETPLACE",
+  "Provider": "PROVIDER",
+  "LabSiteOrder": "PROVIDER"
+}
