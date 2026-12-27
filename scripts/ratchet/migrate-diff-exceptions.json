@@ -1,0 +1,49 @@
+{
+  "$comment": "AH-C2 criterion 7, Option B strict (coordinator decision 28 Dec 2026). The ONLY differences `prisma migrate diff` may report between the migration ledger and apps/api/prisma/schema.prisma. Exact names, no wildcards, count assertions, expiry. The list may only shrink: scripts/migrate-diff-gate.mjs hard-codes the ceilings, rejects an expired list and rejects a stale entry (an exception the diff no longer reports must be deleted). Option C (dropping the 15 tables) is founder-only and not decided here; the expiry is its removal condition.",
+  "version": 1,
+  "owner": "provider-services owner (mshall)",
+  "expires": "2027-03-31",
+  "expectedCounts": { "tables": 15, "foreignKeys": 15, "indexes": 3, "columns": 1, "total": 34 },
+  "tables": [
+    "CmsPublishRun",
+    "CmsPublishStaging",
+    "CorporateLeadHistory",
+    "GrowthAttributionDecision",
+    "GrowthCampaignBudgetDaily",
+    "GrowthCampaignCreative",
+    "GrowthCampaignStatusHistory",
+    "GrowthProviderProspectHistory",
+    "LeadEnrolmentReveal",
+    "LeadEvent",
+    "LeadOnboardingRequest",
+    "PartnershipCode",
+    "PartnershipCodeRedemption",
+    "PartnershipProgram",
+    "RewardLot"
+  ],
+  "foreignKeys": [
+    { "table": "CmsPublishRun", "constraint": "CmsPublishRun_documentId_fkey" },
+    { "table": "CmsPublishStaging", "constraint": "CmsPublishStaging_documentId_fkey" },
+    { "table": "CorporateLeadHistory", "constraint": "CorporateLeadHistory_leadId_fkey" },
+    { "table": "GrowthAttributionDecision", "constraint": "GrowthAttributionDecision_policyVersionId_fkey" },
+    { "table": "GrowthCampaignBudgetDaily", "constraint": "GrowthCampaignBudgetDaily_campaignId_fkey" },
+    { "table": "GrowthCampaignCreative", "constraint": "GrowthCampaignCreative_campaignId_fkey" },
+    { "table": "GrowthCampaignStatusHistory", "constraint": "GrowthCampaignStatusHistory_campaignId_fkey" },
+    { "table": "GrowthProviderProspectHistory", "constraint": "GrowthProviderProspectHistory_prospectId_fkey" },
+    { "table": "LeadEnrolmentReveal", "constraint": "LeadEnrolmentReveal_requestId_fkey" },
+    { "table": "LeadEvent", "constraint": "LeadEvent_leadId_fkey" },
+    { "table": "LeadOnboardingRequest", "constraint": "LeadOnboardingRequest_leadId_fkey" },
+    { "table": "PartnershipCode", "constraint": "PartnershipCode_programId_fkey" },
+    { "table": "PartnershipCodeRedemption", "constraint": "PartnershipCodeRedemption_programId_fkey" },
+    { "table": "PartnershipProgram", "constraint": "PartnershipProgram_campaignId_fkey" },
+    { "table": "RewardLedgerEntry", "constraint": "RewardLedgerEntry_lotId_fkey" }
+  ],
+  "indexes": [
+    "NurseLabRelay_registrationId_idx",
+    "PaymentIntent_status_createdAt_idx",
+    "Provider_searchText_trgm"
+  ],
+  "columns": [
+    { "table": "LabSiteOrder", "column": "holdsRequest" }
+  ]
+}

@@ -94,6 +94,7 @@ jobs:
         env:
           RATCHET_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: node scripts/historical-artifacts-guard.mjs --report reports/historical-artifacts.md
+      - run: node --test scripts/migrate-diff-gate.test.mjs   # AH-C2 criterion 7: migrate diff gate negative tests (extra table, changed constraint, unlisted index, expired list; offline)
       - run: node scripts/historical-artifacts-guard.test.mjs   # mutation proofs: edit, replace, remove, move, symlink, new split file, record/baseline/flag edits, base comparison
       - run: node scripts/duplicate-guard.test.mjs   # negative fixtures: new duplicate with equal total, total above ceiling, baseline raise, removal, corrupt baseline, migrations pinned
       - run: bash scripts/g02-network-audit.test.sh   # G02 network audit matches request URLs only (a file name that contains the Marketplace name is not a contact)
@@ -166,6 +167,10 @@ jobs:
       - name: Apply migrations (fresh baseline)
         run: npx prisma7 migrate deploy
         working-directory: apps/api
+      # AH-C2 criterion 7 (Option B strict, coordinator decision 28 Dec 2026): `prisma migrate diff` from the migrated database to schema.prisma may report ONLY the fixed, expiring exception list
+      # (scripts/ratchet/migrate-diff-exceptions.json: 15 ledger-only tables + FKs + 4 supplement objects). Runs inside this REQUIRED job (in `ci-required` through its needs): no new job, no new check name.
+      - name: migrate diff gate (criterion 7, scoped to Provider-owned models)
+        run: node scripts/migrate-diff-gate.mjs
       - name: Boot smoke
         run: node scripts/smoke.mjs
         env:
