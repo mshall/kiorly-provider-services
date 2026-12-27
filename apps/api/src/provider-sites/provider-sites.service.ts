@@ -25,7 +25,11 @@ export interface ContextPort {
   offeringLabels?(site: SiteRecord, model: SiteModel): Promise<ReadonlyArray<{ ref: string; label: I18nText }>>;
 }
 /** Fresh role lookup. Called at the start of a protected action and again right before the commit, so a revoked permission stops a publish in flight. Return null for "no longer a member". */
-export interface AccessPort { currentRoles(sub: string, site: SiteRecord): Promise<readonly SiteRole[] | null> }
+export interface AccessPort {
+  currentRoles(sub: string, site: SiteRecord): Promise<readonly SiteRole[] | null>;
+  /** V6 B14: the products this member may publish on this site. null = not narrowed. */
+  publishableProducts?(sub: string, site: SiteRecord): Promise<ReadonlySet<ProductKey> | null>;
+}
 
 export interface SitesConfig { previewSecrets: ReadonlyArray<string>; policyFor?: (site: SiteRecord) => SitePolicy | Promise<SitePolicy>; historyLimit?: number }
 const HISTORY_DEFAULT = 50;
@@ -58,6 +62,18 @@ export class ProviderSitesService {
     }
     if (!mayPerform(a, action, site)) throw new SitesError('FORBIDDEN', `${action} not permitted`, { action });
     return a;
+  }
+  /** V6 B14: publishing, restoring or withdrawing changes every product of the models involved, so the member needs the right for each. Read fresh, right before the write. */
+  private async requireProducts(actor: SiteActor, site: SiteRecord, models: ReadonlyArray<SiteModel>): Promise<void> {
+    if (actor.ops || actor.system || !this.access.publishableProducts) return;
+    const allowed = await this.access.publishableProducts(actor.sub, site);
+    if (allowed === null) return;
+    const missing = [...new Set(models.flatMap((m) => m.products.filter((p) => p.enabled).map((p) => p.product)))].filter((p) => !allowed.has(p));
+    if (missing.length) throw new SitesError('FORBIDDEN', 'you may not publish every product on this site', { action: 'PUBLISH_PRODUCT', products: missing });
+  }
+  private async liveModel(siteId: string): Promise<SiteModel[]> {
+    const live = await this.repo.getLive(siteId);
+    return live ? [(await this.rev(siteId, live.revisionId)).model] : [];
   }
   private async event(siteId: string, event: string, actor: string, revisionId: string | null, detail?: Record<string, unknown>) { await this.repo.addEvent({ siteId, revisionId, event, actor, detail: detail ?? null }); }
   private async rev(siteId: string, revisionId: string): Promise<RevisionRecord> {
@@ -206,6 +222,7 @@ export class ProviderSitesService {
     const blockers = await this.publishBlockers(site, r.model);
     if (blockers.length) throw new SitesError('PUBLISH_BLOCKED', 'publish is blocked', { blockers });
     const live = await this.repo.getLive(site.siteId);
+    await this.requireProducts(actor, site, [r.model, ...(await this.liveModel(site.siteId))]);
     await this.require(actor, action, site); // permission revoked while we validated: nothing has been written yet
     let committed;
     try { committed = await this.repo.commitPublish({ siteId: site.siteId, revisionId: r.revisionId, expectedRevisionVersion: r.version, expectedLiveVersion: live?.version ?? null, publisherSub: actor.sub, publishKey, now: this.clock().toISOString() }); }
@@ -255,6 +272,7 @@ export class ProviderSitesService {
 
   async unpublish(actor: SiteActor, siteId: string): Promise<{ unpublished: boolean; purged: string[]; publicationVersion: number | null }> {
     const site = await this.siteFor(actor, siteId); await this.require(actor, 'UNPUBLISH', site);
+    await this.requireProducts(actor, site, await this.liveModel(siteId));
     const live = await this.repo.getLive(siteId);
     if (live) { try { await this.repo.clearLive({ siteId, expectedLiveVersion: live.version }); } catch (e) { if (e instanceof RevisionConflictError) throw new SitesError('VERSION_CONFLICT', 'someone else changed this site; reload and retry'); throw e; } await this.event(siteId, 'UNPUBLISHED', actor.sub, live.revisionId); }
     // Public content goes first (pointer cleared above); the registry step then invalidates caches, sitemap and assets via the purge tags. Existing records and obligations are untouched.

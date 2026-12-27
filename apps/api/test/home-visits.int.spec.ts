@@ -342,7 +342,7 @@ describe('Rev 2.3 home visits: KXMHV01-10, KXMPAY07, KXMOP12 (extended fake Kior
       for (const n of needles) expect(all).not.toContain(n);
       // the encrypted columns hold ciphertext only
       for (const r of await c.prisma.patientAddress.findMany()) expect(r.addressEnc).not.toContain('Secret');
-      const ev = await c.prisma.analyticsEvent.findMany({ where: { district: { not: null } } });
+      const ev = (await c.prisma.outboxEvent.findMany({ where: { type: 'analytics.event.recorded.v1' } })).map((r) => r.payload as any).filter((p) => p.district != null);
       expect(ev.length).toBeGreaterThan(0); expect(ev.every((e) => /^[a-z0-9-]+$/.test(e.district!))).toBe(true);
     });
 
@@ -352,7 +352,7 @@ describe('Rev 2.3 home visits: KXMHV01-10, KXMPAY07, KXMOP12 (extended fake Kior
       for (const bad of [{ district: STREET }, { district: 'Maadi, 12 Street' }, { line1: 'x' }, { address: 'x' }, { lat: '30.1' }, { lng: '31.2' }, { careType: 'NURSE_X' }, { serviceLocation: 'MOON' }]) expect((await post(bad)).status).toBe(400);
       const id = await book();
       await c.webhook('CHECKED_IN', { externalReference: id }); await c.webhook('COMPLETED', { externalReference: id });
-      const att = await c.prisma.analyticsEvent.findFirstOrThrow({ where: { name: 'visit_attended' } });
+      const att = (await c.prisma.outboxEvent.findMany({ where: { type: 'analytics.event.recorded.v1' } })).map((r) => r.payload as any).find((p) => p.action === 'visit_attended');
       expect(att).toMatchObject({ careType: 'HOME_NURSING', serviceLocation: 'HOME', district: 'maadi' });
     });
   });

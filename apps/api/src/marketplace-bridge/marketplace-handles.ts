@@ -1,4 +1,6 @@
 import { SVC } from '@kiorly/platform/common/ports/service-handles';
+import type { GrowthOwnerPort } from '@kiorly/platform/common/ports/growth-owner.port';
+import type { ReviewsPublicPort } from '@kiorly/platform/common/ports/reviews-public.port';
 
 /**
  * Types of the marketplace-owned service handles that provider code injects (`ServiceHandles[key]`). In the monolith the owning marketplace module augments this
@@ -6,8 +8,8 @@ import { SVC } from '@kiorly/platform/common/ports/service-handles';
  * Adding a method here is a contract change with the marketplace owner (see docs/SEPARATION_BRIDGE.md).
  */
 export interface AvailabilityHandle {
-  publicDecision(market: string, o?: { district?: string; providerId?: string; [k: string]: unknown }): Promise<Record<string, any>>;
-  assertBookingOpen(market: string, o?: { district?: string }): Promise<void>;
+  publicDecision(market: string, o?: { district?: string; providerId?: string; mode?: string; operationClass?: string; product?: string; [k: string]: unknown }): Promise<Record<string, any>>;
+  assertBookingOpen(market: string, o?: { district?: string; mode?: string; operationClass?: string; product?: string }): Promise<void>;
 }
 export interface PassportLaunchHandle { assertAllowed(scope: Record<string, unknown>, ...rest: unknown[]): Promise<void> }
 export interface TrustHandle {
@@ -38,6 +40,8 @@ declare module '@kiorly/platform/common/ports/service-handles' {
     configReaders: ConfigReadersHandle;
     policyNow: PolicyNowHandle;
     fraudScorer: FraudScorerHandle;
+    growthOwner: GrowthOwnerPort;
+    reviewsPublic: ReviewsPublicPort;
   }
 }
 
@@ -51,4 +55,6 @@ export const BRIDGED_HANDLES: Record<string, { token: symbol; methods: Record<st
   surgicalCare: { token: SVC.surgicalCare, methods: { registerSchedule: 'ignore' } },
   records: { token: SVC.records, methods: { upload: 'deny' } },
   configReaders: { token: SVC.configReaders, methods: { record: 'ignore' } },
+  growthOwner: { token: SVC.growthOwner, methods: { slugSnapshot: 'deny', widgetPolicy: 'deny' } },
+  reviewsPublic: { token: SVC.reviewsPublic, methods: { publicSummary: 'deny', orgFeedback: 'deny' } },
 };

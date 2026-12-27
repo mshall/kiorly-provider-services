@@ -25,7 +25,9 @@ export class FixtureWorld implements ContextPort, AccessPort {
   prerequisites: Array<{ code: string; fixLink: string }> = [];
   roles = new Map<string, readonly SiteRole[] | null>();
   contextCalls = 0;
-  async publishContext(_s: SiteRecord, _m: SiteModel): Promise<PublishContext> { this.contextCalls++; return { entitledModules: new Set(this.entitled), consentedMedia: new Set(this.consented), prerequisites: [...this.prerequisites] }; }
+  /** V6 B15: nobody is approved until a test says so. */
+  approvedPractitioners = new Set<string>();
+  async publishContext(_s: SiteRecord, _m: SiteModel): Promise<PublishContext> { this.contextCalls++; return { entitledModules: new Set(this.entitled), consentedMedia: new Set(this.consented), prerequisites: [...this.prerequisites], approvedPractitioners: new Set(this.approvedPractitioners) }; }
   async currentRoles(sub: string): Promise<readonly SiteRole[] | null> { return this.roles.has(sub) ? this.roles.get(sub)! : []; }
   grant(sub: string, roles: readonly SiteRole[] | null) { this.roles.set(sub, roles); }
 }

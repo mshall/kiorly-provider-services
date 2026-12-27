@@ -1,3 +1,4 @@
+import type { PractitionerGate } from '../provider-sites/provider-sites-public';
 import type { JourneyState } from '../provider-sites/provider-sites-public';
 import type { Window, PriorVisit, SlotRow } from './clinic-site-core';
 
@@ -13,7 +14,7 @@ export interface FeeEntry {
 export interface ProviderRow {
   providerId: string; clinicId: string; clinicianId: string; status: string; market: string;
   nameEn: string | null; nameAr: string | null; clinicNameEn: string | null; clinicNameAr: string | null; specialty: string | null; languages: string[];
-  addressEn: string | null; addressAr: string | null; nextSlotAt: string | null; cancellationPolicy: string | null; fees: FeeEntry[];
+  addressEn: string | null; addressAr: string | null; nextSlotAt: string | null; cancellationPolicy: string | null; fees: FeeEntry[]; /** Organisation that owns the listing, for per-organisation switches. Never shown. */ tenantId?: string | null;
 }
 /** A snapshot of the booking in the booking system (BookingIntent). The appointment itself lives in the Clinic. */
 export interface BookingSnapshot {
@@ -79,11 +80,15 @@ export interface ClinicSiteStore {
   updateBooking(requestId: string, expectedVersion: number, patch: Partial<Omit<SiteBookingRecord, 'requestId' | 'siteId' | 'version' | 'createdAt'>>): Promise<SiteBookingRecord>;
   listByOwner(siteId: string, ownerSub: string): Promise<SiteBookingRecord[]>;
   listOpen(limit: number): Promise<SiteBookingRecord[]>;
+  /** Newest first. For the staff worklist. */
+  listBySite(siteId: string, limit: number): Promise<SiteBookingRecord[]>;
 }
 
 /** Facts about the site that only the registry knows. */
 export interface SiteFacts { siteServes: boolean; canonicalHost: string | null; hostOrigin: 'INCLUDED' | 'CUSTOM'; slug: string; locale: string }
 export interface ClinicSiteDeps {
+  /** V6 B15: a practitioner is shown or bookable on a site only while their affiliation is approved. */
+  practitioners: PractitionerGate;
   backend: ClinicSiteBackend; store: ClinicSiteStore;
   siteFacts(siteId: string): Promise<SiteFacts | null>;
   /** Direct commission is zero unless an explicit agreement says otherwise. */

@@ -1,5 +1,7 @@
+import { PortRegistry, PortUnavailableError } from '@kiorly/platform/service-ports/service-ports-public';
 import { createCtx, futureSlot, seedProvider, TestCtx } from './harness';
 import { BookingService } from '../src/booking/booking-public';
+import { CatalogService } from '../src/catalog/catalog-public';
 import { canTransition, EDGES, nextStatus } from '../src/booking/booking-public';
 
 const H = { marketplaceConsent: true, remindersConsent: true };
@@ -244,5 +246,137 @@ describe('booking orchestration (KXM-BK-01..08)', () => {
     expect(r.corrected).toBe(1);
     expect((await c.prisma.bookingIntent.findUniqueOrThrow({ where: { id: body.id } })).status).toBe('COMPLETED');
     expect((await c.prisma.reconciliationRun.findFirstOrThrow({ where: { kind: 'BOOKING_NIGHTLY' } })).stats).toMatchObject({ corrected: 1 });
+  });
+});
+
+/**
+ * AH-C2 F2 (W540): the founder-decision-A guard (a booking never crosses markets) used to be SKIPPED when the patient had no local profile, and the profile the auth layer then creates defaults to market EG.
+ * On the Provider's own database that is the normal state, so the guard now fails closed: the market comes from the owner (signed port input) or the local profile; unknown = refused.
+ */
+describe('patient market guard fails closed (F2)', () => {
+  let c: TestCtx; let sa: string; let eg: string;
+  const slot = futureSlot();
+  beforeAll(async () => { c = await createCtx(); });
+  afterAll(async () => { await c.close(); delete process.env.PROVIDER_PATIENT_MARKET_STRICT; });
+  beforeEach(async () => {
+    delete process.env.PROVIDER_PATIENT_MARKET_STRICT;
+    await c.reset();
+    c.kiorly.slots = [slot];
+    const def = await c.prisma.flagDefinition.findUniqueOrThrow({ where: { key: 'market.eg.live' } });
+    const { key: _k, ...rest } = def as any;
+    await c.prisma.flagDefinition.create({ data: { ...rest, key: 'market.sa.live' } });
+    await c.prisma.flagGateEvidence.create({ data: { flagKey: 'market.sa.live', gateId: 'DEV-TEST-FIXTURE-NOT-A-REAL-GATE', approver: 'test fixture', approvedOn: new Date(), documentUrl: 'https://dev.invalid/test-fixture', recordedBy: 'TEST_FIXTURE' } });
+    (c.get(CatalogService) as any).markets.flags?.invalidate?.();
+    eg = await seedProvider(c, {});
+    sa = await seedProvider(c, { id: 'lst_sa_f2', clinicianId: 'dr_sa_f2', market: 'SA', nameEn: 'Dr Saudi F2' });
+  });
+  const hold = async (sub: string, providerId: string) => c.http().post('/api/v1/bookings').set(await c.as(sub)).send({ providerId, typeId: 'typ_1', ...slot });
+
+  it('no local profile and no owner market: refused (403 CROSS_MARKET_BOOKING, reason PATIENT_MARKET_UNKNOWN), no hold is asked from the Clinic', async () => {
+    const r = await hold('sub_f2_noprofile', eg);
+    expect(r.status).toBe(403);
+    expect(r.body.code).toBe('CROSS_MARKET_BOOKING');
+    expect(JSON.stringify(r.body)).toContain('PATIENT_MARKET_UNKNOWN');
+    expect(c.kiorly.callsTo('POST', '/holds')).toHaveLength(0);
+    expect(await c.prisma.bookingIntent.count()).toBe(0);
+  });
+
+  it('a local profile still decides (same market books, another market is refused), as before', async () => {
+    await c.prisma.patientProfile.create({ data: { sub: 'sub_f2_eg', phone: '+201000000011', market: 'EG' } });
+    expect((await hold('sub_f2_eg', eg)).status).toBe(201);
+    const x = await hold('sub_f2_eg', sa);
+    expect(x.status).toBe(403);
+    expect(x.body.code).toBe('CROSS_MARKET_BOOKING');
+    expect(JSON.stringify(x.body)).not.toContain('PATIENT_MARKET_UNKNOWN');
+  });
+
+  it('the owner-supplied market (signed port input) books a patient who has no local profile, and wins over a lazily created default-EG profile', async () => {
+    const svc = c.get(BookingService);
+    const ok = await svc.createIntent('sub_f2_owner_sa', { providerId: sa, typeId: 'typ_1', ...slot }, {}, { patientMarket: 'SA' });
+    expect(ok.status).toBe('HELD');
+    await c.prisma.patientProfile.create({ data: { sub: 'sub_f2_lazy', phone: '+201000000012' } }); // market defaults to EG, exactly what the auth layer creates
+    await expect(svc.createIntent('sub_f2_lazy', { providerId: eg, typeId: 'typ_1', ...slot }, {}, { patientMarket: 'SA' })).rejects.toMatchObject({ response: { code: 'CROSS_MARKET_BOOKING' } });
+  });
+
+  it('an unusable owner market value is unknown, not trusted (fail closed)', async () => {
+    const svc = c.get(BookingService);
+    for (const bad of ['', 'sa ', 'SAU', "x'; --"]) await expect(svc.createIntent('sub_f2_bad', { providerId: sa, typeId: 'typ_1', ...slot }, {}, { patientMarket: bad })).rejects.toMatchObject({ response: { code: 'CROSS_MARKET_BOOKING' } });
+  });
+
+  it('the HTTP body can never supply the market (only the signed port can)', async () => {
+    const r = await c.http().post('/api/v1/bookings').set(await c.as('sub_f2_body')).send({ providerId: sa, typeId: 'typ_1', ...slot, patientMarket: 'SA' });
+    expect(r.status).toBe(403);
+    expect(r.body.code).toBe('CROSS_MARKET_BOOKING');
+  });
+
+  describe('W573: the identity owner states the market of a first-time patient (signed read patient-identity.resolveSubject)', () => {
+    const registry = () => c.get(PortRegistry);
+    let original: ReturnType<PortRegistry['get']>; let calls: string[];
+    const owner = (answer: (sub: string) => unknown) => registry().register('patient-identity', 'resolveSubject', async (i: { sub: string }) => { calls.push(i.sub); return answer(i.sub) as never; });
+    beforeEach(() => { original = registry().get('patient-identity', 'resolveSubject'); calls = []; });
+    afterEach(() => { registry().register('patient-identity', 'resolveSubject', original); delete process.env.PROVIDER_PATIENT_MARKET_OWNER_READ; });
+
+    it('new patient (no provider row), owner says EG: books on the HTTP route in the same market; no provider-side profile row is written', async () => {
+      owner((sub) => ({ exists: true, sub, market: 'EG' }));
+      const r = await hold('sub_w573_new', eg);
+      expect(r.status).toBe(201);
+      expect(calls).toEqual(['sub_w573_new']);
+      expect(await c.prisma.patientProfile.count({ where: { sub: 'sub_w573_new' } })).toBe(0);
+    });
+
+    it('wrong-market negative: the owner says SA, the provider is EG: refused 403 CROSS_MARKET_BOOKING with both markets, no hold, and the guard is not weakened for the matching market', async () => {
+      owner((sub) => ({ exists: true, sub, market: 'SA' }));
+      const bad = await hold('sub_w573_sa', eg);
+      expect(bad.status).toBe(403);
+      expect(bad.body.code).toBe('CROSS_MARKET_BOOKING');
+      expect(JSON.stringify(bad.body)).not.toContain('PATIENT_MARKET_UNKNOWN');
+      expect(c.kiorly.callsTo('POST', '/holds')).toHaveLength(0);
+      expect((await hold('sub_w573_sa', sa)).status).toBe(201);
+    });
+
+    it('existing patient: a local profile decides and the owner is never asked; an owner value from the signed port input wins and is not re-asked', async () => {
+      owner((sub) => ({ exists: true, sub, market: 'SA' }));
+      await c.prisma.patientProfile.create({ data: { sub: 'sub_w573_old', phone: '+201000000031', market: 'EG' } });
+      expect((await hold('sub_w573_old', eg)).status).toBe(201);
+      expect((await c.get(BookingService).createIntent('sub_w573_port', { providerId: sa, typeId: 'typ_1', ...slot }, {}, { patientMarket: 'SA' })).status).toBe('HELD');
+      await expect(c.get(BookingService).createIntent('sub_w573_badport', { providerId: sa, typeId: 'typ_1', ...slot }, {}, { patientMarket: 'sa' })).rejects.toMatchObject({ response: { code: 'CROSS_MARKET_BOOKING' } });
+      expect(calls).toEqual([]);
+    });
+
+    it('owner does not know the patient, or states nothing (older owner), or an unusable value: still refused PATIENT_MARKET_UNKNOWN (fail closed)', async () => {
+      for (const a of [{ exists: false }, { exists: true, sub: 'sub_w573_x' }, { exists: true, sub: 'sub_w573_x', market: 'egypt' }]) {
+        owner(() => a);
+        const r = await hold('sub_w573_x', eg);
+        expect(r.status).toBe(403);
+        expect(JSON.stringify(r.body)).toContain('PATIENT_MARKET_UNKNOWN');
+      }
+      expect(await c.prisma.bookingIntent.count()).toBe(0);
+    });
+
+    it('owner unreachable: typed retryable 503 (not a misleading 403), nothing created; the retry after recovery books (idempotent: same answer, one booking)', async () => {
+      let up = false;
+      registry().register('patient-identity', 'resolveSubject', async (i: { sub: string }) => { if (!up) throw new PortUnavailableError('PORT_NETWORK'); return { exists: true, sub: i.sub, market: 'EG' } as never; });
+      const down = await hold('sub_w573_retry', eg);
+      expect(down.status).toBe(503);
+      expect(await c.prisma.bookingIntent.count()).toBe(0);
+      up = true;
+      expect((await hold('sub_w573_retry', eg)).status).toBe(201);
+      expect(await c.prisma.bookingIntent.count({ where: { sub: 'sub_w573_retry' } })).toBe(1);
+    });
+
+    it('rollback switches: PROVIDER_PATIENT_MARKET_OWNER_READ=false restores the F2 refusal without the lookup; the HTTP body still cannot supply the market', async () => {
+      owner((sub) => ({ exists: true, sub, market: 'EG' }));
+      process.env.PROVIDER_PATIENT_MARKET_OWNER_READ = 'false';
+      expect((await hold('sub_w573_off', eg)).status).toBe(403);
+      delete process.env.PROVIDER_PATIENT_MARKET_OWNER_READ;
+      const body = await c.http().post('/api/v1/bookings').set(await c.as('sub_w573_body')).send({ providerId: sa, typeId: 'typ_1', ...slot, patientMarket: 'SA' });
+      expect(body.status).toBe(403); // the owner (EG) decides, never the body
+      expect(calls).toEqual(['sub_w573_body']);
+    });
+  });
+
+  it('rollback switch PROVIDER_PATIENT_MARKET_STRICT=false restores the previous behaviour (guard skipped without a profile)', async () => {
+    process.env.PROVIDER_PATIENT_MARKET_STRICT = 'false';
+    expect((await hold('sub_f2_legacy', eg)).status).toBe(201);
   });
 });

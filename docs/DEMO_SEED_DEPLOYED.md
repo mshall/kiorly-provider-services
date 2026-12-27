@@ -60,7 +60,7 @@ npm run test:unit -w apps/api -- demo-deployed-dataset
 ## Remove the demo data
 
 The provider schema now carries the `DemoMarker` side table (`apps/api/prisma/schema.prisma`, additive migration
-`apps/api/prisma/migrations/00000000000003_demo_marker`). Apply migrations as usual (`npx prisma migrate deploy` from `apps/api`), then use the
+`apps/api/prisma/migrations/00000000000003_demo_marker`). Apply migrations as usual (`npx prisma7 migrate deploy` from `apps/api`), then use the
 CLI wired to the pinned `@kiorly/platform/common/demo-data` helpers:
 
 ```bash

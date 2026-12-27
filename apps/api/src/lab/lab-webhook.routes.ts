@@ -1,12 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { WebhookRouteRegistry } from '@kiorly/platform/common/ports/webhook-routes';
+import { SINK_CONSENT_REVOKED, type ConsentRevocationSink } from '@kiorly/platform/common/ports/patient-identity-sinks';
+import { LabOrderRelayService } from './lab-order-relay.service';
 import { LabService } from './lab.service';
 import { NurseLabRelayService } from './nurse-lab-relay.service';
 
 /** The Lab zone's inbound webhook routes (the wallet and identity events that also touch the marketplace vault live in diagnostics, reaching the lab through LAB_CLINIC_RELAY). */
 @Injectable()
 export class LabWebhookRoutes {
-  constructor(registry: WebhookRouteRegistry, lab: LabService, nurseLab: NurseLabRelayService) {
+  constructor(registry: WebhookRouteRegistry, lab: LabService, nurseLab: NurseLabRelayService, orders: LabOrderRelayService) {
+    const consent: ConsentRevocationSink = { handles: (p) => p === 'RECORD_SHARE_LAB_RESULTS', onClinicConsentRevoked: (a) => orders.onClinicConsentRevoked(a.patientId, a.consentId) };
+    registry.addSink(SINK_CONSENT_REVOKED, consent);
     registry.on('LabOrderPlaced', async (env) => { // KNLAB01: Kiorly Nurse (edition of Kiorly Clinic) hands a collected sample to a lab; Kiorly marketplace relays it (Clinic-edition hand-offs are acknowledged and ignored)
       const data = env.data ?? {};
       const o = await nurseLab.onOrderPlaced({ ...(data as any), orderId: data.orderId ?? env.aggregateId });

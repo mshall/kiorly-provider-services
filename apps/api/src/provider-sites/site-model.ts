@@ -296,6 +296,10 @@ export interface PublishContext {
   consentedMedia: ReadonlySet<string>;
   /** Blockers from the profile: e.g. PROFILE_NOT_VERIFIED. Each carries a fix link key for the editor. */
   prerequisites: ReadonlyArray<{ code: string; fixLink: string }>;
+  /** V6 B15: practitioner refs whose affiliation is approved right now. Absent = none: a practitioner is never public by default. */
+  approvedPractitioners?: ReadonlySet<string>;
+  /** Every ref the product systems know to be a practitioner, so one placed outside a TEAM section is held back too. */
+  practitionerRefs?: ReadonlySet<string>;
 }
 export interface Blocker { code: string; path?: string; fixLink?: string }
 
@@ -314,7 +318,16 @@ export function checkPublishContext(m: SiteModel, ctx: PublishContext): Blocker[
   const embedded = new Set(m.products.filter((p) => p.enabled).flatMap((p) => p.moduleRefs));
   m.pages.forEach((pg, i) => pg.sections.forEach((s, j) => { if (s.moduleRef && MODULE_REGISTRY[s.moduleRef]?.product !== 'PLATFORM' && !embedded.has(s.moduleRef)) b.push({ code: 'MODULE_NOT_ACTIVATED', path: `$.pages[${i}].sections[${j}].moduleRef`, fixLink: 'my-website/products' }); }));
   for (const x of mediaOf(m)) if (!ctx.consentedMedia.has(x.media.mediaId)) b.push({ code: 'MEDIA_CONSENT_NOT_CURRENT', path: x.path, fixLink: `my-website/media/${x.media.mediaId}` });
-  return [...b, ...translationBlockers(m, ctx)];
+  return [...b, ...affiliationBlockers(m, ctx), ...translationBlockers(m, ctx)];
+}
+/** One blocker per practitioner a visible section would show without an approved affiliation. */
+export function affiliationBlockers(m: SiteModel, ctx: Pick<PublishContext, 'approvedPractitioners' | 'practitionerRefs'>): Blocker[] {
+  const out = new Map<string, Blocker>();
+  m.pages.forEach((pg, i) => pg.sections.forEach((s, j) => {
+    if (!pg.visible || hiddenPath(m, `$.pages[${i}]`) || hiddenPath(m, `$.pages[${i}].sections[${j}]`)) return;
+    for (const r of s.refs ?? []) if ((s.type === 'TEAM' || ctx.practitionerRefs?.has(r)) && !ctx.approvedPractitioners?.has(r) && !out.has(r)) out.set(r, { code: 'PRACTITIONER_NOT_APPROVED', path: r, fixLink: 'my-website/practitioners' });
+  }));
+  return [...out.values()];
 }
 
 // ───────────── translation completeness ─────────────
@@ -328,7 +341,7 @@ export function missingTranslations(locales: readonly Locale[], v: I18nText | un
  * Publishing is blocked while an enabled language has untranslated public content. Only what would be shown is checked (the public projection), so hidden pages,
  * hidden sections and switched-off products never block. It cannot tell whether a text is really in that language, only that it is there.
  */
-export function translationBlockers(m: SiteModel, ctx: Pick<PublishContext, 'entitledModules' | 'consentedMedia'>): Blocker[] {
+export function translationBlockers(m: SiteModel, ctx: ProjectionContext): Blocker[] {
   const p = projectPublic(m, { siteId: '-', revisionNumber: 0, publicationVersion: 0 }, ctx);
   const out: Blocker[] = [];
   const need = (v: I18nText | undefined, path: string) => out.push(...missingTranslations(p.locales, v, path));
@@ -365,8 +378,17 @@ export interface PublicProjection {
 }
 const hiddenPath = (m: SiteModel, path: string): boolean => Object.entries(m.fieldVisibility).some(([k, v]) => v === 'HIDE' && (path === k || path.startsWith(`${k}.`) || path.startsWith(`${k}[`)));
 
+export type ProjectionContext = Pick<PublishContext, 'entitledModules' | 'consentedMedia' | 'approvedPractitioners' | 'practitionerRefs'>;
+/** Removes practitioners without an approved affiliation. A TEAM section left with nobody is dropped whole, title, text and pictures included. */
+function approvedOnly(s: Section, ctx: ProjectionContext): Section | null {
+  if (!s.refs) return s.type === 'TEAM' ? null : s;
+  const refs = s.refs.filter((r) => !(s.type === 'TEAM' || ctx.practitionerRefs?.has(r)) || !!ctx.approvedPractitioners?.has(r));
+  if (refs.length === s.refs.length) return s;
+  return refs.length ? { ...s, refs } : s.type === 'TEAM' || s.type === 'SERVICES' || s.type === 'BRANCHES' ? null : { ...s, refs };
+}
+
 /** Allowlisted projection of a model for public rendering. Applies owner HIDE decisions, hidden or disabled products, unentitled modules and media without current consent. */
-export function projectPublic(m: SiteModel, meta: { siteId: string; revisionNumber: number; publicationVersion: number }, ctx: Pick<PublishContext, 'entitledModules' | 'consentedMedia'>): PublicProjection {
+export function projectPublic(m: SiteModel, meta: { siteId: string; revisionNumber: number; publicationVersion: number }, ctx: ProjectionContext): PublicProjection {
   const products = m.products.filter((p) => p.enabled && p.visibility === 'PUBLIC').map((p) => ({ product: p.product, routePrefix: p.routePrefix, moduleRefs: p.moduleRefs.filter((r) => ctx.entitledModules.has(r)) }))
     // a product with no live module of its own has nothing to open: it is not listed (its route answers not-found)
     .filter((p) => p.moduleRefs.some((r) => MODULE_REGISTRY[r]?.product !== 'PLATFORM'));
@@ -375,7 +397,7 @@ export function projectPublic(m: SiteModel, meta: { siteId: string; revisionNumb
   const pages = m.pages.map((p, i) => ({ p, i })).filter(({ p, i }) => p.visible && !hiddenPath(m, `$.pages[${i}]`)).map(({ p, i }) => ({
     pageId: p.pageId, slug: p.slug, titleI18n: p.titleI18n,
     sections: p.sections.map((s, j) => ({ s, j })).filter(({ s, j }) => !hiddenPath(m, `$.pages[${i}].sections[${j}]`) && (!s.moduleRef || MODULE_REGISTRY[s.moduleRef]?.product === 'PLATFORM' || live.has(s.moduleRef)))
-      .map(({ s }) => (s.media ? { ...s, media: s.media.filter(okMedia) } : { ...s })),
+      .flatMap(({ s }) => { const a = approvedOnly(s, ctx); return a ? [a.media ? { ...a, media: a.media.filter(okMedia) } : { ...a }] : []; }),
   }));
   const contact = { phone: hiddenPath(m, '$.contact.phone') ? null : m.contact.phone, whatsapp: hiddenPath(m, '$.contact.whatsapp') ? null : m.contact.whatsapp, email: hiddenPath(m, '$.contact.email') ? null : m.contact.email, mapUrl: hiddenPath(m, '$.contact.mapUrl') ? null : m.contact.mapUrl };
   return {

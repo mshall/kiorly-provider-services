@@ -9,7 +9,7 @@ function svc(flagsOn: { fr?: boolean; es?: boolean }, subset: Array<{ code: stri
     isEnabled: async (key: string) => (key === 'platform.i18n_fr' ? flagsOn.fr === true : key === 'platform.i18n_es' ? flagsOn.es === true : false),
     evaluate: async () => ({ effective: false, reason: 'OFF', scope: 'GLOBAL' }),
   };
-  const prisma = { provider: { groupBy: async () => [], count: async () => 0 } };
+  const prisma = { provider: { groupBy: async () => [], count: async () => 0, findMany: async () => [] } }; // findMany: the org listing gate (G01 S12-R024) looks up the LIVE tenants of the market
   const markets = { enabledSpecialties: async () => subset };
   return new CatalogService(prisma as never, {} as never, flags as never, markets as never, {} as never, {} as never);
 }

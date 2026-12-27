@@ -85,8 +85,21 @@ export function validateToolCall(c: ToolCall): { ok: true; name: ToolName } | { 
 
 // ───────────────────────── provider abstraction ─────────────────────────
 
-export interface ModelInput { message: string | null; checklist: ChecklistItem[]; toolResults: { name: string; ok: boolean; result?: unknown; code?: string }[]; locale: 'ar' | 'en' }
-export interface ModelStep { toolCalls?: ToolCall[]; reply?: { key: string; params?: Record<string, string | number> } }
+/** The four product languages (ar/en/fr/es). The consultant answers with i18n KEYS, never prose, so the client renders them in the applicant's language. */
+export type ConsultantLocale = 'ar' | 'en' | 'fr' | 'es';
+/** Normalise any locale tag ("fr-CA", "ES") to one of the four; anything else falls back to Arabic (the source language), never to a silent English. */
+export function consultantLocale(l: string | null | undefined): ConsultantLocale {
+  const base = String(l ?? '').toLowerCase().split(/[-_]/)[0];
+  return base === 'en' || base === 'fr' || base === 'es' ? base : 'ar';
+}
+export interface ModelInput { message: string | null; checklist: ChecklistItem[]; toolResults: { name: string; ok: boolean; result?: unknown; code?: string }[]; locale: ConsultantLocale }
+/** `confidence` is the model's own 0..1 estimate for the step. A step that proposes something MUST report it: a missing or non-finite value is treated as uncertain (fail closed). */
+export interface ModelStep { toolCalls?: ToolCall[]; reply?: { key: string; params?: Record<string, string | number> }; confidence?: number }
+
+/** Below this a proposal is never offered: the applicant gets the checklist and a pointer to Kiorly's team instead (human review, ADR-109 point 2). */
+export const MIN_CONFIDENCE = 0.7;
+export type ConfidenceBand = 'HIGH' | 'LOW';
+export function confidenceBand(c: number | undefined): ConfidenceBand { return typeof c === 'number' && Number.isFinite(c) && c >= MIN_CONFIDENCE && c <= 1 ? 'HIGH' : 'LOW'; }
 /** A model behind the consultant. A real vendor adapter must be reviewed (OB-35 gate) and goes through the AI gateway; none is bound today. */
 export interface ConsultantModel { readonly name: string; step(i: ModelInput): Promise<ModelStep> }
 
@@ -100,8 +113,9 @@ export class FixtureConsultantModel implements ConsultantModel {
     if (!i.toolResults.length) {
       const m = i.message?.match(/^\s*([a-z][a-z0-9_]{1,40})\s*[:=]\s*(.{1,200})$/);
       const calls: ToolCall[] = [{ name: 'get_checklist', args: {} }];
+      // a hedged value ("city: Giza?") is reported as uncertain so the confidence gate is exercised deterministically, with no model and no network
       if (m) calls.push({ name: 'propose_answer', args: { key: m[1], value: m[2].trim() } });
-      return { toolCalls: calls };
+      return { toolCalls: calls, confidence: m && /\?\s*$/.test(m[2]) ? 0.4 : 0.95 };
     }
     const proposed = i.toolResults.find((r) => r.name === 'propose_answer');
     if (proposed && !proposed.ok) return { reply: { key: 'consultant.reply.cannotPropose', params: { code: proposed.code ?? 'INVALID' } } };

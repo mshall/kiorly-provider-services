@@ -12,13 +12,14 @@ import { SurveyController } from './survey.controller';
 import { SurveyService } from './survey.service';
 import { VerticalsWebhookRoutes } from './verticals-webhook.routes';
 import { VerticalsZoneReads } from './verticals-zone-reads';
+import { VerticalBookingStore } from './vertical-booking-store';
 
 /** VERTICALS_MODE=mock (default) or real. Real needs registered Dental and Radiology partners and the Kiorly Clinic client key, and has not been verified against a live product. */
 @Global()
 @Module({
   controllers: [VerticalsController, VerticalGrantsController, SurveyController],
-  providers: [VerticalsZoneReads, { provide: SVC.surveys, useExisting: SurveyService }, VerticalsService, VerticalEventsService, { provide: VISIT_OUTCOME_REGISTRAR, useExisting: VerticalEventsService }, SurveyService, MockVerticalAdapter, HttpVerticalAdapter, { provide: VERTICAL_PORT, useFactory: (m: MockVerticalAdapter, h: HttpVerticalAdapter) => (process.env.VERTICALS_MODE === 'real' ? h : m), inject: [MockVerticalAdapter, HttpVerticalAdapter] }, VerticalsWebhookRoutes],
-  exports: [SVC.surveys, VerticalsService, VerticalEventsService, VISIT_OUTCOME_REGISTRAR, SurveyService],
+  providers: [VerticalBookingStore, VerticalsZoneReads, { provide: SVC.surveys, useExisting: SurveyService }, VerticalsService, VerticalEventsService, { provide: VISIT_OUTCOME_REGISTRAR, useExisting: VerticalEventsService }, SurveyService, MockVerticalAdapter, HttpVerticalAdapter, { provide: VERTICAL_PORT, useFactory: (m: MockVerticalAdapter, h: HttpVerticalAdapter) => (process.env.VERTICALS_MODE === 'real' ? h : m), inject: [MockVerticalAdapter, HttpVerticalAdapter] }, VerticalsWebhookRoutes],
+  exports: [VerticalBookingStore, SVC.surveys, VerticalsService, VerticalEventsService, VISIT_OUTCOME_REGISTRAR, SurveyService],
 })
 export class VerticalsModule {}
 

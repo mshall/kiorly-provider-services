@@ -1,0 +1,14 @@
+/// Fixture only (W523 test): a neutral provider-only model. Never copied into apps/api/prisma/provider-only.
+model ZzFragmentExample {
+  id        String   @id
+  ownerId   String // opaque id of a derived row: no relation, no foreign key
+  kind      ZzFragmentKind
+  createdAt DateTime @default(now())
+
+  @@index([ownerId])
+}
+
+enum ZzFragmentKind {
+  A
+  B
+}

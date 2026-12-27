@@ -1342,6 +1342,35 @@ model FollowUpReminder {
   @@index([sub, status, dueAt])
 }
 
+/// R10-19 — Versioned activity classification policies (authorized CC workflows). Defaults are PROPOSED_DEFAULT, not immutable.
+model GrowthActivityPolicyVersion {
+  id        String   @id // kx_gap_<id>
+  market    String   @default("EG")
+  /// ALL = all verticals; else CLINIC | PHARMACY | LAB | RADIOLOGY | DENTAL | NURSING
+  vertical  String   @default("ALL")
+  version   Int
+  /// DRAFT | ACTIVE | RETIRED
+  status    String   @default("DRAFT")
+  /// recentlyActiveDays, activeDays, atRiskDays, inactiveDays, dormantDays
+  thresholds Json
+  /// Vertical-specific meaningful activity kind allow-list (privacy-minimized labels).
+  meaningfulActivityKinds Json
+  /// Product milestone keys that count as meaningful when reached.
+  productMilestones Json
+  /// PROPOSED_DEFAULT | AUTHORIZED
+  marker    String   @default("PROPOSED_DEFAULT")
+  createdBy String
+  approvedBy String?
+  activatedAt DateTime?
+  retiredAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([market, vertical, version])
+  @@index([market, status])
+  @@index([status, activatedAt])
+}
+
 /// A campaign PLAN (never an ad-platform object, AD-1). Money fields are minor units. status: DRAFT PENDING_APPROVAL SCHEDULED ACTIVE PAUSED COMPLETED ARCHIVED.
 model GrowthCampaign {
   id                  String    @id @default(cuid())
@@ -3330,6 +3359,8 @@ model PayLinkIssue {
   idempotencyKey  String?   @unique
   /// The link token, AES-GCM encrypted (it is a bearer credential): only to answer an idempotent replay of the create call with the same URL. Never returned by a list.
   tokenEnc        String?
+  /// AH-C1 (W342): the Passport subject this link was issued for (the opaque `sub` that `PaymentIntent.sub` already carries, never a name, contact or national id). Written once by the Pay owner when the link is created with a payer; null for a link issued without one (every row before this column, and every non-Passport link). Never returned by a list.
+  payerSub        String?
 
   @@index([organisationId, createdAt])
   @@index([subjectId])
@@ -4214,6 +4245,14 @@ model ProviderIdempotency {
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, family, adapterId, keyHash])
+}
+
+/// Replay ledger of the provider service's public partner intake (id = sha256(kind|orgRef|nonce), written only by the provider's own intake endpoint through its IntakeReplayLedger port). Separate from PartnerIntakeNonce, which belongs to the marketplace guards.
+model ProviderIntakeNonce {
+  id     String   @id
+  seenAt DateTime @default(now())
+
+  @@index([seenAt])
 }
 
 /// Audited, guarded runtime flip of a family's mode (never above what the per-environment document allows; OFF in production unless PROVIDERS_ALLOW_PROD_FLIP is set).
@@ -5746,3 +5785,54 @@ model WorkforceIdentity {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
+
+// ==== BEGIN provider-only fragments (scripts/provider-only-fragments.mjs; owned by this repository, not derived from the marketplace) ====
+
+model ProviderAvailabilityAudit {
+  id            String   @id @default(cuid())
+  actorRef      String
+  action        String
+  beforeId      String?
+  afterId       String?
+  reasonCode    String?
+  correlationId String?
+  at            DateTime @default(now())
+
+  @@index([at])
+}
+
+/// D-AR Provider Market Availability (AH-C3 slice 2 U3): policy store for the provider area.
+model ProviderAvailabilityPolicy {
+  id               String   @id @default(cuid())
+  policyId         String
+  version          Int
+  setVersion       Int
+  scope            Json
+  level            String
+  dimension        String
+  modes            String[]
+  operationClasses String[]
+  effect           String
+  params           Json?
+  effectiveFrom    DateTime
+  effectiveTo      DateTime?
+  status           String   @default("ACTIVE")
+  reasonCode       String
+  authorRef        String
+  approverRef      String?
+  approvalRef      String?
+  createdAt        DateTime @default(now())
+
+  @@unique([policyId, version])
+  @@index([setVersion])
+  @@index([status])
+}
+
+model ProviderAvailabilityPolicySet {
+  id             String   @id
+  setVersion     Int      @default(0)
+  emergencyEpoch Int      @default(0)
+  updatedAt      DateTime @updatedAt
+}
+
+// ==== END provider-only fragments ====

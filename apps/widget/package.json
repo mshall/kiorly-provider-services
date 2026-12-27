@@ -18,11 +18,11 @@
     "preact": "^10.29.8"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@playwright/test": "^1.65.1",
-    "jsdom": "^31.0.1",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "jsdom": "^31.3.0",
     "typescript": "~6.0.3",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

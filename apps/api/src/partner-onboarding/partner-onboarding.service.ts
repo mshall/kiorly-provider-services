@@ -1,5 +1,4 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
-import { MARKETPLACE_OWNED_READS, type MarketplaceOwnedReads, MARKETPLACE_OWNED_ACCESS, type MarketplaceOwnedAccess } from '@kiorly/platform/common/ports/owner-reads.port';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { PARTNER_API_PATH, deriveIntakeSigningKey, generateIntakeKey, verifyIntakeSignature } from '@kiorly/contracts';
 import { cfg } from '@kiorly/platform/common/config';
@@ -14,13 +13,16 @@ import { FlagsService } from '@kiorly/platform/control-plane/control-plane-publi
 import { CatalogService } from '../catalog/catalog-public';
 import { KiorlyClient, KiorlyHttpError } from '@kiorly/platform/kiorly-link/kiorly-public';
 import { MessagingHub } from '@kiorly/platform/messaging/messaging-public';
-import { MarketService } from '@kiorly/platform/market/market-public';
+import { ProviderMarketGate } from '../provider-availability/provider-market.gate';
+import { ONBOARDING_SUBMIT_CAPABILITY, productForConnKind } from '../provider-availability/provider-market.gate.core';
 import { ProvidersService } from '@kiorly/platform/providers/providers-public';
 import { PartnerRegistry } from '@kiorly/platform/partners/partners-public';
 import { parseIntakeBody, type IntakeBody } from './intake-validation';
+import { INTAKE_REPLAY_LEDGER, PrismaIntakeReplayStore, StoreBackedIntakeReplayLedger, type IntakeReplayLedger } from './intake-replay-ledger';
 import { ProviderApplicationsService } from '../provider-applications/provider-applications-public';
 import { adviceForConnection, enterprisePolicyAdvice as buildEnterprisePolicyAdvice } from './provider-policy-advice';
 import { analysePartnerDocument } from './document-intelligence';
+import { DocumentIntelService } from '../document-intel/document-intel-public';
 import { guidedBodies } from './guided-onboarding';
 import { governmentRegistryGate, governmentRegistryPanel } from './government-registry-gate';
 import { dentalConnectHandshake, radiologyPassportHandshake } from './radiology-handshake';
@@ -74,7 +76,10 @@ const maskNumber = (n: string) => (n.length > 6 ? `${n.slice(0, 4)}…${n.slice(
 @Injectable()
 export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
   private sweepTimer?: NodeJS.Timeout;
+  private purgeTimer?: NodeJS.Timeout;
   private readonly log = new Logger('partner-onboarding');
+  /** Replay ledger of the intake: owned by this service (own database), reached only through this port. */
+  private readonly replay: IntakeReplayLedger;
   constructor(
     private readonly prisma: PrismaService,
     private readonly flags: FlagsService,
@@ -82,24 +87,32 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     private readonly kiorly: KiorlyClient,
     private readonly catalog: CatalogService,
     private readonly hub: MessagingHub,
-    private readonly markets: MarketService,
-    @Inject(MARKETPLACE_OWNED_READS) private readonly marketOwned: MarketplaceOwnedReads,
-    @Inject(MARKETPLACE_OWNED_ACCESS) private readonly marketAccess: MarketplaceOwnedAccess,
+    private readonly marketGate: ProviderMarketGate,
     @Optional() @Inject(ProvidersService) private readonly providers?: ProvidersService,
-    @Optional() @Inject(ProviderApplicationsService) private readonly applications?: ProviderApplicationsService
+    @Optional() @Inject(ProviderApplicationsService) private readonly applications?: ProviderApplicationsService,
+    @Optional() @Inject(INTAKE_REPLAY_LEDGER) ledger?: IntakeReplayLedger,
+    @Optional() @Inject(DocumentIntelService) private readonly docIntelSvc?: DocumentIntelService
   ) {
+    this.replay = ledger ?? new StoreBackedIntakeReplayLedger(new PrismaIntakeReplayStore(prisma));
     limiter = process.env.RATE_LIMIT_STORE === 'memory' ? new SlidingWindowLimiter() : new PgRateLimiter(prisma as any);
   }
   onModuleInit() {
+    // W346 retention: delete read values past their retention date (idempotent; metadata stays)
+    if (cfg().jobsEnabled && this.docIntelSvc) { const di = this.docIntelSvc; this.purgeTimer = setInterval(() => void di.purgeExpired().catch((e) => this.log.warn(`document value purge failed: ${e.message}`)), 60 * 60_000); this.purgeTimer.unref(); }
     if (!cfg().jobsEnabled || !(limiter instanceof PgRateLimiter)) return;
     const pg = limiter;
     this.sweepTimer = setInterval(() => void pg.sweep().catch((e) => this.log.warn(`rate-limit sweep failed: ${e.message}`)), 10 * 60_000);
     this.sweepTimer.unref();
-    void this.prisma.partnerIntakeNonce.deleteMany({ where: { seenAt: { lt: new Date(Date.now() - 3_600_000) } } }).catch(() => undefined);
+    void this.replay.sweep().catch(() => undefined);
   }
-  onModuleDestroy() { if (this.sweepTimer) clearInterval(this.sweepTimer); }
+  onModuleDestroy() { if (this.sweepTimer) clearInterval(this.sweepTimer); if (this.purgeTimer) clearInterval(this.purgeTimer); }
 
   private audit(actor: string, action: string, id: string, metadata?: object) { return this.prisma.auditLog.create({ data: { actor, action: `partner_onboarding.${action}`, resource: 'PartnerConnection', resourceId: id, metadata: metadata as any } }); }
+  /** Document intelligence is optional only so older constructions of this service keep working; without it every read answers UNAVAILABLE. */
+  private get docIntel(): Pick<DocumentIntelService, 'requireEngine' | 'analyse' | 'get' | 'review' | 'queue'> {
+    if (this.docIntelSvc) return this.docIntelSvc;
+    return { requireEngine: async () => { throw conflict('DOC_INTEL_UNAVAILABLE', 'Automatic document reading is not available right now; review the document by hand', { reason: 'NO_ENGINE_CONFIGURED' }); } } as never;
+  }
   private async row(id: string) { const r = await this.prisma.partnerConnection.findUnique({ where: { id } }); if (!r) throw notFound('PARTNER_CONNECTION_NOT_FOUND', 'Connection request not found'); return r; }
   private input(r: Awaited<ReturnType<PartnerOnboardingService['row']>>): StepInput {
     return { kind: r.kind as ConnKind, status: r.status, checks: (r.checks ?? {}) as ChecksDoc, human: (r.human ?? {}) as HumanDoc, requestedBy: r.requestedBy, approvedBy: r.approvedBy, hasRegistration: !!r.registrationId };
@@ -168,7 +181,7 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     const data: Record<string, unknown> = { name: b.name, nameAr: b.nameAr, market, contactEmail: b.contactEmail ?? existing.contactEmail, readiness };
     if (needsHandshakeCreds(b.kind) && secretsEnc) {
       if (existing.registrationId) { // registered: a changed credential set is a rotation that ops applies after a passing handshake
-        const reg = await this.marketOwned.partnerRegistration.findUnique({ where: { id: existing.registrationId } });
+        const reg = await this.prisma.partnerRegistration.findUnique({ where: { id: existing.registrationId } });
         const changed = !reg || reg.clientKey !== b.clientKey || reg.baseUrl !== baseUrl || decryptField(reg.clientSecretEnc) !== b.clientSecret || decryptField(reg.webhookSecretEnc) !== b.webhookSecret;
         if (changed) data.pendingSecretsEnc = encryptField(JSON.stringify({ clientKey: b.clientKey, baseUrl, clientSecret: b.clientSecret, webhookSecret: b.webhookSecret }));
       } else { data.baseUrl = baseUrl; data.clientKey = b.clientKey; data.secretsEnc = secretsEnc; }
@@ -201,8 +214,9 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     if (reason === 'OK' && !sigOk) reason = 'BAD_SIGNATURE';
     if (reason === 'OK') {
       const id = sha(`${b.kind}|${b.orgRef}|${b.nonce}`);
-      try { await this.prisma.partnerIntakeNonce.create({ data: { id } }); } catch { reason = 'REPLAY'; }
-      if (Math.random() < 0.02) void this.prisma.partnerIntakeNonce.deleteMany({ where: { seenAt: { lt: new Date(Date.now() - 3_600_000) } } }).catch(() => undefined);
+      const claimed = await this.replay.claim(id); // atomic; a ledger that cannot answer fails closed (never "assume fresh")
+      if (claimed === 'REPLAY') reason = 'REPLAY'; else if (claimed === 'UNAVAILABLE') reason = 'REPLAY_LEDGER_UNAVAILABLE';
+      if (Math.random() < 0.02) void this.replay.sweep().catch(() => undefined);
     }
     if (reason !== 'OK') {
       await limiter.hit(`fail:${ip}`, 1_000_000, 600_000);
@@ -283,7 +297,7 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
       }
       else {
         let secret = secrets.clientSecret;
-        if (!secret && r.registrationId) { const reg = await this.marketOwned.partnerRegistration.findUnique({ where: { id: r.registrationId } }); secret = reg ? decryptField(reg.clientSecretEnc) : undefined; }
+        if (!secret && r.registrationId) { const reg = await this.prisma.partnerRegistration.findUnique({ where: { id: r.registrationId } }); secret = reg ? decryptField(reg.clientSecretEnc) : undefined; }
         const h = await this.handshake(kind, this.conn(r, secret ?? '', kind));
         items.handshake = { status: h.status, code: h.code, detail: h.detail };
         const n = h.items ?? 0;
@@ -320,18 +334,33 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
     }
     // a satisfied gate (evidence present) whose flag is still blocked by an OFF value is a flag problem, not a gate problem
     items.flags = flagFail ? { status: 'FAILED', code: flagFail, detail: { states, gates } } : gates.some((g) => !g.satisfied) ? { status: 'WARN', code: 'AWAITING_GATE', detail: { states, gates } } : { status: 'PASSED', code: 'FLAGS_READY', detail: { states, gates } };
-    // market / pack
-    items.market_pack = (await this.markets.isLive(r.market)) ? { status: 'PASSED', code: 'MARKET_LIVE', detail: { market: r.market } } : { status: 'FAILED', code: 'MARKET_NOT_LIVE', detail: { market: r.market } };
+    // market / pack (AH-C3 slice 2): PROVIDER_ONBOARDING reads PMA country enablement, never Marketplace launch state.
+    // The kill switch provider.market_availability_policy=false restores MarketService.isLive inside the gate.
+    const marketProduct = productForConnKind(kind);
+    const marketDecision = await this.marketGate.onboardingMarket({ market: r.market, product: marketProduct, providerOrgId: r.orgRef, capability: ONBOARDING_SUBMIT_CAPABILITY });
+    const marketDetail = {
+      market: r.market, source: marketDecision.enforcement === 'slice-1' ? 'market-legacy' : 'provider-policy',
+      policyVersion: marketDecision.policyVersion, reasonCodes: marketDecision.reasonCodes, effectiveAvailability: marketDecision.effectiveAvailability,
+      mode: marketDecision.mode, operationClass: marketDecision.operationClass, flagEnabled: marketDecision.flagEnabled,
+    };
+    items.market_pack = marketDecision.allowed
+      ? { status: 'PASSED', code: 'MARKET_LIVE', detail: marketDetail }
+      : { status: 'FAILED', code: 'MARKET_NOT_LIVE', detail: marketDetail };
+    // Informational only: provider-side eligibility for Marketplace exposure never blocks or advances onboarding.
+    const exposure = await this.marketGate.evaluate({ market: r.market, product: marketProduct, mode: 'MARKETPLACE_DISCOVERY', operationClass: 'C9', providerOrgId: r.orgRef });
+    items.marketplace_exposure = exposure.effectiveAvailability === 'ELIGIBLE_PENDING_MARKETPLACE_AUTHORIZATION' || exposure.effectiveAvailability === 'AVAILABLE'
+      ? { status: 'PASSED', code: 'MARKETPLACE_EXPOSURE_ELIGIBLE', detail: { effectiveAvailability: exposure.effectiveAvailability, reasonCodes: exposure.reasonCodes, policyVersion: exposure.policyVersion } }
+      : { status: 'WARN', code: 'MARKETPLACE_EXPOSURE_NOT_ELIGIBLE', detail: { effectiveAvailability: exposure.effectiveAvailability, reasonCodes: exposure.reasonCodes, policyVersion: exposure.policyVersion } };
     // duplicates against existing providers / registrations / other requests
     const dup: string[] = [];
     if (kind === 'CLINIC' || kind === 'NURSE') { if ((await this.prisma.provider.count({ where: { tenantId: r.orgRef, status: 'LIVE' } })) > 0 && r.status !== 'LIVE') dup.push('ALREADY_LISTED'); }
     else {
       // same API host is normal (one multi-tenant Kiorly deployment serves many organisations): the client key is the identity
-      const regs = await this.marketOwned.partnerRegistration.findMany({ where: { kind, clientKey: r.clientKey ?? '__none__' } });
+      const regs = await this.prisma.partnerRegistration.findMany({ where: { kind, clientKey: r.clientKey ?? '__none__' } });
       if (regs.some((g) => g.id !== r.registrationId)) dup.push('REGISTRY_DUPLICATE');
     }
     const same = await this.prisma.partnerConnection.findMany({ where: { id: { not: r.id }, kind: r.kind, market: r.market, name: { equals: r.name, mode: 'insensitive' } }, select: { id: true } });
-    if (needsHandshakeCreds(kind) && (await this.marketOwned.partnerRegistration.count({ where: { kind, name: { equals: r.name, mode: 'insensitive' }, ...(r.registrationId ? { id: { not: r.registrationId } } : {}) } })) > 0) same.push({ id: 'registry' });
+    if (needsHandshakeCreds(kind) && (await this.prisma.partnerRegistration.count({ where: { kind, name: { equals: r.name, mode: 'insensitive' }, ...(r.registrationId ? { id: { not: r.registrationId } } : {}) } })) > 0) same.push({ id: 'registry' });
     items.duplicates = dup.length ? { status: 'FAILED', code: dup[0], detail: { all: dup } } : same.length ? { status: 'WARN', code: 'SIMILAR_NAME', detail: { count: same.length } } : { status: 'PASSED', code: 'NO_DUPLICATES' };
     // required documents / terms (statuses reported by the product; the files themselves stay in the partner's product)
     const docs = (rd.documents ?? {}) as Record<string, boolean>; const missing: string[] = [];
@@ -396,29 +425,34 @@ export class PartnerOnboardingService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * E09 document intelligence (fixture). Stores the last advice on readiness.documentIntelligence.
-   * Never marks documents/licence HUMAN steps done — decisionRequired is always true.
+   * E09 document intelligence (W346). Resolution order: the LOCAL engine (the document is read inside this service; nothing leaves it), then the FIXTURE only
+   * outside production and only when asked for; with neither the answer is an explicit 409 DOC_INTEL_UNAVAILABLE, never an invented result. For a LOCAL read
+   * `documentRef` is the id of an uploaded applicant document of THIS connection's organisation. Whatever the engine, the answer is a reading, not a verification:
+   * authenticity, identity, credential status and approval are reported as not assessed, and a person decides (`decisionRequired` is always true).
    */
-  async analyseDocument(actor: string, id: string, i: { documentRef: string; mimeType: string; byteLength: number; label?: string }) {
-    // N-1: the only reader today is the engine FIXTURE (it never opens the file). OFF by flag, and refused unless fixture mode is configured on purpose.
+  async analyseDocument(actor: string, id: string, i: { documentRef: string; mimeType?: string; byteLength?: number; label?: string }) {
     const r0 = await this.row(id);
     await this.flags.assertEnabled('kiorly.onboarding_document_intelligence', { market: r0.market });
-    if (process.env.KX_DOC_INTEL_MODE !== 'fixture') throw conflict('DOC_INTEL_NOT_CONFIGURED', 'No document-reading provider is configured; review the document by hand');
-    const r = r0;
-    if (['LIVE', 'REJECTED'].includes(r.status)) throw conflict('CONNECTION_LOCKED', 'This connection can no longer change', { status: r.status });
-    if (!i.documentRef?.trim() || i.byteLength == null || i.byteLength < 0) throw badRequest('INVALID_DOCUMENT', 'documentRef and byteLength are required');
-    const advice = analysePartnerDocument({
-      documentRef: i.documentRef.trim(),
-      mimeType: (i.mimeType || 'application/octet-stream').trim(),
-      byteLength: Number(i.byteLength),
-      label: i.label,
-    });
-    const stored = { ...advice, provenance: 'FIXTURE' as const };
+    if (['LIVE', 'REJECTED'].includes(r0.status)) throw conflict('CONNECTION_LOCKED', 'This connection can no longer change', { status: r0.status });
+    if (!i.documentRef?.trim()) throw badRequest('INVALID_DOCUMENT', 'documentRef is required');
+    const engine = await this.docIntel.requireEngine();
+    if (engine.info.mode !== 'FIXTURE') return { ...(await this.docIntel.analyse(actor, r0, i.documentRef.trim(), engine)), connectionId: id };
+    // FIXTURE (development and test only): the engines fixture, labelled FIXTURE in provenance and notice; it never opens the file
+    if (i.byteLength == null || i.byteLength < 0) throw badRequest('INVALID_DOCUMENT', 'documentRef and byteLength are required');
+    const advice = analysePartnerDocument({ documentRef: i.documentRef.trim(), mimeType: (i.mimeType || 'application/octet-stream').trim(), byteLength: Number(i.byteLength), label: i.label });
+    const stored = { ...advice, provenance: 'FIXTURE' as const, notice: 'docIntel.notice.fixture' };
     // OB-13: Kiorly-only record; the partner-writable readiness snapshot is never touched
-    const u = await this.prisma.partnerConnection.update({ where: { id }, data: { verification: { ...kiorlyRecord(r), documentIntelligence: stored } as any } });
-    await this.audit(actor, 'document_intelligence', id, { recommendation: advice.recommendation, quality: advice.quality, classification: advice.classification });
+    const u = await this.prisma.partnerConnection.update({ where: { id }, data: { verification: { ...kiorlyRecord(r0), documentIntelligence: stored } as any } });
+    await this.audit(actor, 'document_intelligence', id, { recommendation: advice.recommendation, quality: advice.quality, classification: advice.classification, mode: 'FIXTURE' });
     return { ...stored, connectionId: id, view: this.view(u) };
   }
+  /** The stored read of one document (values decrypted for the ops caller). */
+  async documentRead(id: string, documentId: string) { return this.docIntel.get(await this.row(id), documentId); }
+  /** A person confirms, corrects or rejects a read. Corrections need a value and a reason; the machine value is kept. */
+  async reviewDocumentRead(actor: string, id: string, documentId: string, decisions: Array<{ action: 'CONFIRM' | 'CORRECT' | 'REJECT_UNREADABLE'; field?: string; value?: string; reason?: string }>) {
+    return this.docIntel.review(actor, await this.row(id), documentId, decisions as never);
+  }
+  documentReviewQueue() { return this.docIntel.queue(); }
 
   /** Mode D seed: multi-vertical / enterprise policy advice without creating a second engine. */
   async enterprisePolicyAdvice(i: { verticals: ConnKind[]; organizationType: string; operatingMode?: string }) {

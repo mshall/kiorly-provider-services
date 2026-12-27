@@ -8,7 +8,8 @@ import { BookingService } from '../booking/booking-public';
 import { CatalogService } from '../catalog/catalog-public';
 import { FlagsService } from '@kiorly/platform/control-plane/control-plane-public';
 import { EngagementService } from '@kiorly/platform/engagement/engagement-public';
-import { MarketService } from '@kiorly/platform/market/market-public';
+import { ProviderMarketGate } from '../provider-availability/provider-market.gate';
+import { BOOKING_INTERNAL_CAPABILITY, productForProvider } from '../provider-availability/provider-market.gate.core';
 import { PatientService } from '@kiorly/platform/patient/patient-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 
@@ -16,7 +17,7 @@ import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 export interface ClinicOfferEnvelope { eventId?: string; tenantId?: string; data?: Record<string, any> }
 export type ClinicOfferOutcome = 'APPLIED' | 'IGNORED' | 'UNKNOWN_BOOKING' | 'SCOPE_MISMATCH';
 
-export interface JoinInput { providerId: string; typeId: string; preferredFrom?: string; preferredTo?: string; dependantId?: string; replacesBookingId?: string }
+export interface JoinInput { providerId: string; typeId: string; preferredFrom?: string; preferredTo?: string; dependantId?: string; replacesBookingId?: string; /** Optional booking channel; omitted/unknown stays Marketplace mode (spec 6.3). */ channel?: string }
 
 /**
  * KXM-BK-12 waitlist. Kiorly's own waitlist (FS03, `clinic.waitlist_autofill`) is staff/WhatsApp driven and exposes NO
@@ -30,7 +31,7 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
   private timer?: NodeJS.Timeout;
   constructor(
     private readonly prisma: PrismaService, private readonly catalog: CatalogService, private readonly booking: BookingService, private readonly flags: FlagsService,
-    private readonly engagement: EngagementService, private readonly markets: MarketService, private readonly patients: PatientService, @Optional() private readonly kiorly?: KiorlyClient,
+    private readonly engagement: EngagementService, private readonly marketGate: ProviderMarketGate, private readonly patients: PatientService, @Optional() private readonly kiorly?: KiorlyClient,
   ) {}
 
   onModuleInit() {
@@ -52,7 +53,12 @@ export class WaitlistService implements OnModuleInit, OnModuleDestroy {
   async join(sub: string, i: JoinInput) {
     const p = await this.prisma.provider.findUnique({ where: { id: i.providerId } });
     if (!p) throw notFound('PROVIDER_NOT_FOUND', 'Provider not found');
-    await this.markets.assertLive(p.market);
+    // AH-C3 slice 2 (D-AR PMA): C4 waitlist join follows the booking channel split; unknown channel stays Marketplace mode.
+    await this.marketGate.assertBookingChannel({
+      market: p.market, product: productForProvider(p), channel: i.channel,
+      providerOrgId: p.tenantId ?? undefined, branchId: p.clinicId ?? undefined,
+      capability: (i.channel ?? '').toUpperCase() === 'CLINIC_LINK' ? BOOKING_INTERNAL_CAPABILITY : undefined,
+    });
     if (p.status !== 'LIVE') throw conflict('LISTING_NOT_LIVE', 'Only live listings have a waitlist');
     if (i.dependantId) await this.patients.assertGuardian(sub, i.dependantId);
     if (!(await this.patients.profileBySub(sub))) throw notFound('PROFILE_NOT_FOUND', 'Complete your profile first');

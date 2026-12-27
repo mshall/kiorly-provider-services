@@ -1,5 +1,6 @@
 import { DIRECT_SOURCE, ProviderSiteBookingService, SiteBookingError } from '../provider-site-booking/provider-site-booking-public';
-import { applyEvent, expireIfDue, newJourney, type Axis, type CallContext, type Compensation, type I18nText, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
+import { applyEvent, expireIfDue, newJourney, StaffWorklistError, type StaffAction, type StaffRequestRow, type Axis, type CallContext, type Compensation, type I18nText, type JourneyState, type Quote, type RequestAck, type StatusView } from '../provider-sites/provider-sites-public';
+import { offeringRef } from '../provider-sites/provider-sites-public';
 import {
   HOLD_TTL_MS, MAX_SLOT_OPTIONS, QUOTE_TTL_MS, REF_RE, URGENT_NOTICE, actorKeyOf, checkSchedule, decodeSlotRef, depositOnCancel, encodeSlotRef, findSlots, mediaDecision, phoneHash, validContact,
   type MediaAsset,
@@ -55,6 +56,12 @@ export class DentalSiteService {
   private async facts(t: DentalTarget): Promise<FacilityFacts> { return this.d.backend.facility(t); }
   private publicServices(f: FacilityFacts, branches: string[]): DentalService[] { return f.services.filter((s) => s.publicListed && s.branchIds.some((b) => branches.includes(b))); }
 
+  /** V6 B15: of these practitioner refs, the ones approved for this organisation or branch. */
+  private async affiliated(ctx: CallContext, t: DentalTarget, refs: readonly string[]): Promise<ReadonlySet<string>> {
+    const by = new Map(refs.map((r) => [offeringRef('dn', 'PRACTITIONER', t.orgRef, r), r]));
+    return new Set([...(await this.d.practitioners.approved(this.scopeOf(ctx), [...by.keys()]))].map((k) => by.get(k)!));
+  }
+
   // ───────────── public content ─────────────
   async publishableMedia(organizationId: string, ids: readonly string[], branches: readonly string[]): Promise<Map<string, MediaAsset>> {
     const out = new Map<string, MediaAsset>();
@@ -68,11 +75,14 @@ export class DentalSiteService {
     const cat = (q.category ?? 'services').toLowerCase();
     const loc = ctx.locale; const search = q.search?.toLowerCase().slice(0, 80);
     let items: Array<Record<string, unknown>> = [];
+    const listed = f.team.filter((p) => p.credentialVerified && p.listedPublicly && p.branchIds.some((b) => branches.includes(b)));
+    const approved = cat === 'team' ? await this.affiliated(ctx, t, listed.map((p) => p.practitionerRef)) : new Set<string>();
     if (cat === 'services') {
       items = this.publicServices(f, branches).filter((s) => !search || (pick(s.label, loc) ?? '').toLowerCase().includes(search)).map((s) => this.serviceView(s, loc));
     } else if (cat === 'team') {
-      const photos = await this.publishableMedia(ctx.organizationId, f.team.map((p) => p.photoAssetId).filter((x): x is string => !!x), branches);
-      items = f.team.filter((p) => p.credentialVerified && p.listedPublicly && p.branchIds.some((b) => branches.includes(b))).map((p) => ({ kind: 'PRACTITIONER', ref: p.practitionerRef, name: p.name, role: p.role, specialties: p.specialties, languages: p.languages, branchRefs: p.branchIds.filter((b) => branches.includes(b)), photo: p.photoAssetId && photos.has(p.photoAssetId) ? { mediaId: p.photoAssetId } : null }));
+      const team = listed.filter((p) => approved.has(p.practitionerRef));
+      const photos = await this.publishableMedia(ctx.organizationId, team.map((p) => p.photoAssetId).filter((x): x is string => !!x), branches);
+      items = team.map((p) => ({ kind: 'PRACTITIONER', ref: p.practitionerRef, name: p.name, role: p.role, specialties: p.specialties, languages: p.languages, branchRefs: p.branchIds.filter((b) => branches.includes(b)), photo: p.photoAssetId && photos.has(p.photoAssetId) ? { mediaId: p.photoAssetId } : null }));
     } else if (cat === 'specialties') {
       const m = new Map<string, number>(); for (const p of f.team) if (p.credentialVerified && p.listedPublicly && p.branchIds.some((b) => branches.includes(b))) for (const s of p.specialties) m.set(s, (m.get(s) ?? 0) + 1);
       items = [...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([code, n]) => ({ kind: 'SPECIALTY', code, practitionerCount: n }));
@@ -133,7 +143,9 @@ export class DentalSiteService {
       for (const o of r.options) out.push({ slotRef: encodeSlotRef({ branchId: b, serviceRef: svc.serviceRef, clinicianId: o.clinicianId, start: o.start }), startsAt: o.start, endsAt: o.end, branchRef: b, practitionerRef: o.clinicianId, durationMinutes: svc.durationMinutes });
     }
     out.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    const options = out.slice(0, MAX_SLOT_OPTIONS);
+    const shown = await this.affiliated(ctx, t, [...new Set(out.map((o) => o.practitionerRef as string))]);
+    // the time stays bookable, but an unapproved clinician is not named on it
+    const options = out.slice(0, MAX_SLOT_OPTIONS).map((o) => (shown.has(o.practitionerRef as string) ? o : { ...o, practitionerRef: null }));
     return { options, emptyReason: options.length ? ('NONE' as const) : anyOpen ? ('NO_AVAILABILITY' as const) : ('BRANCH_CLOSED' as const) };
   }
   private window(from: string, to: string): { from: Date; to: Date } {
@@ -218,7 +230,7 @@ export class DentalSiteService {
       triageRef = (await this.d.backend.submitUrgent(t, { requestKey: `${ctx.siteId}:${key}`, branchId: q.targetBranchId, serviceRef: q.serviceRef, contact: { name: contact.name, phone: contact.phone }, ownerRef })).triageRef;
     } else {
       try {
-        const snap = await this.d.backend.hold(t, { requestKey: `${ctx.siteId}:${key}`, branchId: q.targetBranchId, serviceRef: q.serviceRef, clinicianId: q.clinicianId!, chairId: q.chairId!, equipmentIds: q.equipmentIds, start: q.startsAt!, end: q.endsAt!, ownerRef, holdMinutes: HOLD_TTL_MS / 60_000 });
+        const snap = await this.d.backend.hold(t, { requestKey: `${ctx.siteId}:${key}`, branchId: q.targetBranchId, serviceRef: q.serviceRef, clinicianId: q.clinicianId!, chairId: q.chairId!, equipmentIds: q.equipmentIds, start: q.startsAt!, end: q.endsAt!, ownerRef, holdMinutes: HOLD_TTL_MS / 60_000, contact: { name: contact.name, phone: contact.phone } });
         appointmentRef = snap.appointmentRef; holdExpires = snap.holdExpiresAt ?? new Date(now.getTime() + HOLD_TTL_MS).toISOString();
         // Second guard across ALL entry points (this site, a custom domain, the legacy link, the Marketplace): one live claim per clinician and start. Attribution is written once, as direct.
         try {
@@ -366,6 +378,44 @@ export class DentalSiteService {
 
   // ───────────── events from the payment provider and the practice (idempotent, order-independent) ─────────────
   /** Provider callback. Replays are ignored, a lower sequence is stale, a payment after the request ended is returned in full exactly once. */
+  // ───────────── staff worklist (V6-B03). The caller has already authorised the staff member for this organisation and branch. ─────────────
+  async staffList(siteId: string, organizationId: string, limit: number): Promise<StaffRequestRow[]> {
+    const rows = (await this.d.store.listBySite(siteId, limit)).filter((r) => r.organizationId === organizationId);
+    return Promise.all(rows.map((r) => this.staffRow(r)));
+  }
+  async staffGet(siteId: string, organizationId: string, requestId: string): Promise<StaffRequestRow | null> {
+    const r = await this.d.store.getRequest(siteId, requestId);
+    return r && r.organizationId === organizationId ? this.staffRow(r) : null;
+  }
+  private async staffRow(rec: SiteRequestRecord): Promise<StaffRequestRow> {
+    let r = rec; let stale = false;
+    try { r = await this.syncExpiry(rec); } catch { stale = true; }
+    const j = r.journey; const urgent = r.kind === 'URGENT_REQUEST'; const waiting = j.request === 'RECEIVED' || j.request === 'UNDER_REVIEW';
+    const unpaid = ['PENDING', 'AUTHORIZED', 'FAILED'].includes(j.payment);
+    const actions: StaffAction[] = stale ? [] : waiting
+      ? [...(j.request === 'RECEIVED' ? ['START_REVIEW' as const] : []), ...(!urgent && r.appointmentRef && !unpaid ? ['CONFIRM' as const] : []), 'DECLINE']
+      : j.request === 'CONFIRMED' && j.fulfillment === 'NOT_STARTED' ? ['CANCEL'] : [];
+    return { requestId: r.requestId, correlationId: r.correlationId, siteId: r.siteId, organizationId: r.organizationId, branchId: r.branchId, product: 'DENTAL', kind: r.kind, request: j.request, payment: j.payment, fulfillment: j.fulfillment, startsAt: r.startsAt, holdExpiresAt: waiting ? j.reservation.expiresAt : null, createdAt: r.createdAt, updatedAt: r.updatedAt, actions, note: stale ? 'MAY_BE_STALE' : waiting && unpaid ? 'DEPOSIT_UNPAID' : null };
+  }
+  async staffAct(siteId: string, organizationId: string, requestId: string, action: StaffAction): Promise<void> {
+    const row = await this.staffGet(siteId, organizationId, requestId);
+    if (!row) throw new StaffWorklistError('REQUEST_NOT_FOUND');
+    if (!row.actions.includes(action)) throw new StaffWorklistError('INVALID_TRANSITION');
+    const r = (await this.d.store.getRequest(siteId, requestId))!;
+    const scope = { siteId, organizationId, branchId: r.branchId };
+    const to = ({ START_REVIEW: 'UNDER_REVIEW', CONFIRM: 'CONFIRMED', DECLINE: 'DECLINED', CANCEL: 'CANCELLED' } as const)[action];
+    // The practice calendar is confirmed BEFORE the patient is told so; it is released AFTER the request is closed, so a concurrent read cannot revive it.
+    if (action === 'CONFIRM') await this.d.backend.confirm((await this.target(scope)).t, r.appointmentRef!);
+    const s = await this.step(siteId, requestId, { eventId: `${requestId}:staff:${to}`, axis: 'request', to });
+    if (s.outcome !== 'APPLIED') throw new StaffWorklistError('INVALID_TRANSITION');
+    if ((action === 'DECLINE' || action === 'CANCEL') && r.appointmentRef) {
+      await this.d.backend.cancel((await this.target(scope)).t, r.appointmentRef, action === 'DECLINE' ? 'PRACTICE_DECLINED' : 'PRACTICE_CANCELLED');
+      await this.siteBooking.releaseBooking(r.appointmentRef).catch(() => undefined);
+      // The practice ended it, so any deposit goes back in full (never the patient cut-off rule).
+      await this.runCompensations(s.rec, s.compensations.filter((c) => c.kind !== 'RELEASE_RESERVATION'), 'DECLINE');
+    }
+  }
+
   async onPaymentEvent(e: { eventId: string; requestId: string; siteId: string; status: 'CAPTURED' | 'FAILED'; seq: number }): Promise<{ outcome: string }> {
     const r0 = await this.d.store.getRequest(e.siteId, e.requestId); if (!r0) return { outcome: 'UNKNOWN_REQUEST' };
     const s = await this.step(e.siteId, e.requestId, { eventId: e.eventId, axis: 'payment', to: e.status === 'CAPTURED' ? 'PAID' : 'FAILED', seq: e.seq });

@@ -13,8 +13,7 @@ Adding a method to a handle type is a contract change with the marketplace owner
 
 ## Owned here that the monolith kept in the marketplace
 
-`PartnerIntakeNonce` (replay protection of the public partner intake) is written by the provider's own intake endpoint, so the provider service uses its own database for it.
-The marketplace's table map still lists it as marketplace-owned: follow-up to re-assign it to the PROVIDER database there (additive; no data to move, nonces live one hour).
+Closed (W158, V20.2 Finding B). The replay ledger of the public partner intake is owned by this service: model `ProviderIntakeNonce` (PROVIDER in the marketplace table map, additive migration `00000000000008_provider_intake_nonce`), reached only through the `IntakeReplayLedger` port (`partner-onboarding/intake-replay-ledger.ts`: atomic claim, fail closed, retention at least twice the signature skew). The marketplace keeps its own `PartnerIntakeNonce` for its guards. The old provider table `PartnerIntakeNonce` (baseline) is no longer written; dropping it is a later, separate contract-phase migration.
 
 ## Tests
 

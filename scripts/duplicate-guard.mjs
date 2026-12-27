@@ -9,11 +9,13 @@
 //   - repository plumbing that is identical by nature (licence, ignore files, tiny files, the library consumption config).
 // The manifest and the extraction commit are mandatory: if either cannot be read the guard FAILS (it never silently skips the pinned comparison).
 // Compares git blob ids (no file content is downloaded): the index blob ids (`git ls-files -s`) against `git ls-tree` of the marketplace trees.
+// Marketplace source: live fetch (default) or `--manifest <file>` / DUP_GUARD_MANIFEST (committed manifest, no network; AH-D4; see scripts/ratchet/README.md). `--dump-found <file>` writes the relationship set (parity evidence).
 // Modes: (default) check | --update-baseline (remove-only) | --init-baseline (only when no baseline exists) | --report <file> (markdown; also the CI job summary).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
@@ -77,8 +79,8 @@ function loadBaseline(backlog) {
 }
 const classOf = (p) => (MIGRATION.test(p) ? 'migration' : /^docs\//.test(p) ? 'docs' : /(^|\/)(test|fixtures)\//.test(p) ? 'test-fixture' : 'source');
 
-function computeDuplicates() {
-  const pin = readExtractionPin();
+// Marketplace side, source 1 (default, unchanged): fetch the two marketplace trees at check time (blob ids only, no file content).
+function loadMarketplaceLive(pin) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dup-guard-'));
   try {
     git(tmp, 'init', '-q');
@@ -97,25 +99,50 @@ function computeDuplicates() {
       if (!pin.moved.has(p.slice(API_PREFIX.length))) continue;
       pinnedBlobs.set(m[1], p);
     }
-    if (pinnedBlobs.size === 0) fail(`the extraction commit ${pin.sha} has none of the ${pin.moved.size} moved paths (wrong manifest source.sha?)`);
-    const found = new Map(); // provider path -> { blob, marketplacePath }  (identity of a relationship = the provider path)
-    let tracked = 0;
-    for (const rec of git(ROOT, 'ls-files', '-s', '-z').split('\0').filter(Boolean)) {
-      const m = rec.match(/^\d+ ([0-9a-f]{40}) \d\t(.+)$/);
-      if (!m) continue;
-      tracked++;
-      const [, id, f] = m;
-      const abs = path.join(ROOT, f);
-      if (!fs.existsSync(abs) || fs.statSync(abs).size < MIN_BYTES || PLUMBING.test(f)) continue;
-      const other = mainBlobs.get(id) ?? pinnedBlobs.get(id);
-      if (other) found.set(f, { blob: id, marketplacePath: other });
-    }
-    return { found, tracked, pinned: pinnedBlobs.size, sha: pin.sha };
+    return { mainBlobs, pinnedBlobs, origin: 'live' };
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
+// Marketplace side, source 2 (AH-D4, `--manifest <file>` or DUP_GUARD_MANIFEST): a committed, versioned, digest-checked manifest written by
+// `node scripts/duplicate-manifest.mjs`. No network and no other repository at check time; the result equals the live source at the recorded shas.
+// Fail closed on anything unreadable, tampered, or inconsistent with the extraction manifest (moved.json). The manifest is refreshed deliberately.
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const pairs = (v) => Array.isArray(v) && v.every((x) => Array.isArray(x) && x.length === 2 && /^[0-9a-f]{40}$/.test(String(x[0])) && str(x[1]));
+function loadMarketplaceManifest(pin, file) {
+  const { json: m } = readJson(path.resolve(ROOT, file), 'the marketplace manifest');
+  const ok = m && m.schema === 1 && /^[0-9a-f]{40}$/.test(String(m.main?.sha)) && /^[0-9a-f]{40}$/.test(String(m.extraction?.sha)) && pairs(m.main?.files) && pairs(m.extraction?.files) && /^[0-9a-f]{64}$/.test(String(m.digest)) && /^[0-9a-f]{64}$/.test(String(m.extraction?.movedSha256));
+  if (!ok) fail(`the marketplace manifest ${file} is invalid (schema 1: main{sha,files[[blob,path]]}, extraction{sha,movedSha256,files}, digest)`);
+  if (sha256(JSON.stringify([m.main.sha, m.main.files, m.extraction.sha, m.extraction.files])) !== m.digest) fail(`the marketplace manifest ${file} does not match its digest (edited by hand? regenerate with \`node scripts/duplicate-manifest.mjs\`)`);
+  if (m.extraction.sha !== pin.sha) fail(`the marketplace manifest was generated for extraction commit ${m.extraction.sha} but moved.json pins ${pin.sha}: regenerate with \`node scripts/duplicate-manifest.mjs\``);
+  if (m.extraction.movedSha256 !== sha256([...pin.moved].sort().join('\n'))) fail('the marketplace manifest was generated for a different moved[] list than vendor/kiorly-platform/moved.json: regenerate with `node scripts/duplicate-manifest.mjs`');
+  return { mainBlobs: new Map(m.main.files), pinnedBlobs: new Map(m.extraction.files), origin: `manifest main@${m.main.sha.slice(0, 8)}` };
+}
+
+function computeDuplicates() {
+  const pin = readExtractionPin();
+  const manifestFile = arg('--manifest') ?? process.env.DUP_GUARD_MANIFEST;
+  const { mainBlobs, pinnedBlobs, origin } = manifestFile ? loadMarketplaceManifest(pin, manifestFile) : loadMarketplaceLive(pin);
+  if (pinnedBlobs.size === 0) fail(`the extraction commit ${pin.sha} has none of the ${pin.moved.size} moved paths (wrong manifest source.sha?)`);
+  const found = new Map(); // provider path -> { blob, marketplacePath }  (identity of a relationship = the provider path)
+  let tracked = 0;
+  for (const rec of git(ROOT, 'ls-files', '-s', '-z').split('\0').filter(Boolean)) {
+    const m = rec.match(/^\d+ ([0-9a-f]{40}) \d\t(.+)$/);
+    if (!m) continue;
+    tracked++;
+    const [, id, f] = m;
+    const abs = path.join(ROOT, f);
+    if (!fs.existsSync(abs) || fs.statSync(abs).size < MIN_BYTES || PLUMBING.test(f)) continue;
+    const other = mainBlobs.get(id) ?? pinnedBlobs.get(id);
+    if (other) found.set(f, { blob: id, marketplacePath: other });
+  }
+  const dump = arg('--dump-found'); // parity evidence: the exact relationship set, sorted, independent of the marketplace source
+  if (dump) fs.writeFileSync(path.resolve(dump), JSON.stringify([...found.keys()].sort().map((p) => ({ path: p, ...found.get(p) })), null, 1) + '\n');
+  return { found, tracked, pinned: pinnedBlobs.size, sha: pin.sha, origin };
+}
+
 const backlog = loadBacklog();
-const { found, tracked, pinned, sha } = computeDuplicates();
+const { found, tracked, pinned, sha, origin } = computeDuplicates();
+const via = origin === 'live' ? '' : ` via ${origin}`; // only the manifest source is named; the live output stays byte-identical
 
 if (flag('--init-baseline')) {
   if (fs.existsSync(BASELINE_FILE)) fail('--init-baseline refused: a baseline already exists (it can only shrink, via --update-baseline)');
@@ -176,7 +203,7 @@ function report() {
   const rows = [...found.keys()].sort().map(row);
   const md = [
     '## no-copies ratchet (Write Once, temporary)', '',
-    `**${problems.length ? 'FAIL' : 'PASS'}** — duplicate relationships: **${found.size}** / ceiling **${baseline.ceiling}** (existing ${found.size - added.length}, new ${added.length}, baseline entries ${baseline.entries.length}); ${tracked} files checked, ${pinned} moved paths compared at ${sha.slice(0, 8)}.`, '',
+    `**${problems.length ? 'FAIL' : 'PASS'}** — duplicate relationships: **${found.size}** / ceiling **${baseline.ceiling}** (existing ${found.size - added.length}, new ${added.length}, baseline entries ${baseline.entries.length}); ${tracked} files checked, ${pinned} moved paths compared at ${sha.slice(0, 8)}${via}.`, '',
     ...(problems.length ? ['### Problems', ...problems.map((x) => `- ${x}`), ''] : []),
     '### Relationships', '', '| Provider path | Status | Class | Canonical owner | Justification | Responsible agent | Remediation dependency | Target milestone |', '|---|---|---|---|---|---|---|---|', ...rows, '',
     '### Exit criteria', ...backlog.exit.criteria.map((c) => `- ${c}`), '', `**On exit:** ${backlog.exit.action}`, '',
@@ -187,4 +214,4 @@ function report() {
 }
 report();
 if (problems.length) { console.error(problems.join('\n')); console.error(`duplicate-guard: FAIL (${problems.length} problem(s); ${found.size} duplicates vs ceiling ${baseline.ceiling}, ${added.length} new)`); process.exit(1); }
-console.log(`duplicate-guard: OK (ratchet: ${found.size} existing duplicates == ceiling ${baseline.ceiling}, 0 new; ${tracked} files checked; ${pinned} moved paths compared at ${sha.slice(0, 8)})`);
+console.log(`duplicate-guard: OK (ratchet: ${found.size} existing duplicates == ceiling ${baseline.ceiling}, 0 new; ${tracked} files checked; ${pinned} moved paths compared at ${sha.slice(0, 8)}${via})`);

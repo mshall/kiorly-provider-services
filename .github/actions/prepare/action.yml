@@ -10,7 +10,7 @@ runs:
   using: composite
   steps:
     # vendor/ holds only what scripts/bootstrap.mjs (the platform repository's tools/libs.mjs at the pinned commit) builds from the pinned public commits; the key is the lock itself, so a changed pin always rebuilds.
-    - uses: actions/cache@v6
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: vendor
         key: libs-${{ runner.os }}-${{ inputs.libs-key }}

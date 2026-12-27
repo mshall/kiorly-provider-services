@@ -1,10 +1,13 @@
+import { Inject } from '@nestjs/common';
 import { DentalCareService } from '../dental-care/dental-care-public';
 import { PrismaService } from '@kiorly/platform/prisma/prisma.service';
 import type { MarketplaceOwnedReads } from '@kiorly/platform/common/ports/owner-reads.port';
+import { SVC, type ServiceHandles } from '@kiorly/platform/common/ports/service-handles';
 import type { DelegateScope, PaymentRow, PlanState, PlanVersion } from './dental-site-core';
 import {
   DentalBackendError, type AppointmentSnap, type DentalBackend, type DentalTarget, type FacilityFacts, type FeedbackRow, type PatientConsentRow, type PatientImageRow, type PatientSession, type SiteScope,
 } from './dental-site.ports';
+import type { DentalPlane } from './dental-service-plane';
 
 const notWired = (what: string): never => { throw new DentalBackendError('NOT_WIRED', `${what} is not offered by the Kiorly Dental service plane yet`, { what }); };
 const PLAN_STATE: Record<string, PlanState> = { PRESENTED: 'PROPOSED', PROPOSED: 'PROPOSED', DRAFT: 'PROPOSED', ACCEPTED: 'ACCEPTED', ACTIVE: 'ACCEPTED', IN_PROGRESS: 'ACCEPTED', COMPLETED: 'ACCEPTED', DECLINED: 'DECLINED', REJECTED: 'DECLINED', CANCELLED: 'CANCELLED', SUPERSEDED: 'SUPERSEDED', REVISED: 'SUPERSEDED' };
@@ -13,12 +16,12 @@ const PAY_STATE = (s: string): PaymentRow['status'] => (s === 'SUCCEEDED' || s =
 /**
  * Production backend over what EXISTS today: the identity mapping (scope), the patient's own link to the practice and the Dental service plane behind it (plans, appointments, invoices,
  * instalments, refunds, payments through Kiorly Pay) and the platform's verified feedback.
- * What the service plane does not offer yet is NOT faked: the practice's public facts, resource availability, holds and urgent triage throw NOT_WIRED, which the adapter reports as
- * PRACTICE_SYSTEM_NOT_WIRED. The same applies to consents, approved images, plan decisions and delegations. Until those endpoints exist (mailbox REQUEST to the Dental owners) the public
- * booking operations of this adapter are FIXTURE_TESTED only, and the private payment view is limited to what Dental already returns.
+ * Public facts, availability, holds, confirmation, cancellation and urgent requests go through the practice's website door (V6-B06) when it is configured.
+ * What is not offered is NOT faked: without that configuration they throw NOT_WIRED (PRACTICE_SYSTEM_NOT_WIRED); deposits, consents, approved images and plan decisions are always NOT_WIRED,
+ * and there are no delegations. The private payment view is limited to what Dental already returns.
  */
 export class MarketplaceDentalBackend implements DentalBackend {
-  constructor(private readonly db: PrismaService, private readonly care: DentalCareService, private readonly marketReads: Pick<MarketplaceOwnedReads, 'review'>) {}
+  constructor(private readonly db: PrismaService, private readonly care: DentalCareService, private readonly marketReads: Pick<MarketplaceOwnedReads, 'review'>, private readonly plane: DentalPlane | null = null, @Inject(SVC.reviewsPublic) private readonly reviewsPublic?: ServiceHandles['reviewsPublic']) {}
 
   async scope(site: SiteScope): Promise<DentalTarget | null> {
     const org = await this.db.identityMapping.findFirst({ where: { product: 'KIORLY_DENTAL', status: 'ACTIVE', entityType: 'ORGANIZATION', canonicalId: site.organizationId }, select: { localId: true, sourceOrgRef: true } });
@@ -26,21 +29,24 @@ export class MarketplaceDentalBackend implements DentalBackend {
     const rows = await this.db.identityMapping.findMany({ where: { product: 'KIORLY_DENTAL', status: 'ACTIVE', entityType: 'BRANCH', ...(site.branchId ? { canonicalId: site.branchId } : { sourceOrgRef: org.sourceOrgRef || org.localId }) }, select: { localId: true }, take: 100 });
     return { orgRef: org.sourceOrgRef || org.localId, branchIds: [...new Set(rows.map((r) => r.localId))] };
   }
-  facility(_t: DentalTarget): Promise<FacilityFacts> { return Promise.resolve(notWired('the practice profile (team, services, payment options)')); }
-  resources(): Promise<never> { return Promise.resolve(notWired('availability by clinician, chair and equipment')); }
-  hold(): Promise<AppointmentSnap> { return Promise.resolve(notWired('appointment holds')); }
-  confirm(): Promise<AppointmentSnap> { return Promise.resolve(notWired('appointment confirmation')); }
-  cancel(): Promise<AppointmentSnap> { return Promise.resolve(notWired('appointment cancellation')); }
-  appointment(): Promise<AppointmentSnap | null> { return Promise.resolve(notWired('appointment lookup')); }
-  submitUrgent(): Promise<{ triageRef: string }> { return Promise.resolve(notWired('the urgent triage worklist')); }
+  // V6-B06: the practice's own door (dental-service-plane.ts). Without it these stay NOT_WIRED, never faked.
+  private door(what: string): DentalPlane { return this.plane ?? notWired(what); }
+  async facility(t: DentalTarget): Promise<FacilityFacts> { return this.door('the practice profile (team, services, payment options)').facility(t); }
+  async resources(t: DentalTarget, branchId: string, from: Date, to: Date) { return this.door('availability by clinician, chair and equipment').resources(t, branchId, from, to); }
+  async hold(t: DentalTarget, i: Parameters<DentalBackend['hold']>[1]): Promise<AppointmentSnap> { return this.door('appointment holds').hold(t, i); }
+  async confirm(t: DentalTarget, appointmentRef: string): Promise<AppointmentSnap> { return this.door('appointment confirmation').confirm(t, appointmentRef); }
+  async cancel(t: DentalTarget, appointmentRef: string, reason: string): Promise<AppointmentSnap> { return this.door('appointment cancellation').cancel(t, appointmentRef, reason); }
+  async appointment(t: DentalTarget, appointmentRef: string): Promise<AppointmentSnap | null> { return this.door('appointment lookup').appointment(t, appointmentRef); }
+  async submitUrgent(t: DentalTarget, i: Parameters<DentalBackend['submitUrgent']>[1]): Promise<{ triageRef: string }> { return this.door('the urgent triage worklist').submitUrgent(t, i); }
   depositCheckout(): Promise<{ reference: string; expiresAt: string; provider: string }> { return Promise.resolve(notWired('deposit checkout')); }
   refundDeposit(): Promise<'REFUNDED' | 'NOTHING_TO_REFUND'> { return Promise.resolve(notWired('deposit refunds')); }
   async followUpEligible(): Promise<boolean> { return false; }
 
   async feedback(t: DentalTarget): Promise<FeedbackRow[]> {
     // Already moderated by the platform feedback engine: only VISIBLE rows with a published comment (or stars only), from a booking, an order or a product invitation after a real visit.
-    const rows = await this.marketReads.review.findMany({ where: { providerType: 'DENTAL', orgRef: t.orgRef, status: 'VISIBLE', source: { in: ['KIORLY_BOOKING', 'KIORLY_ORDER', 'PRODUCT_INVITATION'] } }, orderBy: { createdAt: 'desc' }, take: 100 });
-    return rows.map((r) => ({ feedbackId: r.id, rating: r.rating, text: r.commentState === 'PUBLISHED' ? r.text : null, authorLabel: r.authorLabel ?? 'Verified patient', verified: true, state: 'VISIBLE' as const, at: r.createdAt.toISOString(), practitionerRef: null }));
+    if (!this.reviewsPublic) throw new DentalBackendError('NOT_WIRED', 'the reviewsPublic handle is not wired');
+    const answer = await this.reviewsPublic.orgFeedback({ providerType: 'DENTAL', orgRef: t.orgRef, limit: 100 });
+    return answer.items.map((r) => ({ feedbackId: r.feedbackId, rating: r.rating, text: r.text, authorLabel: r.authorLabel ?? 'Verified patient', verified: true, state: 'VISIBLE' as const, at: r.createdAt, practitionerRef: null }));
   }
 
   // ───────────── private experience over the patient's own link ─────────────

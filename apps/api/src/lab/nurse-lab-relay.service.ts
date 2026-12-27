@@ -147,7 +147,7 @@ export class NurseLabRelayService implements OnModuleInit {
   /** An event signed by lab registration X must not move an order that belongs to another lab: true (and audited) when the relay's nurse client is paired with a different lab registration. */
   private async foreign(r: { id: string; registrationId: string | null }, ctx: { registrationId?: string | null }, type: string): Promise<boolean> {
     if (!ctx.registrationId || !r.registrationId) return false;
-    const owner = (await this.marketOwned.partnerRegistration.findUnique({ where: { id: r.registrationId }, select: { labRegistrationId: true } }))?.labRegistrationId;
+    const owner = (await this.prisma.partnerRegistration.findUnique({ where: { id: r.registrationId }, select: { labRegistrationId: true } }))?.labRegistrationId;
     if (!owner || owner === ctx.registrationId) return false;
     await this.prisma.auditLog.create({ data: { actor: 'nurse_lab', action: 'nurse_lab.event_from_other_registration', resource: 'NurseLabRelay', resourceId: r.id, metadata: { type, from: ctx.registrationId, owner } } });
     return true;

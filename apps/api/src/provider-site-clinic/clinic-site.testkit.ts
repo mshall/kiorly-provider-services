@@ -114,6 +114,7 @@ export class MemoryStore implements ClinicSiteStore {
   async findByRequestKey(siteId: string, key: string) { return [...this.recs.values()].find((x) => x.siteId === siteId && x.requestKey === key) ?? null; }
   async updateBooking(id: string, v: number, patch: Partial<SiteBookingRecord>) { const r = this.recs.get(id); if (!r || r.version !== v) throw new StoreConflict(id); const n = { ...r, ...patch, version: r.version + 1, updatedAt: new Date().toISOString() }; this.recs.set(id, n); return n; }
   async listByOwner(siteId: string, ownerSub: string) { return [...this.recs.values()].filter((r) => r.siteId === siteId && r.ownerSub === ownerSub); }
+  async listBySite(siteId: string, limit: number) { return [...this.recs.values()].filter((r) => r.siteId === siteId).reverse().slice(0, limit); }
   async listOpen(limit: number) { return [...this.recs.values()].filter((r) => isOpenJourney(r.journey)).slice(0, limit); }
 }
 
@@ -132,8 +133,11 @@ export function build(o: { facts?: Partial<SiteFacts> | null } = {}) {
   const backend = new FakeBackend(); const store = new MemoryStore(); const bs = new MemoryBookingSite();
   let n = 0; let clock = T0;
   const facts: { v: SiteFacts | null } = { v: o.facts === null ? null : { siteServes: true, canonicalHost: 'dr-a.test.kiorly.example', hostOrigin: 'INCLUDED', slug: 'dr-a', locale: 'ar', ...(o.facts ?? {}) } };
+  // every practitioner is approved unless a test withdraws one (`unapproved` holds offering refs)
+  const unapproved = new Set<string>();
+  const practitioners = { approved: async (_s: unknown, refs: readonly string[]) => new Set(refs.filter((r) => !unapproved.has(r))) };
   const deps: ClinicSiteDeps = {
-    backend, store, siteFacts: async () => facts.v, directAgreement: async () => ({ version: 'DIRECT_ZERO_V1', contracted: false, percentBps: 0 }),
+    backend, store, practitioners, siteFacts: async () => facts.v, directAgreement: async () => ({ version: 'DIRECT_ZERO_V1', contracted: false, percentBps: 0 }),
     now: () => clock, newId: (p) => `${p}_${++n}`, transferNoticeMinutes: 120, leadMinutes: 30,
   };
   backend.now = () => clock;
@@ -145,7 +149,7 @@ export function build(o: { facts?: Partial<SiteFacts> | null } = {}) {
   backend.providers = [p1, p2, pb];
   const call = <T>(scope: SiteScope, op: Parameters<AdapterGateway['call']>[1], actor: CallContext['actor'], input: unknown, idem?: string, corr?: string) =>
     gateway.call<T>({ siteId: scope.siteId, organizationId: scope.organizationId, branchId: scope.branchId, product: 'CLINIC', source: 'DIRECT' }, op, { locale: 'ar', actor, ...(idem ? { idempotencyKey: idem } : {}), ...(corr ? { correlationId: corr } : {}) }, input);
-  return { backend, store, bs, svc, adapter, gateway, deps, siteBooking, p1, p2, pb, call, facts, setNow: (d: Date) => { clock = d; }, phoneHash };
+  return { backend, unapproved, store, bs, svc, adapter, gateway, deps, siteBooking, p1, p2, pb, call, facts, setNow: (d: Date) => { clock = d; }, phoneHash };
 }
 export const guest = (id = 'sess-1'): CallContext['actor'] => ({ kind: 'GUEST', subjectId: id });
 export const passport = (sub = 'u-1'): CallContext['actor'] => ({ kind: 'PASSPORT', subjectId: sub });

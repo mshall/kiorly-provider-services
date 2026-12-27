@@ -46,7 +46,7 @@ export class MarketplaceClinicBackend implements ClinicSiteBackend {
       });
     }
     return {
-      providerId: p.id, clinicId: p.clinicId, clinicianId: p.clinicianId, status: p.status, market: p.market, nameEn: p.nameEn, nameAr: p.nameAr, clinicNameEn: p.clinicNameEn, clinicNameAr: p.clinicNameAr,
+      tenantId: p.tenantId, providerId: p.id, clinicId: p.clinicId, clinicianId: p.clinicianId, status: p.status, market: p.market, nameEn: p.nameEn, nameAr: p.nameAr, clinicNameEn: p.clinicNameEn, clinicNameAr: p.clinicNameAr,
       specialty: p.specialty, languages: p.languages, addressEn: str(raw.clinic?.addressEn), addressAr: str(raw.clinic?.addressAr), nextSlotAt: p.nextSlotAt ? p.nextSlotAt.toISOString() : null,
       cancellationPolicy: str(raw.provider?.cancellationPolicy), fees,
     };

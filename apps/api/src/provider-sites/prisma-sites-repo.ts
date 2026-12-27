@@ -89,6 +89,6 @@ export class PrismaSitesRepo implements SitesRepo {
   async listUnapplied(limit: number) { return (await this.db.providerSiteLive.findMany({ where: { appliedPublicationVersion: null }, take: limit, orderBy: { publishedAt: 'asc' } })).map(toLive); }
   async addEvent(e: SiteEvent) { await this.db.providerSiteEvent.create({ data: { siteId: e.siteId, revisionId: e.revisionId ?? null, event: e.event, actor: e.actor, detail: (e.detail ?? undefined) as Prisma.InputJsonValue | undefined } }); }
   async listEvents(siteId: string, limit: number) {
-    return (await this.db.providerSiteEvent.findMany({ where: { siteId, NOT: { event: { startsWith: 'measure.' } } }, orderBy: { createdAt: 'desc' }, take: limit })).map((r) => ({ siteId: r.siteId, revisionId: r.revisionId, event: r.event, actor: r.actor, detail: (r.detail as Record<string, unknown> | null) ?? null, createdAt: r.createdAt.toISOString() }));
+    return (await this.db.providerSiteEvent.findMany({ where: { siteId, NOT: [{ event: { startsWith: 'measure.' } }, { event: { startsWith: 'request.' } }] }, orderBy: { createdAt: 'desc' }, take: limit })).map((r) => ({ siteId: r.siteId, revisionId: r.revisionId, event: r.event, actor: r.actor, detail: (r.detail as Record<string, unknown> | null) ?? null, createdAt: r.createdAt.toISOString() }));
   }
 }

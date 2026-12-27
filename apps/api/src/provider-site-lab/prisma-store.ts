@@ -95,5 +95,6 @@ export class PrismaLabSiteStore implements LabSiteStore {
     return toOrder(await this.db.labSiteOrder.findUniqueOrThrow({ where: { orderId } }));
   }
   async listOrdersByOwner(siteId: string, ownerSub: string) { return (await this.db.labSiteOrder.findMany({ where: { siteId, ownerSub }, take: 100 })).map(toOrder); }
+  async listOrdersBySite(siteId: string, limit: number) { return (await this.db.labSiteOrder.findMany({ where: { siteId }, orderBy: { createdAt: 'desc' }, take: limit })).map(toOrder); }
   async listOpenOrders(limit: number) { return (await this.db.labSiteOrder.findMany({ where: { open: true }, orderBy: { updatedAt: 'asc' }, take: limit })).map(toOrder); }
 }
