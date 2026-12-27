@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: kiorly_provider
@@ -51,20 +51,20 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/kiorly_provider?schema=public
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: "26" }
       - uses: ./.github/actions/prepare
         with: { libs-key: "${{ hashFiles('libs.lock.json', 'apps/api/prisma/schema.prisma') }}" }
       - run: npm run build
       - name: Apply migrations (own database only; no marketplace database exists in this job)
-        run: npx prisma migrate deploy
+        run: npx prisma7 migrate deploy
         working-directory: apps/api
       - name: Independence smoke (Marketplace unreachable)
         run: node scripts/independence-smoke.mjs --report reports/independence-smoke.json
         env:
           SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
           SMOKE_PORT: "4023"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: independence-smoke-report, path: reports/independence-smoke.json, if-no-files-found: ignore, retention-days: 14 }

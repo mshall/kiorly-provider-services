@@ -18,6 +18,7 @@ const DB = process.env.SMOKE_DATABASE_URL;
 if (!DB) { console.error('independence-smoke: SMOKE_DATABASE_URL is required (an empty database with the migrations applied, never a shared one)'); process.exit(2); }
 
 // RFC 2606 reserves .invalid: it can never resolve, so a call to this host fails with ENOTFOUND wherever it runs.
+// Phase 1 skeleton, partial IND-01/02/03 only: the host pre-check below is true by construction (the real isolation is the env override passed to the child), and there is no tripwire or hit counter yet.
 const MARKETPLACE_HOST = 'marketplace.kiorly.invalid';
 const MARKETPLACE_URL = `http://${MARKETPLACE_HOST}:4000`;
 const DEFAULT_PEER_PORT = 4010; // SEPARATION_PEER_MARKETPLACE_URL in .env.example: nothing may listen there during this run
@@ -37,12 +38,12 @@ const listening = await new Promise((resolve) => {
 });
 check(`nothing listens on the default marketplace peer port ${DEFAULT_PEER_PORT}`, !listening);
 
-// 3. The database under test is the provider's own: no marketplace database name, and no marketplace database variable or value anywhere in the environment.
+// 3. The database under test is the provider's own: no marketplace database name, and no marketplace database variable or value in the environment (heuristic key and value patterns, not proof).
 let dbName = '';
 try { dbName = decodeURIComponent(new URL(DB).pathname.replace(/^\//, '')); } catch { /* reported below */ }
 check('database under test is not a marketplace database', dbName !== '' && !/marketplace/i.test(dbName), dbName || 'unparseable SMOKE_DATABASE_URL');
-const leaks = Object.entries(process.env).filter(([k, v]) => /marketplace.*(database|_db\b|pg)/i.test(k) || /kiorly_marketplace/i.test(String(v)));
-check('no marketplace database name or credential in the environment', leaks.length === 0, leaks.map(([k]) => k).join(', '));
+const leaks = Object.entries(process.env).filter(([k, v]) => /marketplace.*(database|db|password|secret|pg|postgres)/i.test(k) || /kiorly_marketplace/i.test(String(v)));
+check('no marketplace database name or credential key in the environment (heuristic)', leaks.length === 0, leaks.map(([k]) => k).join(', '));
 
 // 4. The unchanged boot smoke, with every marketplace peer pointed at the unreachable host and no control plane.
 const env = { ...process.env, SEPARATION_PEER_MARKETPLACE_URL: MARKETPLACE_URL, KIORLY_CONTROL_PLANE_URL: '', KIORLY_FLAGS_URL: '' };
