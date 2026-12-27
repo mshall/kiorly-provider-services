@@ -139,6 +139,11 @@ export function orphanLogicChecks(m) {
   assert.throws(() => m.orphanSql({ name: 'Broken', child: 'Child', parent: 'Parent', columns: ['a', 'b'], parentColumns: ['id'] }), 'a catalog row with different column counts is refused, never guessed');
   assert.throws(() => m.orphanSql({ name: 'NoColumns', child: 'Child', parent: 'Parent', columns: [], parentColumns: [] }), 'a foreign key without columns is refused');
 
+  // a selected table that does not exist in the checked database is reported by name only, sorted, once
+  assert.deepEqual(m.missingTables(['Parent', 'Child'], ['Parent', 'Child', 'Other']), [], 'all selected tables present');
+  assert.deepEqual(m.missingTables(['Zeta', 'Parent', 'Alpha', 'Zeta'], ['Parent']), ['Alpha', 'Zeta'], 'unknown names only, sorted, no duplicates');
+  assert.deepEqual(m.missingTables(['Parent'], []), ['Parent']);
+
   // The catalog query itself is the source of the list: pg_constraint and its column arrays, no table names baked in.
   assert.equal(typeof m.FK_CATALOG_SQL, 'string');
   for (const token of ['pg_constraint', 'pg_class', 'pg_attribute', "'f'", 'conkey', 'confkey', 'public']) assert.ok(m.FK_CATALOG_SQL.includes(token), `the catalog query reads ${token}`);
@@ -685,6 +690,12 @@ export async function orphanDbChecks(m, admin) {
     assert.equal(await run(), 5); assert.equal(last().orphans, 1); assert.equal(last().counts.find((x) => x.child === 'Node').count, 1, 'a self-referencing foreign key is counted too');
     await c.query(`INSERT INTO "Node" VALUES ('node-root',NULL)`);
     assert.equal(await run(), 0, 'the restored fixture is clean again');
+    // a typo'd or missing table is refused (exit 4), never a CLEAN check with fewer foreign keys; the message lists the unknown names only
+    out.length = 0;
+    assert.equal(await run(['--tables', 'Parent,Chlid,Nodee']), 4, 'an unknown table is refused'); assert.equal(last().status, 'REFUSED'); assert.equal(last().reason, 'TARGET_TABLE_MISSING');
+    assert.deepEqual(last().tables, ['Chlid', 'Nodee'], 'only the unknown names are listed'); assert.ok(!/secret|org_a|org_b|Parent/.test(JSON.stringify(last())), 'no row value and no known table name in the refusal');
+    assert.ok(!out.some((x) => x.status === 'CLEAN'), 'no CLEAN line is printed for an unknown table');
+    assert.equal(await run(['--tables', 'Parent,Child']), 0, 'known tables are unchanged'); assert.equal(last().status, 'CLEAN'); assert.equal(last().foreignKeys, 1);
     // the nullable key of OptionalChild stays NULL in one row and is never an orphan (MATCH SIMPLE: any NULL means no reference)
     assert.equal((await c.query(`SELECT count(*)::int AS n FROM "OptionalChild" WHERE "parentId" IS NULL`)).rows[0].n, 1);
   } finally {
@@ -778,6 +789,8 @@ const MUTANTS = [
   ['logic', 'T8-a orphan: a composite key matches on its first column only', "const match = fk.columns.map((c, i) => `p.${q(fk.parentColumns[i])} = c.${q(c)}`).join(' AND ');", "const match = fk.columns.slice(0, 1).map((c, i) => `p.${q(fk.parentColumns[i])} = c.${q(c)}`).join(' AND ');"],
   ['logic', 'T8-a orphan: a mismatched catalog key is accepted', "if (!fk.columns?.length || fk.columns.length !== fk.parentColumns?.length) throw new Error(`foreign key ${fk.name ?? ''} has no complete column pairs`);", ''],
   ['logic', 'T8-a orphan: orphans accepts --apply', 'if (o.cmd === \'orphans\' && (o.apply || o.confirm || o.asOf !== undefined || o.since !== undefined || o.mode !== \'equal\'))', 'if (false)'],
+  ['logic', 'T8-a orphan: an unknown table is never listed as missing', 'return [...new Set(names)].filter((n) => !have.has(n)).sort();', 'return [];'],
+  ['orphan', 'T8-a orphan: an unknown selected table is not refused', 'if (unknown.length) {', 'if (false) {'],
   ['orphan', 'T8-a orphan: the scan reports CLEAN and exits 0 with orphans present', 'return orphans ? 5 : 0;', 'return 0;'],
   ['orphan', 'T8-a orphan: the scan never adds up the per-key counts', 'const orphans = counts.reduce((n, x) => n + x.count, 0);', 'const orphans = 0;'],
   ['orphan', 'T8-a orphan: the catalog query reads the wrong constraint type', "WHERE con.contype = 'f'", "WHERE con.contype = 'p'"],
