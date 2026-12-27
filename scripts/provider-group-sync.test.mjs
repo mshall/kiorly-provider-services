@@ -494,6 +494,18 @@ export async function kernelChecks(m, admin) {
     assert.deepEqual((await pvRows(prov)).find((r) => r.id === 'u2'), { id: 'u2', name: 'n', s: '2026-12-25 09:00:00', n: null, i: null });
     await plat.query(`DELETE FROM "Provider"`); await prov.query(`DELETE FROM "Provider"`);
 
+    // ---- CP-08a (V7 9b gate): the six class-A rows in the ROLLBACK direction (source = the Provider database, target = platform): the replay dry run exits 0 with 0 SAME_VERSION_DIFFERENT, the apply repairs all six, a second run is UP_TO_DATE
+    for (let i = 1; i <= 6; i++) {
+      await ins(plat, `a${i}`, 'n', '2026-12-25 10:00:00', '2026-12-25 11:00:00', '2026-12-25 08:00:00');
+      await ins(prov, `a${i}`, 'n', `2026-12-25 10:0${i}:00`, '2026-12-25 12:00:00', `2026-12-25 09:0${i}:00`);
+    }
+    assert.equal(await run('replay', ['--since', T0, '--tables', 'Provider'], envBack), 0, 'replay dry run exits 0'); assert.equal(last().status, 'PLANNED');
+    assert.equal(last().counts.SAME_VERSION_DIFFERENT, 0); assert.equal(last().counts.TOUCH, 6); assert.equal(last().conflicts ?? 0, 0);
+    assert.equal(await run('replay', ['--since', T0, '--tables', 'Provider', '--apply', '--confirm-target', P], envBack), 0); assert.equal(last().status, 'APPLIED'); assert.equal(last().written, 6);
+    assert.equal(await run('replay', ['--since', T0, '--tables', 'Provider', '--apply', '--confirm-target', P], envBack), 0); assert.equal(last().status, 'UP_TO_DATE'); assert.equal(last().written, 0);
+    assert.deepEqual(await pvRows(plat), await pvRows(prov), 'after the replay platform equals the Provider copy for the six rows');
+    await plat.query(`DELETE FROM "Provider"`); await prov.query(`DELETE FROM "Provider"`);
+
     // ---- the Provider writes after the cutover, the platform purges an expired nonce and does not have the Provider-only table
     await kv(prov, 'new.key', { v: 1 }, '2026-12-25 13:00:00'); await kv(prov, 'own.key', { v: 3 }, '2026-12-25 13:00:00');
     await prov.query(`INSERT INTO "Parent" VALUES ('p2','org_a','secret-p2','2026-12-25 12:30:00','2026-12-25 13:00:00')`);
