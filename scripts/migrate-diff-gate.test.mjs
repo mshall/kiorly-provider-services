@@ -269,10 +269,10 @@ const runChecks = (rowsFile) => {
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 };
 
-test('CHECK fixture: 106 entries, count asserted, the one NOT VALID entry is the pending-validation constraint', () => {
+test('CHECK fixture: 116 entries, count asserted, the one NOT VALID entry is the pending-validation constraint', () => {
   const fx = JSON.parse(CHK_RAW);
-  assert.equal(fx.count, 106);
-  assert.equal(fx.constraints.length, 106);
+  assert.equal(fx.count, 116);
+  assert.equal(fx.constraints.length, 116);
   assert.deepEqual(fx.constraints.filter((c) => !c.validated).map((c) => `${c.table}.${c.name}`), ['GrowthConfigVersion.GrowthConfigVersion_approver_required_check']);
   assert.deepEqual(judgeChecks(cleanChecks(), CHK_RAW), []);
 });
@@ -291,13 +291,13 @@ test('a renamed CHECK fails (one unlisted, one missing)', () => {
 });
 
 test('a CHECK with a drifted definition fails', () => {
-  const r = runChecks(withChecks((rows) => { rows[1].definition = rows[1].definition.replace('>= 0', '>= 1'); }));
+  const r = runChecks(withChecks((rows) => { const g = rows.find((x) => x.name === 'CommissionClaim_amount_nonneg'); g.definition = g.definition.replace('>= 0', '>= 1'); }));
   assert.notEqual(r.code, 0);
   assert.match(r.out, /CHECK definition drift/);
 });
 
 test('a CHECK whose validated flag differs fails (NOT VALID appearing or being validated without the fixture edit)', () => {
-  const r1 = runChecks(withChecks((rows) => { rows[2].validated = false; }));
+  const r1 = runChecks(withChecks((rows) => { rows.find((x) => x.name === 'CommissionOrgRateLink_product_chk').validated = false; }));
   assert.notEqual(r1.code, 0);
   assert.match(r1.out, /validated flag drift/);
   const r2 = runChecks(withChecks((rows) => { const g = rows.find((x) => x.name === 'GrowthConfigVersion_approver_required_check'); g.validated = true; }));

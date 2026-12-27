@@ -1,11 +1,71 @@
 {
  "$comment": "AH-C2 criterion 7 CHECK constraint baseline (closes the blind spot of `prisma migrate diff`, which does not model CHECKs). Measured on a migrated scratch Postgres 16.x and 18.x: identical. The gate compares the migrated database with this list by exact table, name, definition and validated flag; it is a golden copy, not an allowlist of differences: any new, missing or changed CHECK fails until this file is edited in a reviewed change (CODEOWNERS).",
- "count": 106,
+ "count": 116,
  "constraints": [
   {
    "table": "BookingIntent",
    "name": "BookingIntent_acquisitionOrigin_check",
    "definition": "CHECK (((\"acquisitionOrigin\" IS NULL) OR (\"acquisitionOrigin\" = ANY (ARRAY['PROVIDER_LED'::text, 'MARKETPLACE'::text, 'UNATTRIBUTED'::text]))))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOffer",
+   "name": "CommercialOffer_kind_check",
+   "definition": "CHECK ((kind = ANY (ARRAY['PRICE_CHANGE'::text, 'TERMS_CHANGE'::text, 'BASELINE'::text])))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOffer",
+   "name": "CommercialOffer_not_retroactive",
+   "definition": "CHECK (((kind = 'BASELINE'::text) OR (status = 'DRAFT'::text) OR ((status = 'WITHDRAWN'::text) AND (\"sentAt\" IS NULL)) OR ((\"sentAt\" IS NOT NULL) AND (\"effectiveFrom\" >= \"sentAt\"))))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOffer",
+   "name": "CommercialOffer_sent_has_expiry",
+   "definition": "CHECK (((kind = 'BASELINE'::text) OR (status = 'DRAFT'::text) OR (status = 'WITHDRAWN'::text) OR (\"expiresAt\" IS NOT NULL)))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOffer",
+   "name": "CommercialOffer_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'SENT'::text, 'ACCEPTED'::text, 'REJECTED'::text, 'EXPIRED'::text, 'WITHDRAWN'::text])))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOffer",
+   "name": "CommercialOffer_version_check",
+   "definition": "CHECK ((version >= 1))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOfferDecision",
+   "name": "CommercialOfferDecision_channel_check",
+   "definition": "CHECK ((channel = ANY (ARRAY['PORTAL'::text, 'SIGNED_API'::text, 'ADMIN_EXCEPTION'::text, 'BASELINE_BACKFILL'::text])))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOfferDecision",
+   "name": "CommercialOfferDecision_decision_check",
+   "definition": "CHECK ((decision = ANY (ARRAY['ACCEPT'::text, 'REJECT'::text])))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOfferDecision",
+   "name": "CommercialOfferDecision_exception_channel",
+   "definition": "CHECK (((channel = 'ADMIN_EXCEPTION'::text) = (\"exceptionId\" IS NOT NULL)))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOfferException",
+   "name": "CommercialOfferException_distinct_people",
+   "definition": "CHECK (((\"secondApprover\" IS NULL) OR (\"secondApprover\" <> \"requestedBy\")))",
+   "validated": true
+  },
+  {
+   "table": "CommercialOfferException",
+   "name": "CommercialOfferException_reason_len",
+   "definition": "CHECK (((char_length(reason) >= 20) AND (char_length(\"evidenceRef\") >= 3)))",
    "validated": true
   },
   {
