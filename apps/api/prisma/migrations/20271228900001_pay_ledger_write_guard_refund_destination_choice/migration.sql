@@ -1,0 +1,16 @@
+-- AH-C2 Phase B step 5 (Option B; coordinator ANSWER 20261227T1405Z, O-5 ACCEPTED 20261228T0200Z): extend the Pay ledger write guard from 14 to 15 tables.
+-- Additive: ONE row trigger on "RefundDestinationChoice" that reuses kiorly_pay_ledger_write_guard() created by 20271225900001_pay_ledger_write_guard. No table, column, function,
+-- constraint or data is changed; existing databases keep their checksum for the 14-table migration and apply this one on top.
+-- Why this table: it is MARKETPLACE-owned (a kernel variant: its only writer is the Marketplace owner) and has 0 TypeScript writers in the Provider service and in the pinned
+-- @kiorly/platform library. The writer proof is apps/api/src/pay-ledger-guard-writer-proof.unit.spec.ts; the live refusal is in apps/api/test/pay-ledger-guard.int.spec.ts.
+-- T-B2 restated by the Option B ruling: 15 of 15 guarded plus 5 recorded exclusions (PayFraudAssessment, PayKillSwitch, PayMatchSignal, PayOrgProviderPref, PspSetting; owner, reason
+-- and measurable expiry in docs/PAY_LEDGER_WRITE_GUARD.md and apps/api/test/pay-ledger-guard-register.json). 19 Pay-owner money tables = 14 guarded + 5 exclusions;
+-- 15 guarded = 14 + RefundDestinationChoice; 20 money tables in the Provider database universe = 15 + 5.
+-- Behaviour: a write on "RefundDestinationChoice" raises PAY_LEDGER_NOT_OWNED_HERE when the session setting kiorly.pay_ledger_guard is 'deny', exactly like the first 14.
+-- Unset or any other value = allowed (unchanged). The table's own append-only trigger refund_destination_choice_immutable (BEFORE DELETE OR UPDATE) sorts after
+-- pay_ledger_guard_refunddestinationchoice, so under 'deny' the typed guard error is raised first; under any other value both triggers behave as before.
+-- Dormant SQL note: growth_erase_subject and growth_purge_expired_v2 (00000000000001_baseline_supplement) UPDATE/DELETE this table. They have 0 callers in the Provider source, tests,
+-- scripts and pinned library; a manual run on a deny database would now be refused, so the erasure path stays with the owner (Marketplace).
+-- Rollback (no deploy, no data change): DROP TRIGGER pay_ledger_guard_refunddestinationchoice ON "RefundDestinationChoice";   or ALTER DATABASE <db> RESET kiorly.pay_ledger_guard
+-- to lift the whole guard (new sessions).
+CREATE TRIGGER pay_ledger_guard_refunddestinationchoice BEFORE INSERT OR UPDATE OR DELETE ON "RefundDestinationChoice" FOR EACH ROW EXECUTE FUNCTION kiorly_pay_ledger_write_guard();
