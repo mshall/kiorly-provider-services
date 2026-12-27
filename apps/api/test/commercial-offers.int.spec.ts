@@ -126,6 +126,31 @@ describe('ADR-212 rule 2: provider approval of commercial changes', () => {
     expect((await inForce()).version).toBe(1); // v3 is accepted but starts in 40 days: the baseline still binds until then
   });
 
+  it('B1: a never-sent DRAFT can be withdrawn (fresh, and the stale one after the F2 sequence); a withdrawn draft is closed and a new version can follow', async () => {
+    await baseline();
+    const fresh = await draft();
+    const w = await c.http().post(`${ADMIN}/${fresh.body.id}/withdraw`).set(ops).send({ reason: 'draft no longer needed' });
+    expect(w.status).toBe(200);
+    expect(w.body).toMatchObject({ status: 'WITHDRAWN' });
+    expect(await c.prisma.commercialOffer.findUniqueOrThrow({ where: { id: fresh.body.id } })).toMatchObject({ status: 'WITHDRAWN', sentAt: null });
+    const d2 = await draft(); const d3 = await draft({ effectiveFrom: iso(40) });
+    expect((await send(d3.body.id)).status).toBe(200);
+    expect((await c.http().post(`${PROV}/${d3.body.id}/accept`).set(prov).send({})).status).toBe(200);
+    expect((await send(d2.body.id)).body).toMatchObject({ code: 'STALE_DRAFT_VERSION' });
+    const w2 = await c.http().post(`${ADMIN}/${d2.body.id}/withdraw`).set(ops).send({ reason: 'stale draft superseded by v' + d3.body.version });
+    expect(w2.status).toBe(200);
+    expect(w2.body).toMatchObject({ status: 'WITHDRAWN' });
+    const next = await open(); // the advertised recovery: create a new version and send it
+    expect(next.version).toBeGreaterThan(d3.body.version);
+  });
+
+  it('B1: the not-retroactive CHECK still rejects a SENT row without sentAt and a SENT row that starts before it was sent', async () => {
+    await baseline(); const d = await draft();
+    await expect(c.prisma.$executeRawUnsafe(`UPDATE "CommercialOffer" SET "status" = 'SENT', "sentBy" = 'ops_1', "sentAt" = NULL WHERE id = '${d.body.id}'`)).rejects.toThrow(/CommercialOffer_not_retroactive/);
+    await expect(c.prisma.$executeRawUnsafe(`UPDATE "CommercialOffer" SET "status" = 'SENT', "sentBy" = 'ops_1', "sentAt" = now() + interval '400 days' WHERE id = '${d.body.id}'`)).rejects.toThrow(/CommercialOffer_not_retroactive/);
+    expect((await c.prisma.commercialOffer.findUniqueOrThrow({ where: { id: d.body.id } })).status).toBe('DRAFT');
+  });
+
   it('in-force without a contractRef is a 400, never another contract\'s terms (N2)', async () => {
     await baseline();
     const r = await c.http().get(`${ADMIN}/in-force`).set(ops);

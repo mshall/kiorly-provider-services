@@ -76,8 +76,8 @@ CREATE UNIQUE INDEX "CommercialOffer_one_sent_per_contract" ON "CommercialOffer"
 ALTER TABLE "CommercialOffer" ADD CONSTRAINT "CommercialOffer_status_check" CHECK ("status" IN ('DRAFT','SENT','ACCEPTED','REJECTED','EXPIRED','WITHDRAWN'));
 ALTER TABLE "CommercialOffer" ADD CONSTRAINT "CommercialOffer_kind_check" CHECK ("kind" IN ('PRICE_CHANGE','TERMS_CHANGE','BASELINE'));
 ALTER TABLE "CommercialOffer" ADD CONSTRAINT "CommercialOffer_version_check" CHECK ("version" >= 1);
--- Never retroactive: a sent offer takes effect at or after the moment it was sent (a baseline records the existing terms and is exempt).
-ALTER TABLE "CommercialOffer" ADD CONSTRAINT "CommercialOffer_not_retroactive" CHECK ("kind" = 'BASELINE' OR "status" = 'DRAFT' OR ("sentAt" IS NOT NULL AND "effectiveFrom" >= "sentAt"));
+-- Never retroactive: a sent offer takes effect at or after the moment it was sent (a baseline records the existing terms and is exempt; a draft withdrawn before it was ever sent has no sentAt and was never in force).
+ALTER TABLE "CommercialOffer" ADD CONSTRAINT "CommercialOffer_not_retroactive" CHECK ("kind" = 'BASELINE' OR "status" = 'DRAFT' OR ("status" = 'WITHDRAWN' AND "sentAt" IS NULL) OR ("sentAt" IS NOT NULL AND "effectiveFrom" >= "sentAt"));
 ALTER TABLE "CommercialOffer" ADD CONSTRAINT "CommercialOffer_sent_has_expiry" CHECK ("kind" = 'BASELINE' OR "status" = 'DRAFT' OR "status" = 'WITHDRAWN' OR "expiresAt" IS NOT NULL);
 ALTER TABLE "CommercialOfferDecision" ADD CONSTRAINT "CommercialOfferDecision_decision_check" CHECK ("decision" IN ('ACCEPT','REJECT'));
 ALTER TABLE "CommercialOfferDecision" ADD CONSTRAINT "CommercialOfferDecision_channel_check" CHECK ("channel" IN ('PORTAL','SIGNED_API','ADMIN_EXCEPTION','BASELINE_BACKFILL'));
