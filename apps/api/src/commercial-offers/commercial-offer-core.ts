@@ -97,7 +97,8 @@ export interface InForceOffer { id: string; version: number; status: OfferStatus
 export function termsInForce<T extends InForceOffer>(offers: readonly T[], at: Date): T | null {
   const live = offers.filter((o) => o.status === 'ACCEPTED' && o.effectiveFrom.getTime() <= at.getTime());
   if (!live.length) return null;
-  return live.reduce((a, b) => (b.effectiveFrom.getTime() > a.effectiveFrom.getTime() || (b.effectiveFrom.getTime() === a.effectiveFrom.getTime() && b.version > a.version) ? b : a));
+  // The highest version wins, never the latest effective date: an older accepted version must not re-emerge when its own (later) start date arrives after a newer version took over.
+  return live.reduce((a, b) => (b.version > a.version ? b : a));
 }
 
 /** An offer past its expiry that nobody decided is EXPIRED; the old terms stay. */

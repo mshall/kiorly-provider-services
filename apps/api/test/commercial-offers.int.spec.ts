@@ -113,6 +113,26 @@ describe('ADR-212 rule 2: provider approval of commercial changes', () => {
     expect((await send(old.body.id)).body).toMatchObject({ code: 'NEWER_OFFER_OPEN' });
   });
 
+  it('a stale lower-version draft cannot be sent after a newer version was accepted (F2), and in-force keeps the higher version (F1)', async () => {
+    await baseline();
+    const d2 = await draft(); const d3 = await draft({ effectiveFrom: iso(40), terms: { ...body().terms, priceChange: { ...body().terms.priceChange, amount: '1100' } } });
+    expect([d2.body.version, d3.body.version]).toEqual([2, 3]);
+    expect((await send(d3.body.id)).status).toBe(200);
+    expect((await c.http().post(`${PROV}/${d3.body.id}/accept`).set(prov).send({})).status).toBe(200);
+    const stale = await send(d2.body.id);
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: 'STALE_DRAFT_VERSION' });
+    expect((await c.prisma.commercialOffer.findUniqueOrThrow({ where: { id: d2.body.id } })).status).toBe('DRAFT'); // untouched, can still be withdrawn
+    expect((await inForce()).version).toBe(1); // v3 is accepted but starts in 40 days: the baseline still binds until then
+  });
+
+  it('in-force without a contractRef is a 400, never another contract\'s terms (N2)', async () => {
+    await baseline();
+    const r = await c.http().get(`${ADMIN}/in-force`).set(ops);
+    expect(r.status).toBe(400);
+    expect(r.body).toMatchObject({ code: 'INVALID_OFFER' });
+  });
+
   it('withdraw needs a reason; a closed offer cannot be withdrawn; accepting a withdrawn offer is refused', async () => {
     await baseline(); const o = await open();
     expect((await c.http().post(`${ADMIN}/${o.id}/withdraw`).set(ops).send({})).body).toMatchObject({ code: 'REASON_REQUIRED' });

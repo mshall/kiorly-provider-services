@@ -71,6 +71,13 @@ describe('terms in force: only an accepted offer ever binds', () => {
     expect(termsInForce(offers, new Date(at(29.999)))?.version).toBe(1);
   });
   it('returns null (never zero) when nothing was accepted', () => { expect(termsInForce([o(1, 'SENT', -1)], NOW)).toBeNull(); });
+  it('a higher accepted version stays in force when an older accepted version later reaches its effective date (F1)', () => {
+    const offers = [o(1, 'ACCEPTED', -100), o(2, 'ACCEPTED', 60), o(3, 'ACCEPTED', 30)]; // v3 accepted after v2 but starts earlier
+    expect(termsInForce(offers, new Date(at(10)))?.version).toBe(1);
+    expect(termsInForce(offers, new Date(at(31)))?.version).toBe(3);
+    expect(termsInForce(offers, new Date(at(61)))?.version).toBe(3); // v2 must NOT re-emerge
+    expect(termsInForce([...offers].reverse(), new Date(at(61)))?.version).toBe(3); // input order is irrelevant
+  });
   it('breaks a same-date tie by version', () => { expect(termsInForce([o(2, 'ACCEPTED', -5), o(3, 'ACCEPTED', -5)], NOW)?.version).toBe(3); });
 });
 

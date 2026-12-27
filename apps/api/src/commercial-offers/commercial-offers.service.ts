@@ -120,6 +120,8 @@ export class CommercialOffersService {
           await tx.commercialOffer.update({ where: { id: open.id }, data: { status: 'WITHDRAWN', closedAt: now, closeReason: `superseded by v${cur.version}` } });
           await this.audit(tx, u.sub, 'superseded', open.id, { by: cur.id });
         }
+        const newer = await tx.commercialOffer.findFirst({ where: { contractRef: cur.contractRef, version: { gt: cur.version }, status: { not: 'DRAFT' } }, orderBy: { version: 'desc' }, select: { version: true, status: true } });
+        if (newer) throw conflict('STALE_DRAFT_VERSION', `A newer version (v${newer.version}, ${newer.status}) already exists for this contract; this older draft cannot be sent. Withdraw it and create a new version`, { draftVersion: cur.version, newerVersion: newer.version });
         const o = await tx.commercialOffer.update({ where: { id }, data: { status: 'SENT', sentBy: u.sub, sentAt: now, supersedesId: undefined } });
         await this.audit(tx, u.sub, 'sent', id, { effectiveFrom: o.effectiveFrom.toISOString(), expiresAt: o.expiresAt?.toISOString() });
         return this.view(o);
@@ -258,7 +260,8 @@ export class CommercialOffersService {
   /** What binds the contract right now: the latest ACCEPTED offer in force, never a pending or rejected one. */
   async inForce(contractRef: string, at = new Date()) {
     await this.gate();
-    const rows = await this.prisma.commercialOffer.findMany({ where: { contractRef, status: 'ACCEPTED' } });
+    if (typeof contractRef !== 'string' || contractRef.trim().length < 3) throw badRequest('INVALID_OFFER', 'contractRef is required');
+    const rows = await this.prisma.commercialOffer.findMany({ where: { contractRef: contractRef.trim(), status: 'ACCEPTED' } });
     const o = termsInForce(rows.map((r) => ({ ...r, status: r.status as OfferStatus })), at);
     return { contractRef, at: at.toISOString(), offer: o ? this.view(o) : null };
   }
