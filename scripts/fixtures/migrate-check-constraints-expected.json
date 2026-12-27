@@ -1,0 +1,643 @@
+{
+ "$comment": "AH-C2 criterion 7 CHECK constraint baseline (closes the blind spot of `prisma migrate diff`, which does not model CHECKs). Measured on a migrated scratch Postgres 16.x and 18.x: identical. The gate compares the migrated database with this list by exact table, name, definition and validated flag; it is a golden copy, not an allowlist of differences: any new, missing or changed CHECK fails until this file is edited in a reviewed change (CODEOWNERS).",
+ "count": 106,
+ "constraints": [
+  {
+   "table": "BookingIntent",
+   "name": "BookingIntent_acquisitionOrigin_check",
+   "definition": "CHECK (((\"acquisitionOrigin\" IS NULL) OR (\"acquisitionOrigin\" = ANY (ARRAY['PROVIDER_LED'::text, 'MARKETPLACE'::text, 'UNATTRIBUTED'::text]))))",
+   "validated": true
+  },
+  {
+   "table": "CommissionClaim",
+   "name": "CommissionClaim_amount_nonneg",
+   "definition": "CHECK (((\"amountMinor\" >= 0) AND (\"collectedMinor\" >= 0) AND (\"collectedMinor\" <= \"amountMinor\")))",
+   "validated": true
+  },
+  {
+   "table": "CommissionOrgRateLink",
+   "name": "CommissionOrgRateLink_product_chk",
+   "definition": "CHECK ((product = ANY (ARRAY['CLINIC'::text, 'PHARMACY'::text, 'LAB'::text])))",
+   "validated": true
+  },
+  {
+   "table": "CommissionPolicy",
+   "name": "CommissionPolicy_two_person",
+   "definition": "CHECK (((\"decidedBy\" IS NULL) OR (\"decidedBy\" <> \"proposedBy\")))",
+   "validated": true
+  },
+  {
+   "table": "CommissionRatePolicy",
+   "name": "CommissionRatePolicy_kind_chk",
+   "definition": "CHECK ((((kind = 'RATE'::text) AND (spec IS NOT NULL)) OR ((kind = 'INHERIT'::text) AND (scope = 'ORG'::text) AND (spec IS NULL))))",
+   "validated": true
+  },
+  {
+   "table": "CommissionRatePolicy",
+   "name": "CommissionRatePolicy_org_reason_chk",
+   "definition": "CHECK (((scope <> 'ORG'::text) OR (length(btrim(COALESCE(reason, ''::text))) > 0)))",
+   "validated": true
+  },
+  {
+   "table": "CommissionRatePolicy",
+   "name": "CommissionRatePolicy_product_chk",
+   "definition": "CHECK ((product = ANY (ARRAY['CLINIC'::text, 'PHARMACY'::text, 'LAB'::text])))",
+   "validated": true
+  },
+  {
+   "table": "CommissionRatePolicy",
+   "name": "CommissionRatePolicy_scope_chk",
+   "definition": "CHECK ((scope = ANY (ARRAY['DEFAULT'::text, 'ORG'::text])))",
+   "validated": true
+  },
+  {
+   "table": "CommissionRatePolicy",
+   "name": "CommissionRatePolicy_two_person",
+   "definition": "CHECK (((\"decidedBy\" IS NULL) OR (\"decidedBy\" <> \"proposedBy\")))",
+   "validated": true
+  },
+  {
+   "table": "CommissionRun",
+   "name": "CommissionRun_bounds",
+   "definition": "CHECK (((\"collectedMinor\" >= 0) AND (\"deductedMinor\" >= 0) AND (\"invoicedMinor\" >= 0) AND (\"paidMinor\" >= 0) AND (((\"collectedMinor\" + \"deductedMinor\") + \"invoicedMinor\") <= \"claimsMinor\")))",
+   "validated": true
+  },
+  {
+   "table": "CommunicationSuppression",
+   "name": "CommunicationSuppression_channel_check",
+   "definition": "CHECK ((channel = ANY (ARRAY['WHATSAPP'::text, 'SMS'::text, 'EMAIL'::text, 'PUSH'::text, 'ALL'::text])))",
+   "validated": true
+  },
+  {
+   "table": "ContentTranslation",
+   "name": "ContentTranslation_approver_chk",
+   "definition": "CHECK (((\"approverSub\" IS NULL) OR (\"approverSub\" <> \"authorSub\")))",
+   "validated": true
+  },
+  {
+   "table": "ContentTranslation",
+   "name": "ContentTranslation_language_chk",
+   "definition": "CHECK ((language = ANY (ARRAY['fr'::text, 'es'::text])))",
+   "validated": true
+  },
+  {
+   "table": "ContentTranslation",
+   "name": "ContentTranslation_lifecycle_chk",
+   "definition": "CHECK ((lifecycle = ANY (ARRAY['DRAFT'::text, 'IN_REVIEW'::text, 'APPROVED'::text, 'PUBLISHED'::text, 'SUPERSEDED'::text, 'WITHDRAWN'::text])))",
+   "validated": true
+  },
+  {
+   "table": "ContentTranslation",
+   "name": "ContentTranslation_origin_chk",
+   "definition": "CHECK ((origin = ANY (ARRAY['SEED'::text, 'EDITOR'::text, 'ROLLBACK'::text])))",
+   "validated": true
+  },
+  {
+   "table": "ContentTranslation",
+   "name": "ContentTranslation_review_chk",
+   "definition": "CHECK ((\"reviewStatus\" = ANY (ARRAY['MACHINE_DRAFT'::text, 'NEEDS_NATIVE_REVIEW'::text, 'HUMAN_REVIEWED'::text, 'NATIVE_CRITICAL_APPROVED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "ContentTranslation",
+   "name": "ContentTranslation_vendor_chk",
+   "definition": "CHECK (((\"vendorStatus\" IS NULL) OR (\"vendorStatus\" = ANY (ARRAY['VENDOR_APPROVAL_PENDING'::text, 'VENDOR_APPROVED'::text, 'VENDOR_REJECTED'::text]))))",
+   "validated": true
+  },
+  {
+   "table": "ContentTranslation",
+   "name": "ContentTranslation_version_chk",
+   "definition": "CHECK ((version >= 1))",
+   "validated": true
+  },
+  {
+   "table": "CorporateLead",
+   "name": "CorporateLead_source_check",
+   "definition": "CHECK ((source = ANY (ARRAY['B2B_REFERRAL'::text, 'OUTBOUND'::text, 'INBOUND'::text])))",
+   "validated": true
+  },
+  {
+   "table": "CorporateLead",
+   "name": "CorporateLead_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['NEW'::text, 'CONTACTED'::text, 'QUALIFIED'::text, 'PROPOSAL'::text, 'WON'::text, 'LOST'::text, 'DUPLICATE'::text])))",
+   "validated": true
+  },
+  {
+   "table": "GrowthAttributionDecision",
+   "name": "GrowthAttributionDecision_hash_check",
+   "definition": "CHECK ((\"inputsHash\" ~ '^[0-9a-f]{64}$'::text))",
+   "validated": true
+  },
+  {
+   "table": "GrowthAttributionDecision",
+   "name": "GrowthAttributionDecision_origin_check",
+   "definition": "CHECK ((origin = ANY (ARRAY['PROVIDER_LED'::text, 'MARKETPLACE'::text, 'UNATTRIBUTED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaign",
+   "name": "GrowthCampaign_budget_check",
+   "definition": "CHECK (((\"budgetTotalMinor\" > 0) AND (\"budgetDailyMinor\" > 0) AND (\"budgetDailyMinor\" <= \"budgetTotalMinor\")))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaign",
+   "name": "GrowthCampaign_currency_check",
+   "definition": "CHECK ((currency ~ '^[A-Z]{3}$'::text))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaign",
+   "name": "GrowthCampaign_key_check",
+   "definition": "CHECK ((key ~ '^[a-z0-9][a-z0-9-]{1,47}$'::text))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaign",
+   "name": "GrowthCampaign_pause_reason_check",
+   "definition": "CHECK (((\"pauseReason\" IS NULL) OR (\"pauseReason\" = ANY (ARRAY['BUDGET'::text, 'MANUAL'::text, 'GUARDRAIL'::text]))))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaign",
+   "name": "GrowthCampaign_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'PENDING_APPROVAL'::text, 'SCHEDULED'::text, 'ACTIVE'::text, 'PAUSED'::text, 'COMPLETED'::text, 'ARCHIVED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaign",
+   "name": "GrowthCampaign_utm_check",
+   "definition": "CHECK ((\"utmCampaign\" ~ '^[a-z0-9][a-z0-9_-]{1,63}$'::text))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaign",
+   "name": "GrowthCampaign_version_check",
+   "definition": "CHECK ((version >= 1))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaign",
+   "name": "GrowthCampaign_window_check",
+   "definition": "CHECK (((\"startsAt\" IS NULL) OR (\"endsAt\" IS NULL) OR (\"endsAt\" > \"startsAt\")))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaignApproval",
+   "name": "GrowthCampaignApproval_decided_together_check",
+   "definition": "CHECK ((((decision IS NULL) = (\"decidedBy\" IS NULL)) AND ((decision IS NULL) = (\"decidedAt\" IS NULL))))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaignApproval",
+   "name": "GrowthCampaignApproval_decision_check",
+   "definition": "CHECK (((decision IS NULL) OR (decision = ANY (ARRAY['APPROVED'::text, 'REJECTED'::text]))))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaignApproval",
+   "name": "GrowthCampaignApproval_kind_check",
+   "definition": "CHECK ((kind = ANY (ARRAY['ACTIVATE'::text, 'BUDGET_INCREASE'::text, 'REACTIVATE'::text])))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaignApproval",
+   "name": "GrowthCampaignApproval_maker_checker_check",
+   "definition": "CHECK (((\"decidedBy\" IS NULL) OR (\"decidedBy\" <> \"requestedBy\")))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaignBudgetDaily",
+   "name": "GrowthCampaignBudgetDaily_nonneg_check",
+   "definition": "CHECK (((\"plannedMinor\" >= 0) AND (\"approvedSpendMinor\" >= 0) AND (\"pendingSpendMinor\" >= 0) AND (\"utilisationBp\" >= 0)))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaignCreative",
+   "name": "GrowthCampaignCreative_kind_check",
+   "definition": "CHECK ((kind = ANY (ARRAY['IMAGE'::text, 'VIDEO'::text, 'COPY'::text, 'LANDING'::text, 'LINK'::text])))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaignCreative",
+   "name": "GrowthCampaignCreative_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'APPROVED'::text, 'RETIRED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "GrowthCampaignStatusHistory",
+   "name": "GrowthCampaignStatusHistory_states_check",
+   "definition": "CHECK (((\"from\" = ANY (ARRAY['DRAFT'::text, 'PENDING_APPROVAL'::text, 'SCHEDULED'::text, 'ACTIVE'::text, 'PAUSED'::text, 'COMPLETED'::text, 'ARCHIVED'::text])) AND (\"to\" = ANY (ARRAY['DRAFT'::text, 'PENDING_APPROVAL'::text, 'SCHEDULED'::text, 'ACTIVE'::text, 'PAUSED'::text, 'COMPLETED'::text, 'ARCHIVED'::text])) AND (\"from\" <> \"to\")))",
+   "validated": true
+  },
+  {
+   "table": "GrowthConfigVersion",
+   "name": "GrowthConfigVersion_approver_required_check",
+   "definition": "CHECK (((status <> ALL (ARRAY['APPROVED'::text, 'ACTIVE'::text, 'SUPERSEDED'::text, 'ROLLED_BACK'::text])) OR (\"approvedBy\" IS NOT NULL) OR (ticket = 'PROPOSED_DEFAULT'::text))) NOT VALID",
+   "validated": false,
+   "note": "NOT VALID in the frozen supplement; an additive VALIDATE migration is pending in another PR. That PR must flip validated to true here in the same change (reviewed edit)."
+  },
+  {
+   "table": "GrowthConfigVersion",
+   "name": "GrowthConfigVersion_maker_checker_check",
+   "definition": "CHECK (((\"approvedBy\" IS NULL) OR (\"approvedBy\" <> \"createdBy\")))",
+   "validated": true
+  },
+  {
+   "table": "GrowthConfigVersion",
+   "name": "GrowthConfigVersion_scope_check",
+   "definition": "CHECK ((((scope = 'GLOBAL'::text) AND (\"scopeId\" = ''::text)) OR ((scope = 'MARKET'::text) AND (\"scopeId\" ~ '^[A-Z]{2}$'::text))))",
+   "validated": true
+  },
+  {
+   "table": "GrowthConfigVersion",
+   "name": "GrowthConfigVersion_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'PENDING_APPROVAL'::text, 'APPROVED'::text, 'ACTIVE'::text, 'SUPERSEDED'::text, 'REJECTED'::text, 'ROLLED_BACK'::text, 'WITHDRAWN'::text])))",
+   "validated": true
+  },
+  {
+   "table": "GrowthConfigVersion",
+   "name": "GrowthConfigVersion_version_check",
+   "definition": "CHECK ((version >= 1))",
+   "validated": true
+  },
+  {
+   "table": "GrowthConfigVersion",
+   "name": "GrowthConfigVersion_window_check",
+   "definition": "CHECK (((\"effectiveTo\" IS NULL) OR (\"effectiveFrom\" IS NULL) OR (\"effectiveTo\" > \"effectiveFrom\")))",
+   "validated": true
+  },
+  {
+   "table": "GrowthRevenueFact",
+   "name": "GrowthRevenueFact_basis_check",
+   "definition": "CHECK ((basis = ANY (ARRAY['CLINIC_FACT'::text, 'INFERRED_AT_COMPLETION'::text])))",
+   "validated": true
+  },
+  {
+   "table": "GrowthSlug",
+   "name": "GrowthSlug_format_check",
+   "definition": "CHECK ((slug ~ '^[a-z0-9-]{3,60}$'::text))",
+   "validated": true
+  },
+  {
+   "table": "KiorlyPlanPriceProposal",
+   "name": "KiorlyPlanPriceProposal_amount_chk",
+   "definition": "CHECK ((amount ~ '^[0-9]{1,12}(\\.[0-9]{1,2})?$'::text))",
+   "validated": true
+  },
+  {
+   "table": "KiorlyPlanPriceProposal",
+   "name": "KiorlyPlanPriceProposal_decided_chk",
+   "definition": "CHECK (((status = 'PENDING'::text) = (\"decidedBy\" IS NULL)))",
+   "validated": true
+  },
+  {
+   "table": "KiorlyPlanPriceProposal",
+   "name": "KiorlyPlanPriceProposal_interval_chk",
+   "definition": "CHECK ((\"interval\" = ANY (ARRAY['MONTHLY'::text, 'ANNUAL'::text])))",
+   "validated": true
+  },
+  {
+   "table": "KiorlyPlanPriceProposal",
+   "name": "KiorlyPlanPriceProposal_product_chk",
+   "definition": "CHECK ((product = ANY (ARRAY['CLINIC'::text, 'PHARMACY'::text, 'LAB'::text])))",
+   "validated": true
+  },
+  {
+   "table": "KiorlyPlanPriceProposal",
+   "name": "KiorlyPlanPriceProposal_status_chk",
+   "definition": "CHECK ((status = ANY (ARRAY['PENDING'::text, 'APPROVED'::text, 'REJECTED'::text, 'WITHDRAWN'::text])))",
+   "validated": true
+  },
+  {
+   "table": "KiorlyPlanPriceProposal",
+   "name": "KiorlyPlanPriceProposal_two_person",
+   "definition": "CHECK (((\"decidedBy\" IS NULL) OR (status = 'WITHDRAWN'::text) OR (\"decidedBy\" <> \"proposedBy\")))",
+   "validated": true
+  },
+  {
+   "table": "KiorlyPlanPriceProposal",
+   "name": "KiorlyPlanPriceProposal_withdraw_chk",
+   "definition": "CHECK (((status <> 'WITHDRAWN'::text) OR (\"decidedBy\" = \"proposedBy\")))",
+   "validated": true
+  },
+  {
+   "table": "LeadEnrolmentReveal",
+   "name": "LeadEnrolmentReveal_burned_check",
+   "definition": "CHECK (((status = 'ACTIVE'::text) OR (\"codeEnc\" IS NULL)))",
+   "validated": true
+  },
+  {
+   "table": "LeadEnrolmentReveal",
+   "name": "LeadEnrolmentReveal_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['ACTIVE'::text, 'REVEALED'::text, 'EXPIRED'::text, 'REVOKED'::text, 'LOCKED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "LeadOnboardingRequest",
+   "name": "LeadOnboardingRequest_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'APPROVED'::text, 'REJECTED'::text, 'CANCELLED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "LeadOnboardingRequest",
+   "name": "LeadOnboardingRequest_two_person_check",
+   "definition": "CHECK (((status <> 'APPROVED'::text) OR (\"decidedBy\" IS DISTINCT FROM \"submittedBy\")))",
+   "validated": true
+  },
+  {
+   "table": "LedgerEntry",
+   "name": "LedgerEntry_one_side",
+   "definition": "CHECK (((\"debitMinor\" >= 0) AND (\"creditMinor\" >= 0) AND ((\"debitMinor\" = 0) OR (\"creditMinor\" = 0))))",
+   "validated": true
+  },
+  {
+   "table": "MarketOnboardingPlan",
+   "name": "MarketOnboardingPlan_cc_check",
+   "definition": "CHECK ((cc ~ '^[A-Z]{2}$'::text))",
+   "validated": true
+  },
+  {
+   "table": "MarketOnboardingPlan",
+   "name": "MarketOnboardingPlan_published_check",
+   "definition": "CHECK (((status <> 'PUBLISHED'::text) OR (\"publishedAt\" IS NOT NULL)))",
+   "validated": true
+  },
+  {
+   "table": "MarketOnboardingPlan",
+   "name": "MarketOnboardingPlan_ready_check",
+   "definition": "CHECK (((status <> 'READY'::text) OR (\"readyAt\" IS NOT NULL)))",
+   "validated": true
+  },
+  {
+   "table": "MarketOnboardingPlan",
+   "name": "MarketOnboardingPlan_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'READY'::text, 'PUBLISHED'::text, 'CANCELLED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipCode",
+   "name": "PartnershipCode_counts_check",
+   "definition": "CHECK (((\"maxRedemptions\" >= 1) AND (\"redeemedCount\" >= 0) AND (\"redeemedCount\" <= \"maxRedemptions\")))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipCode",
+   "name": "PartnershipCode_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['ACTIVE'::text, 'REVOKED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipCodeRedemption",
+   "name": "PartnershipCodeRedemption_amount_check",
+   "definition": "CHECK ((\"amountMinor\" > 0))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipProgram",
+   "name": "PartnershipProgram_active_check",
+   "definition": "CHECK (((status <> ALL (ARRAY['ACTIVE'::text, 'PAUSED'::text])) OR ((\"budgetMinor\" > 0) AND (\"perRedemptionMinor\" > 0) AND (\"startsAt\" IS NOT NULL) AND (\"endsAt\" IS NOT NULL) AND (\"campaignId\" IS NOT NULL) AND (\"legalTextRef\" IS NOT NULL) AND (length(btrim(\"legalTextRef\")) > 0) AND (\"fundingMode\" = 'PLATFORM_MARKETING'::text) AND (\"activatedBy\" IS NOT NULL) AND (\"activatedBy\" <> \"createdBy\"))))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipProgram",
+   "name": "PartnershipProgram_amounts_check",
+   "definition": "CHECK (((\"budgetMinor\" >= 0) AND (\"perRedemptionMinor\" >= 0) AND ((\"perRedemptionMinor\" = 0) OR (\"perRedemptionMinor\" <= \"budgetMinor\"))))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipProgram",
+   "name": "PartnershipProgram_funding_check",
+   "definition": "CHECK ((\"fundingMode\" = ANY (ARRAY['PLATFORM_MARKETING'::text, 'PARTNER_FUNDED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipProgram",
+   "name": "PartnershipProgram_kind_check",
+   "definition": "CHECK ((kind = ANY (ARRAY['CODE_DISCOUNT'::text, 'CO_PROMO'::text, 'CARD_OFFER'::text])))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipProgram",
+   "name": "PartnershipProgram_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'ACTIVE'::text, 'PAUSED'::text, 'ENDED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "PartnershipProgram",
+   "name": "PartnershipProgram_window_check",
+   "definition": "CHECK (((\"startsAt\" IS NULL) OR (\"endsAt\" IS NULL) OR (\"endsAt\" > \"startsAt\")))",
+   "validated": true
+  },
+  {
+   "table": "PayFraudAssessment",
+   "name": "PayFraudAssessment_score_range",
+   "definition": "CHECK (((score >= 0) AND (score <= 100)))",
+   "validated": true
+  },
+  {
+   "table": "PayKillSwitch",
+   "name": "PayKillSwitch_two_person_lift",
+   "definition": "CHECK (((\"liftedBy\" IS NULL) OR ((\"liftRequestedBy\" IS NOT NULL) AND (\"liftedBy\" <> \"liftRequestedBy\"))))",
+   "validated": true
+  },
+  {
+   "table": "PayLinkIssue",
+   "name": "PayLinkIssue_amount_pos",
+   "definition": "CHECK ((\"amountMinor\" > 0))",
+   "validated": true
+  },
+  {
+   "table": "PayMatchSignal",
+   "name": "PayMatchSignal_amount_pos",
+   "definition": "CHECK ((\"amountMinor\" > 0))",
+   "validated": true
+  },
+  {
+   "table": "PayMatchSignal",
+   "name": "PayMatchSignal_confidence_range",
+   "definition": "CHECK (((confidence >= (0)::double precision) AND (confidence <= (1)::double precision)))",
+   "validated": true
+  },
+  {
+   "table": "PaymentIntent",
+   "name": "PaymentIntent_corporate_nonneg",
+   "definition": "CHECK (((\"corporateMinor\" >= 0) AND (\"corporatePostedMinor\" >= 0) AND (\"corporateVoidedMinor\" >= 0) AND (\"corporateVoidedMinor\" <= \"corporateMinor\") AND (\"corporatePostedMinor\" <= \"corporateMinor\")))",
+   "validated": true
+  },
+  {
+   "table": "PaymentIntent",
+   "name": "PaymentIntent_reward_check",
+   "definition": "CHECK (((\"rewardMinor\" >= 0) AND (\"rewardPostedMinor\" >= 0) AND (\"rewardPostedMinor\" <= \"rewardMinor\")))",
+   "validated": true
+  },
+  {
+   "table": "PaymentIntent",
+   "name": "PaymentIntent_sponsored_check",
+   "definition": "CHECK (((\"sponsoredMinor\" >= 0) AND (\"sponsoredPostedMinor\" >= 0) AND (\"sponsoredVoidedMinor\" >= 0) AND (\"sponsoredPostedMinor\" <= \"sponsoredMinor\") AND (\"sponsoredVoidedMinor\" <= \"sponsoredMinor\")))",
+   "validated": true
+  },
+  {
+   "table": "PaymentMethodToken",
+   "name": "PaymentMethodToken_last4",
+   "definition": "CHECK (((last4 IS NULL) OR (last4 ~ '^[0-9]{4}$'::text)))",
+   "validated": true
+  },
+  {
+   "table": "PaymentMethodToken",
+   "name": "PaymentMethodToken_mit_needs_consent",
+   "definition": "CHECK (((NOT \"mitAllowed\") OR (\"consentAt\" IS NOT NULL)))",
+   "validated": true
+  },
+  {
+   "table": "ProfessionalCalendarEntry",
+   "name": "ProfessionalCalendarEntry_window",
+   "definition": "CHECK (((\"blockedFrom\" <= \"startsAt\") AND (\"startsAt\" < \"endsAt\") AND (\"endsAt\" <= \"blockedTo\")))",
+   "validated": true
+  },
+  {
+   "table": "ProviderApplication",
+   "name": "ProviderApplication_revision_chk",
+   "definition": "CHECK ((revision >= 0))",
+   "validated": true
+  },
+  {
+   "table": "ProviderVerificationCheck",
+   "name": "ProviderVerificationCheck_kind_chk",
+   "definition": "CHECK ((kind = ANY (ARRAY['KYC'::text, 'KYB'::text])))",
+   "validated": true
+  },
+  {
+   "table": "RefundDestinationChoice",
+   "name": "RefundDestinationChoice_choice_check",
+   "definition": "CHECK ((choice = ANY (ARRAY['ORIGINAL'::text, 'CREDIT'::text])))",
+   "validated": true
+  },
+  {
+   "table": "RefundDestinationChoice",
+   "name": "RefundDestinationChoice_source_check",
+   "definition": "CHECK ((source = ANY (ARRAY['PATIENT_CANCEL'::text, 'PATIENT_REFUND_REQUEST'::text])))",
+   "validated": true
+  },
+  {
+   "table": "RewardLedgerEntry",
+   "name": "RewardLedgerEntry_amount_check",
+   "definition": "CHECK ((\"amountMinor\" > 0))",
+   "validated": true
+  },
+  {
+   "table": "RewardLedgerEntry",
+   "name": "RewardLedgerEntry_key_check",
+   "definition": "CHECK ((\"idempotencyKey\" ~ '^rwd:[a-z0-9_-]{1,40}:[A-Za-z0-9_-]{1,64}$'::text))",
+   "validated": true
+  },
+  {
+   "table": "RewardLedgerEntry",
+   "name": "RewardLedgerEntry_type_check",
+   "definition": "CHECK ((type = ANY (ARRAY['ISSUE'::text, 'HOLD'::text, 'RELEASE_HOLD'::text, 'RESERVE'::text, 'UNRESERVE'::text, 'REDEEM'::text, 'REVERSE'::text, 'EXPIRE'::text])))",
+   "validated": true
+  },
+  {
+   "table": "RewardLot",
+   "name": "RewardLot_amount_check",
+   "definition": "CHECK ((\"amountMinor\" > 0))",
+   "validated": true
+  },
+  {
+   "table": "RewardLot",
+   "name": "RewardLot_expiry_required_check",
+   "definition": "CHECK ((\"expiresAt\" IS NOT NULL))",
+   "validated": true
+  },
+  {
+   "table": "RewardLot",
+   "name": "RewardLot_funding_check",
+   "definition": "CHECK ((funding = ANY (ARRAY['PLATFORM_MARKETING'::text, 'PLATFORM_SERVICE_RECOVERY'::text, 'PATIENT_REFUND'::text])))",
+   "validated": true
+  },
+  {
+   "table": "RewardLot",
+   "name": "RewardLot_kind_check",
+   "definition": "CHECK ((kind = ANY (ARRAY['REFERRER'::text, 'REFEREE'::text, 'REPEAT'::text, 'PROMO'::text, 'CORPORATE'::text, 'LOYALTY'::text, 'WELCOME'::text, 'GOODWILL'::text, 'CAMPAIGN'::text, 'REFUND_CREDIT'::text, 'RESTORED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "RewardLot",
+   "name": "RewardLot_mode_check",
+   "definition": "CHECK ((mode = ANY (ARRAY['CREDIT'::text, 'COUPON'::text])))",
+   "validated": true
+  },
+  {
+   "table": "RewardLot",
+   "name": "RewardLot_refund_credit_funding_check",
+   "definition": "CHECK ((((kind <> 'REFUND_CREDIT'::text) OR (funding = 'PATIENT_REFUND'::text)) AND ((funding <> 'PATIENT_REFUND'::text) OR (kind = ANY (ARRAY['REFUND_CREDIT'::text, 'RESTORED'::text])))))",
+   "validated": true
+  },
+  {
+   "table": "RewardLot",
+   "name": "RewardLot_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['ACTIVE'::text, 'HELD'::text, 'EXHAUSTED'::text, 'EXPIRED'::text, 'REVERSED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "SeoQualityReport",
+   "name": "SeoQualityReport_locale_check",
+   "definition": "CHECK ((locale = ANY (ARRAY['ar'::text, 'en'::text])))",
+   "validated": true
+  },
+  {
+   "table": "SeoQualityReport",
+   "name": "SeoQualityReport_score_check",
+   "definition": "CHECK (((score >= 0) AND (score <= 100)))",
+   "validated": true
+  },
+  {
+   "table": "SponsoredPromotionProjection",
+   "name": "SponsoredPromotionProjection_funding_check",
+   "definition": "CHECK ((\"fundingMode\" = ANY (ARRAY['WALLET_ONLY'::text, 'WALLET_THEN_INVOICE'::text])))",
+   "validated": true
+  },
+  {
+   "table": "SponsoredPromotionProjection",
+   "name": "SponsoredPromotionProjection_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'IN_REVIEW'::text, 'APPROVED'::text, 'ACTIVE'::text, 'PAUSED'::text, 'EXHAUSTED'::text, 'EXPIRED'::text, 'REJECTED'::text, 'ARCHIVED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "SponsoredPromotionProjection",
+   "name": "SponsoredPromotionProjection_values_check",
+   "definition": "CHECK (((version >= 1) AND (\"budgetCapMinor\" >= 0) AND (\"referencePriceMinor\" >= 0)))",
+   "validated": true
+  },
+  {
+   "table": "SponsoredPromotionProjection",
+   "name": "SponsoredPromotionProjection_window_check",
+   "definition": "CHECK (((\"startsAt\" IS NULL) OR (\"endsAt\" IS NULL) OR (\"endsAt\" > \"startsAt\")))",
+   "validated": true
+  },
+  {
+   "table": "SubscriptionCreditLedgerEntry",
+   "name": "SubscriptionCreditLedgerEntry_credit_shape_check",
+   "definition": "CHECK (((kind = 'DOWNGRADE_UNUSED_VALUE'::text) AND (status = 'POSTED'::text) AND (\"fromPlanId\" <> \"toPlanId\") AND (\"periodInterval\" = ANY (ARRAY['MONTHLY'::text, 'ANNUAL'::text])) AND (currency ~ '^[A-Z]{3}$'::text) AND (\"periodEnd\" > \"periodStart\") AND (\"effectiveAt\" >= \"periodStart\") AND (\"effectiveAt\" < \"periodEnd\") AND (\"periodMs\" = ((EXTRACT(epoch FROM (\"periodEnd\" - \"periodStart\")) * (1000)::numeric))::bigint) AND (\"remainingMs\" = ((EXTRACT(epoch FROM (\"periodEnd\" - \"effectiveAt\")) * (1000)::numeric))::bigint) AND (\"remainingMs\" > 0) AND (\"remainingMs\" <= \"periodMs\") AND (\"fromPlanPriceMinor\" > 0) AND (\"toPlanPriceMinor\" >= 0) AND (\"toPlanPriceMinor\" < \"fromPlanPriceMinor\") AND (\"paidMinor\" > 0) AND (\"paidMinor\" <= \"fromPlanPriceMinor\") AND (\"oldPlanUnusedMinor\" >= 0) AND (\"oldPlanUnusedMinor\" <= \"paidMinor\") AND (\"newPlanUnusedMinor\" >= 0) AND (\"creditMinor\" > 0) AND (\"creditMinor\" = (\"oldPlanUnusedMinor\" - \"newPlanUnusedMinor\")) AND (rounding = 'HALF_UP_MINOR_UNIT'::text) AND (\"policyVersion\" = 'subscription-credit-downgrade-v1'::text) AND (\"ledgerOnly\" = true) AND (\"cashWithdrawalAllowed\" = false) AND (btrim(\"idempotencyKey\") <> ''::text) AND (btrim(\"sourceInvoiceRef\") <> ''::text) AND (btrim(\"recordedBy\") <> ''::text)))",
+   "validated": true
+  },
+  {
+   "table": "WhatsappTemplate",
+   "name": "WhatsappTemplate_category_check",
+   "definition": "CHECK ((category = ANY (ARRAY['UTILITY'::text, 'MARKETING'::text, 'AUTHENTICATION'::text])))",
+   "validated": true
+  },
+  {
+   "table": "WhatsappTemplate",
+   "name": "WhatsappTemplate_status_check",
+   "definition": "CHECK ((status = ANY (ARRAY['DRAFT'::text, 'SUBMITTED'::text, 'PENDING'::text, 'APPROVED'::text, 'REJECTED'::text, 'PAUSED'::text, 'DISABLED'::text, 'FLAGGED'::text])))",
+   "validated": true
+  },
+  {
+   "table": "WidgetRegistration",
+   "name": "WidgetRegistration_origins_check",
+   "definition": "CHECK (((cardinality(origins) <= 10) AND growth_origins_valid(origins)))",
+   "validated": true
+  }
+ ]
+}
