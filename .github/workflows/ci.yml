@@ -176,14 +176,21 @@ jobs:
         env:
           SMOKE_DATABASE_URL: ${{ env.DATABASE_URL }}
 
-  # The whole integration suite (every spec under apps/api/test) against a private Postgres 18 service container: the test kit creates and migrates its own throwaway database
-  # per run on port 5433 (KX_TEST_ADMIN_URL), so nothing here touches any other database. Public repository: standard runners, no cost.
-  integration:
+  # The whole integration suite (every spec under apps/api/test) against a private Postgres 18 service container PER LEG: the test kit creates and migrates its own throwaway database
+  # per run on port 5433 (KX_TEST_ADMIN_URL), so no leg shares a database, a port or any state with another leg or with any other job. Public repository: standard runners, no cost.
+  # V22.2: the suite runs as ${INTEGRATION_SHARDS} parallel matrix legs (`jest --shard=i/N`, the same path-hash split `npm run test:integration` already used sequentially), then the `integration`
+  # job below aggregates them under the unchanged check name. N=4 (the sequential run measured 217 / 210 / 247 / 213 s per shard, 31 files each): to change N edit the matrix and INTEGRATION_SHARDS together.
+  integration-shard:
+    name: integration shard ${{ matrix.shard }}/4
     needs: changes
     # HEAVY job: skipped on draft pull requests; ci-required FAILS for a draft with code changes, so a draft can never merge on skipped jobs.
     if: needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false # one pass reports every failing shard (the aggregate fails if any leg did)
+      matrix:
+        shard: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:18
@@ -194,6 +201,7 @@ jobs:
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       KX_TEST_ADMIN_URL: postgresql://postgres:postgres@127.0.0.1:5433/postgres
+      INTEGRATION_SHARDS: "4"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/prepare
@@ -203,25 +211,54 @@ jobs:
       # W286: a real login + SELECT 1 inside a bounded deadline, with the target and every distinct error on failure (the service health check only proves the socket is open),
       # and a refusal of an admin URL that disagrees with the address the test kit connects the tests to. Same file the suite's globalSetup uses.
       - run: node scripts/pg-ready.cjs --server-diagnostics
-      - run: node --test scripts/pg-ready.test.mjs scripts/path-sequencer.test.mjs
-      # The suite runs as INTEGRATION_SHARDS (default 4) sequential jest processes in path order, not one process for ~107 files: see apps/api/scripts/test-integration.mjs. Every shard runs
-      # (one pass reports every failure); a [diag] reporter prints the event-loop stall, GC pause, heap and Postgres sessions of any connection-class failure.
-      - run: npm run test:integration -w apps/api
+      - run: node --test scripts/pg-ready.test.mjs scripts/path-sequencer.test.mjs scripts/integration-shard-check.test.mjs
+      # Coverage proof, part 1: this leg's file list and the full list, before any test runs (part 2 below checks that exactly those files ran; the aggregate job checks the union of all legs).
+      - run: node scripts/integration-shard-check.mjs list --shard "${{ matrix.shard }}/4" --out "${{ runner.temp }}/shard-lists"
+      # One jest process for this leg (apps/api/scripts/test-integration.mjs --shard=i/N); a [diag] reporter prints the event-loop stall, GC pause, heap and Postgres sessions of any connection-class failure.
+      - run: npm run test:integration -w apps/api -- --shard=${{ matrix.shard }}/4 --json --outputFile="${{ runner.temp }}/jest-shard.json"
+      - run: node scripts/integration-shard-check.mjs verify --list "${{ runner.temp }}/shard-lists/shard-${{ matrix.shard }}.json" --jest-json "${{ runner.temp }}/jest-shard.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: "integration-shard-list-${{ matrix.shard }}", path: "${{ runner.temp }}/shard-lists/shard-${{ matrix.shard }}.json", if-no-files-found: error, retention-days: 3 }
+      # The database-backed script suites run once, on leg 1 (unchanged commands; leg 1 is the shortest leg).
       - run: node --test scripts/partner-registry-backfill.test.mjs   # F-01 / D10 backfill against the throwaway Postgres service (idempotence, conflicts, dry-run)
+        if: matrix.shard == 1
         env:
           PARTNER_BACKFILL_TEST_PG: postgresql://postgres:postgres@127.0.0.1:5433/postgres
       - run: node --test scripts/vertical-booking-backfill.test.mjs   # D09 wave 6 P3 (W528): backfill against the throwaway Postgres service (idempotence, delta, conflicts, dry-run)
+        if: matrix.shard == 1
         env:
           VERTICAL_BACKFILL_TEST_PG: postgresql://postgres:postgres@127.0.0.1:5433/postgres
       - run: node --test scripts/vertical-booking-replay.test.mjs   # D09 wave 6 P5 G4 (W532): replay against the throwaway Postgres service (dry-run default, newer-wins, tenant isolation, idempotence, conflicts) and the kill-mutation checks
+        if: matrix.shard == 1
         env:
           REPLAY_TEST_PG: postgresql://postgres:postgres@127.0.0.1:5433/postgres
       - run: node --test scripts/provider-group-sync.test.mjs   # AH-C2 N5 (W546): group sync against the throwaway Postgres service (copy, verify, newer-wins replay, identity guard, conflicts) and the kill-mutation checks
+        if: matrix.shard == 1
         env:
           GROUP_SYNC_TEST_PG: postgresql://postgres:postgres@127.0.0.1:5433/postgres
       - run: node --test scripts/release-ledger.test.mjs   # W263 B6: release ledger (unit + database tests incl. the emulated G13 case G/H database halves) on the private Postgres 18 service
+        if: matrix.shard == 1
         env:
           RELEASE_LEDGER_TEST_PG: ${{ env.KX_TEST_ADMIN_URL }}
+
+  # Aggregate under the ORIGINAL check name `integration` (ci-required still lists exactly this job): green only when every leg passed AND the legs together cover the whole integration
+  # list exactly once. Same skip rule as before (skipped when there is no code change or on a draft); a failed, cancelled or skipped leg while this job's own condition holds is a failure.
+  integration:
+    needs: [changes, integration-shard]
+    if: always() && needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Every shard leg must have succeeded
+        env:
+          SHARD_RESULT: ${{ needs.integration-shard.result }}
+        run: |
+          if [ "$SHARD_RESULT" != "success" ]; then echo "::error::integration-shard result is '$SHARD_RESULT' (expected success): a leg failed, was cancelled or was skipped"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "integration-shard-list-*", path: "${{ runner.temp }}/shard-lists" }
+      - run: node scripts/integration-shard-check.mjs union --dir "${{ runner.temp }}/shard-lists" --total 4
 
   # The widget browser suite (embed host, SDK, popup sign-in with a Passport stand-in, origin allow-list, axe): server.cts boots the real provider API on :4393 with its own
   # throw-away database in the Postgres service, a Passport stand-in on :4394 and the provider test sites on :4392. Public repository: standard runners, no cost.
