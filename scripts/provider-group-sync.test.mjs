@@ -91,6 +91,60 @@ export function providerUnitChecks(m) {
   assert.throws(() => m.touchSql(pv, ['slotIndexedAt', 'nextSlotAt'], P(), undefined), 'a unit write needs the planned target row for its guard');
 }
 
+/**
+ * T8-a (AH-C2 criterion 8): the orphan check. Pure, synthetic catalog fixture: the foreign keys come from the PostgreSQL catalog rows, never from a hard-coded list,
+ * and every count query returns a count only. Throws on the first failure.
+ */
+export function orphanLogicChecks(m) {
+  const catalog = [
+    { name: 'Line_order_fkey', child: 'Line', parent: 'OrderLine', child_columns: ['orderId', 'sku'], parent_columns: ['orderId', 'sku'] },
+    { name: 'Outside_parent_fkey', child: 'Outside', parent: 'Parent', child_columns: ['parentId'], parent_columns: ['id'] },
+    { name: 'Child_parentId_fkey', child: 'Child', parent: 'Parent', child_columns: ['parentId'], parent_columns: ['id'] },
+    { name: 'Node_parentId_fkey', child: 'Node', parent: 'Node', child_columns: ['parentId'], parent_columns: ['id'] },
+    { name: 'Child_other_fkey', child: 'Child', parent: 'Other', child_columns: ['otherId'], parent_columns: ['id'] },
+    { name: 'Event_parentId_fkey', child: 'Event', parent: 'Parent', child_columns: ['parentId'], parent_columns: ['id'] },
+    { name: 'Child_nodeId_fkey', child: 'Child', parent: 'Node', child_columns: ['nodeId'], parent_columns: ['id'] },
+  ];
+  const names = ['Parent', 'Child', 'Event', 'Line', 'OrderLine', 'Node'];
+  const shape = (f) => [f.child, f.parent, f.columns, f.parentColumns];
+  const fks = m.groupForeignKeys(catalog, names);
+  assert.deepEqual(fks.map(shape), [
+    ['Child', 'Node', ['nodeId'], ['id']],
+    ['Child', 'Parent', ['parentId'], ['id']],
+    ['Event', 'Parent', ['parentId'], ['id']],
+    ['Line', 'OrderLine', ['orderId', 'sku'], ['orderId', 'sku']],
+    ['Node', 'Node', ['parentId'], ['id']],
+  ], 'only foreign keys whose child AND parent are both in the selected group; deterministic order (child, parent, columns, constraint)');
+  assert.equal(new Set(fks.map((f) => f.name)).size, fks.length, 'each catalog foreign key appears once');
+  assert.deepEqual(m.groupForeignKeys([...catalog].reverse(), names).map(shape), fks.map(shape), 'the catalog row order does not change the report order');
+  assert.deepEqual(m.groupForeignKeys(catalog, []), [], 'an empty group has no foreign keys');
+  assert.deepEqual(m.groupForeignKeys(catalog, ['Child']), [], 'the child side alone does not put a foreign key in the group');
+  assert.deepEqual(m.groupForeignKeys(catalog, ['Parent']), [], 'the parent side alone does not put a foreign key in the group');
+  assert.deepEqual(m.groupForeignKeys([{ name: 'Market_line_fkey', child: 'MarketLine', parent: 'MarketOrder', child_columns: ['orderId'], parent_columns: ['id'] }], ['MarketLine', 'MarketOrder']).map(shape), [['MarketLine', 'MarketOrder', ['orderId'], ['id']]], 'any other group works: the list is not Provider-shaped');
+
+  // One count statement per foreign key: quoted identifiers, every referencing column non-null (MATCH SIMPLE), no matching parent row.
+  const sql = m.orphanSql(fks[1]);
+  assert.equal(sql, 'SELECT count(*)::int AS n FROM "Child" c WHERE c."parentId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "Parent" p WHERE p."id" = c."parentId")');
+  const comp = m.orphanSql(fks[3]);
+  assert.match(comp, /c\."orderId" IS NOT NULL AND c\."sku" IS NOT NULL/);
+  assert.match(comp, /p\."orderId" = c\."orderId" AND p\."sku" = c\."sku"/);
+  const self = m.orphanSql(fks[4]);
+  assert.match(self, /FROM "Node" c WHERE c\."parentId" IS NOT NULL AND NOT EXISTS \(SELECT 1 FROM "Node" p WHERE p\."id" = c\."parentId"\)/);
+  for (const s of [sql, comp, self]) {
+    assert.equal((s.match(/count\(\*\)/g) ?? []).length, 1, 'exactly one count');
+    assert.ok(!/select\s+(c\.)?\*|::text|LIMIT|OFFSET/i.test(s), 'counts only: no row columns and no row listing');
+  }
+  const weird = m.orphanSql({ name: 'W', child: 'Weird"Table', parent: 'Par ent', columns: ['col"umn'], parentColumns: ['id'] });
+  assert.match(weird, /FROM "Weird""Table" c/); assert.match(weird, /p\."id" = c\."col""umn"/);
+  assert.throws(() => m.orphanSql({ name: 'Broken', child: 'Child', parent: 'Parent', columns: ['a', 'b'], parentColumns: ['id'] }), 'a catalog row with different column counts is refused, never guessed');
+  assert.throws(() => m.orphanSql({ name: 'NoColumns', child: 'Child', parent: 'Parent', columns: [], parentColumns: [] }), 'a foreign key without columns is refused');
+
+  // The catalog query itself is the source of the list: pg_constraint and its column arrays, no table names baked in.
+  assert.equal(typeof m.FK_CATALOG_SQL, 'string');
+  for (const token of ['pg_constraint', 'pg_class', 'pg_attribute', "'f'", 'conkey', 'confkey', 'public']) assert.ok(m.FK_CATALOG_SQL.includes(token), `the catalog query reads ${token}`);
+  assert.ok(!/"(Child|Parent|Provider|VerticalBooking)"/.test(m.FK_CATALOG_SQL), 'no table name is hard-coded in the catalog query');
+}
+
 /** Pure logic checks (no database). Throws on the first failure. */
 export function logicChecks(m) {
   const one = (s, t, opt, sp = spec()) => m.classifyTable(sp, [s], t, opt).rows[0];
@@ -164,6 +218,8 @@ export function logicChecks(m) {
   assert.deepEqual(m.fkOrder(['Child', 'Event', 'Parent'], [['Child', 'Parent'], ['Event', 'Parent']]), ['Parent', 'Child', 'Event']);
   assert.deepEqual(m.fkOrder(['B', 'A'], []), ['A', 'B']);
   assert.deepEqual(m.fkOrder(['B', 'A'], [['A', 'B'], ['B', 'A']]), ['A', 'B']);
+  // T8-a: orphan check (catalog-driven foreign-key list, count statements, counts only)
+  orphanLogicChecks(m);
   // the write statement carries the guards
   const sql = m.applySql(spec());
   assert.match(sql, /ON CONFLICT \("id"\) DO UPDATE SET "name" = EXCLUDED\."name", "updatedAt" = EXCLUDED\."updatedAt"/);
@@ -210,6 +266,15 @@ export async function mainChecks(real) {
   assert.equal(await real.main(['copy', '--tables', 'A', '--apply', '--confirm-target', 'shared'], same, log), 4);
   assert.match(out.at(-1), /SAME_DATABASE/);
   assert.ok(!out.join('\n').includes('u:p'), 'no connection string is printed');
+  // T8-a: orphans is read-only, takes a table list and the database to check (SYNC_TARGET_URL), and no write / time / mode flag belongs to it
+  assert.equal(await real.main(['orphans'], env, log), 2, 'orphans needs a table list');
+  assert.equal(await real.main(['orphans', '--tables', 'A', '--apply'], env, log), 2);
+  assert.equal(await real.main(['orphans', '--tables', 'A', '--confirm-target', 'b'], env, log), 2);
+  assert.equal(await real.main(['orphans', '--tables', 'A', '--mode', 'covered'], env, log), 2);
+  assert.equal(await real.main(['orphans', '--tables', 'A', '--since', at('10')], env, log), 2);
+  assert.equal(await real.main(['orphans', '--tables', 'A', '--as-of', at('10')], env, log), 2);
+  assert.equal(await real.main(['orphans', '--tables', 'A'], {}, log), 2, 'the database to check is required');
+  assert.equal(await real.main(['orphans', '--tables', 'A', '--bogus'], env, log), 2);
 }
 
 test('main: usage, missing input, same database refused, flags that belong to other commands (no connection is made)', () => mainChecks(real));
@@ -535,6 +600,101 @@ export async function kernelChecks(m, admin) {
   }
 }
 
+/**
+ * T8-a (AH-C2 criterion 8): the orphan check against a REAL scratch database (PostgreSQL 18 in CI). The foreign keys come from the catalog of the scratch database: two
+ * single-column keys into "Parent" (one NOT NULL, one nullable), one composite key, one self-reference and one key whose child is outside the selected group. Clean
+ * fixture: every count is 0, exit 0. Negative control: delete one parent row with the foreign-key triggers bypassed (replica mode) -> exactly 1 orphan reported, exit 5.
+ */
+export async function orphanDbChecks(m, admin) {
+  const { default: pg } = await import('pg');
+  const stamp = `${process.pid}_${Math.random().toString(36).slice(2, 8)}`; const Q = `go_orph_${stamp}`;
+  const urlOf = (db) => { const u = new URL(admin); u.pathname = `/${db}`; return u.toString(); };
+  const root = new pg.Client({ connectionString: admin }); await root.connect();
+  await root.query(`CREATE DATABASE "${Q}"`);
+  const c = new pg.Client({ connectionString: urlOf(Q) }); await c.connect();
+  const dir = mkdtempSync(join(tmpdir(), 'go-')); const mapFile = join(dir, 'map.json');
+  writeFileSync(mapFile, JSON.stringify({ Parent: 'PROVIDER', Child: 'PROVIDER', OptionalChild: 'PROVIDER', Node: 'PROVIDER', OrderLine: 'PROVIDER', Line: 'PROVIDER', Outside: 'PLATFORM', Unrelated: 'PLATFORM' }));
+  const TABLES = ['Parent', 'Child', 'OptionalChild', 'Node', 'OrderLine', 'Line', 'Outside', 'Unrelated'];
+  const DDL = `
+    CREATE TABLE "Parent" ("id" TEXT PRIMARY KEY, "orgRef" TEXT NOT NULL, "name" TEXT NOT NULL);
+    CREATE TABLE "Child" ("id" TEXT PRIMARY KEY, "parentId" TEXT NOT NULL REFERENCES "Parent"("id"), "qty" INT NOT NULL);
+    CREATE TABLE "OptionalChild" ("id" TEXT PRIMARY KEY, "parentId" TEXT REFERENCES "Parent"("id"));
+    CREATE TABLE "Node" ("id" TEXT PRIMARY KEY, "parentId" TEXT REFERENCES "Node"("id"));
+    CREATE TABLE "OrderLine" ("orderId" TEXT NOT NULL, "sku" TEXT NOT NULL, "qty" INT NOT NULL, PRIMARY KEY ("orderId", "sku"));
+    CREATE TABLE "Line" ("id" TEXT PRIMARY KEY, "orderId" TEXT NOT NULL, "sku" TEXT NOT NULL, FOREIGN KEY ("orderId", "sku") REFERENCES "OrderLine"("orderId", "sku"));
+    CREATE TABLE "Outside" ("id" TEXT PRIMARY KEY, "parentId" TEXT REFERENCES "Parent"("id"));
+    CREATE TABLE "Unrelated" ("id" TEXT PRIMARY KEY);`;
+  try {
+    await c.query(DDL);
+    await c.query(`INSERT INTO "Parent" VALUES ('parent-secret-one','org_a','name-secret-one'), ('parent-secret-two','org_b','name-secret-two')`);
+    await c.query(`INSERT INTO "Child" VALUES ('child-orphan-secret-id','parent-secret-one',1), ('child-two','parent-secret-two',2)`);
+    await c.query(`INSERT INTO "OptionalChild" VALUES ('optional-one','parent-secret-one'), ('optional-null',NULL)`);
+    await c.query(`INSERT INTO "Node" VALUES ('node-root',NULL), ('node-child','node-root')`);
+    await c.query(`INSERT INTO "OrderLine" VALUES ('order-1','sku-a',1), ('order-2','sku-b',2)`);
+    await c.query(`INSERT INTO "Line" VALUES ('line-1','order-1','sku-a'), ('line-2','order-2','sku-b')`);
+    await c.query(`INSERT INTO "Outside" VALUES ('outside-1','parent-secret-two')`);
+    const snap = async () => { const r = []; for (const t of TABLES) r.push((await c.query(`SELECT count(*)::int AS n, coalesce(md5(string_agg(x::text, '|' ORDER BY x::text)), '') AS d FROM "${t}" x`)).rows[0]); return JSON.stringify(r); };
+    const out = []; const log = (s) => { try { out.push(JSON.parse(s)); } catch { out.push({ text: s }); } }; const last = () => out.at(-1);
+    const env = { SYNC_TARGET_URL: urlOf(Q) }; // no SYNC_SOURCE_URL: orphans reads ONE database (the one to check), read only
+    const run = (extra = [], e = env) => m.main(['orphans', '--map', mapFile, ...extra], e, log);
+    const shape = (r) => [r.child, r.parent, r.columns, r.count];
+
+    // clean fixture: 4 catalog foreign keys between the group tables, 0 orphans
+    const before = await snap();
+    assert.equal(await run(), 0, 'a clean fixture passes'); assert.equal(last().status, 'CLEAN'); assert.equal(last().command, 'orphans');
+    assert.equal(last().tables, 6); assert.equal(last().foreignKeys, 4); assert.equal(last().orphans, 0);
+    assert.deepEqual(last().counts.map(shape), [
+      ['Child', 'Parent', ['parentId'], 0],
+      ['Line', 'OrderLine', ['orderId', 'sku'], 0],
+      ['Node', 'Node', ['parentId'], 0],
+      ['OptionalChild', 'Parent', ['parentId'], 0],
+    ]);
+    assert.deepEqual(await snap(), before, 'the check is read only');
+    const cleanText = JSON.stringify(last()); assert.ok(!/secret|child-orphan|child-two|node-root|org_a|org_b/.test(cleanText), 'counts only: no row value and no row id is printed');
+    assert.equal(await run(['--apply']), 2, '--apply does not belong to orphans'); assert.equal(await run(['--confirm-target', Q]), 2); assert.equal(await run(['--mode', 'covered']), 2);
+    assert.equal(await m.main(['orphans', '--map', mapFile], {}, log), 2, 'the database to check is required');
+    assert.equal(await run(['--kernel']), 0, '--kernel simply adds the ALL tables to the selected group'); assert.equal(last().orphans, 0);
+
+    // negative control: delete ONE parent row that ONE child references (FK triggers bypassed with the replica role)
+    await c.query("SET session_replication_role = 'replica'");
+    assert.equal((await c.query(`DELETE FROM "Parent" WHERE "id" = 'parent-secret-two'`)).rowCount, 1);
+    assert.equal(await run(), 5, 'a seeded parent deletion makes orphans exit 5'); assert.equal(last().status, 'ORPHANS');
+    assert.equal(last().orphans, 1, 'exactly one orphan is reported'); assert.equal(last().foreignKeys, 4);
+    assert.deepEqual(last().counts.map(shape), [
+      ['Child', 'Parent', ['parentId'], 1],
+      ['Line', 'OrderLine', ['orderId', 'sku'], 0],
+      ['Node', 'Node', ['parentId'], 0],
+      ['OptionalChild', 'Parent', ['parentId'], 0],
+    ]);
+    const badText = JSON.stringify(last()); assert.ok(!/secret|child-orphan|child-two|node-root|org_a|org_b/.test(badText), 'the failure prints the count only, never the orphan row');
+    // only foreign keys between two tables of the group: with the child alone selected, its key is not in the group
+    assert.equal(await run(['--tables', 'Child']), 0); assert.equal(last().status, 'CLEAN'); assert.equal(last().foreignKeys, 0); assert.equal(last().orphans, 0);
+    assert.equal(await run(['--exclude', 'Child']), 0, 'excluding the child table leaves no orphan it could report'); assert.equal(last().foreignKeys, 3); assert.equal(last().orphans, 0);
+
+    // restore the parent, then the composite key negative control: delete ONE OrderLine, its Line row (two columns) becomes the only orphan
+    await c.query(`INSERT INTO "Parent" VALUES ('parent-secret-two','org_b','name-secret-two')`);
+    assert.equal(await run(), 0); assert.equal(last().orphans, 0);
+    assert.equal((await c.query(`DELETE FROM "OrderLine" WHERE "orderId" = 'order-2' AND "sku" = 'sku-b'`)).rowCount, 1);
+    assert.equal(await run(), 5); assert.equal(last().orphans, 1); assert.equal(last().counts.find((x) => x.child === 'Line').count, 1, 'a composite key is matched on both columns');
+    assert.equal(last().counts.find((x) => x.child === 'Child').count, 0);
+    await c.query(`INSERT INTO "OrderLine" VALUES ('order-2','sku-b',2)`);
+    assert.equal(await run(), 0);
+
+    // self-referencing key: delete ONE root node, its child becomes the only orphan
+    assert.equal((await c.query(`DELETE FROM "Node" WHERE "id" = 'node-root'`)).rowCount, 1);
+    assert.equal(await run(), 5); assert.equal(last().orphans, 1); assert.equal(last().counts.find((x) => x.child === 'Node').count, 1, 'a self-referencing foreign key is counted too');
+    await c.query(`INSERT INTO "Node" VALUES ('node-root',NULL)`);
+    assert.equal(await run(), 0, 'the restored fixture is clean again');
+    // the nullable key of OptionalChild stays NULL in one row and is never an orphan (MATCH SIMPLE: any NULL means no reference)
+    assert.equal((await c.query(`SELECT count(*)::int AS n FROM "OptionalChild" WHERE "parentId" IS NULL`)).rows[0].n, 1);
+  } finally {
+    await c.end(); rmSync(dir, { recursive: true, force: true });
+    await root.query(`DROP DATABASE IF EXISTS "${Q}" WITH (FORCE)`); await root.end();
+  }
+}
+
+dbTest('database: orphans reads the foreign keys from the catalog, counts only, 0 on a clean fixture and exit 5 with exactly 1 on a seeded parent deletion', async () => orphanDbChecks(real, ADMIN));
+
 dbTest('database: kernel tables honour the freeze time (--as-of) and the cutover time (--since), a Provider-only table is excluded from a replay', async () => kernelChecks(real, ADMIN));
 
 dbTest('database: dry-run default, confirmed write only, copy, verify, newer-wins replay, identity guard, idempotence, conflicts write nothing, the source is never written', async () => dbChecks(real, ADMIN));
@@ -610,6 +770,17 @@ const MUTANTS = [
   ['db', 'verify equal does not compare digests', 'if (sd !== td || p.source.length !== p.target.length) {', 'if (p.source.length !== p.target.length) {'],
   ['db', 'verify covered accepts a missing row', "const miss = p.plan.rows.filter((r) => r.outcome !== 'SAME' && r.outcome !== 'KEPT_TARGET_NEWER');", "const miss = p.plan.rows.filter((r) => r.outcome !== 'SAME' && r.outcome !== 'KEPT_TARGET_NEWER' && r.outcome !== 'INSERT');"],
   ['db', 'rows are read with a Date round trip (the server text is not kept)', "`${q(x)}::text AS ${q(x)}`", "`${q(x)} AS ${q(x)}`"],
+  // T8-a: the orphan check (catalog-driven foreign keys, counts only, exit 5 when the total is not 0)
+  ['logic', 'T8-a orphan: a foreign key to a parent outside the group is counted', 'catalog.filter((f) => group.has(f.child) && group.has(f.parent))', 'catalog.filter((f) => group.has(f.child))'],
+  ['logic', 'T8-a orphan: a foreign key from a child outside the group is counted', 'catalog.filter((f) => group.has(f.child) && group.has(f.parent))', 'catalog.filter((f) => group.has(f.parent))'],
+  ['logic', 'T8-a orphan: the foreign-key order follows the catalog (not deterministic)', '.sort((x, y) => cmp(x.child, y.child) || cmp(x.parent, y.parent) || cmp(x.columns.join(SEP), y.columns.join(SEP)) || cmp(x.name, y.name));', ';'],
+  ['logic', 'T8-a orphan: only the first referencing column must be non-null', "const present = fk.columns.map((c) => `c.${q(c)} IS NOT NULL`).join(' AND ');", "const present = fk.columns.slice(0, 1).map((c) => `c.${q(c)} IS NOT NULL`).join(' AND ');"],
+  ['logic', 'T8-a orphan: a composite key matches on its first column only', "const match = fk.columns.map((c, i) => `p.${q(fk.parentColumns[i])} = c.${q(c)}`).join(' AND ');", "const match = fk.columns.slice(0, 1).map((c, i) => `p.${q(fk.parentColumns[i])} = c.${q(c)}`).join(' AND ');"],
+  ['logic', 'T8-a orphan: a mismatched catalog key is accepted', "if (!fk.columns?.length || fk.columns.length !== fk.parentColumns?.length) throw new Error(`foreign key ${fk.name ?? ''} has no complete column pairs`);", ''],
+  ['logic', 'T8-a orphan: orphans accepts --apply', 'if (o.cmd === \'orphans\' && (o.apply || o.confirm || o.asOf !== undefined || o.since !== undefined || o.mode !== \'equal\'))', 'if (false)'],
+  ['orphan', 'T8-a orphan: the scan reports CLEAN and exits 0 with orphans present', 'return orphans ? 5 : 0;', 'return 0;'],
+  ['orphan', 'T8-a orphan: the scan never adds up the per-key counts', 'const orphans = counts.reduce((n, x) => n + x.count, 0);', 'const orphans = 0;'],
+  ['orphan', 'T8-a orphan: the catalog query reads the wrong constraint type', "WHERE con.contype = 'f'", "WHERE con.contype = 'p'"],
 ];
 
 async function mutant(from, to) {
@@ -622,12 +793,12 @@ async function mutant(from, to) {
 }
 
 for (const [kind, name, from, to] of MUTANTS) {
-  const t = kind === 'db' && !ADMIN ? test.skip : test;
+  const t = (kind === 'db' || kind === 'orphan') && !ADMIN ? test.skip : test;
   t(`mutant killed (${kind}): ${name}`, async () => {
     const { mod, file } = await mutant(from, to);
     try {
       let survived = false;
-      try { logicChecks(mod); await mainChecks(mod); if (kind === 'db') { await dbChecks(mod, ADMIN); await kernelChecks(mod, ADMIN); } survived = true; } catch { /* the suite failed: the mutant is killed */ }
+      try { logicChecks(mod); await mainChecks(mod); if (kind === 'db') { await dbChecks(mod, ADMIN); await kernelChecks(mod, ADMIN); } if (kind === 'orphan') await orphanDbChecks(mod, ADMIN); survived = true; } catch { /* the suite failed: the mutant is killed */ }
       assert.equal(survived, false, `mutant survived: ${name}`);
     } finally { rmSync(file, { force: true }); }
   });

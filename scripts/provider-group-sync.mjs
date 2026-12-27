@@ -9,6 +9,9 @@
 // tenant (an identity column that differs is a conflict), never prints a row value (ids = primary key values, and COLUMN NAMES only), never prints a connection string.
 //   node scripts/provider-group-sync.mjs copy|replay [--map <model-databases.json> --group PROVIDER | --tables A,B,C] [--exclude A,B] [--kernel] [--as-of <ISO>] [--since <ISO>] [--apply --confirm-target <db>]
 //   node scripts/provider-group-sync.mjs verify      [same table options] [--mode equal|covered] [--as-of <ISO>] [--since <ISO> (covered only)]
+//   node scripts/provider-group-sync.mjs orphans     [same table options]  read-only check of SYNC_TARGET_URL (one database, no source or write needed): for every foreign key between two tables of the
+//     T8-a orphan check (counts only)                                      selected group, taken from the PostgreSQL catalog (pg_constraint), count the child rows whose referencing columns are all non-null and
+//                                                                          that have no parent row. One count per foreign key; table and column names only, never a row value or a row id. Exit 5 when the total is not 0.
 // W549 (switch preparation): `--as-of T` (copy, verify) limits KERNEL tables that have `updatedAt` to source rows with updatedAt <= T (the write freeze time), so rows the other services of the shared database keep writing after the freeze
 //   (KvState `svcport` nonces) cannot make a verification of the final delta fail forever. `--since T` (replay, verify covered) limits the same kernel tables to rows NEWER than T (the Provider's own writes after the cutover; older
 //   kernel rows are copies and the platform may have purged them, which is not a backup gap). `--exclude A,B` removes tables from the list (the Provider-only tables that do not exist in `platform` when it is the target).
@@ -27,7 +30,7 @@
 //   COLUMN_MISSING_IN_TARGET  the source has a column the target lacks: copying would lose data
 // The write statement repeats the guards (`ON CONFLICT ... DO UPDATE ... WHERE target.updatedAt < source.updatedAt AND identity equal AND no regression`), so a target row that changed after
 // the plan is never overwritten with an older version (the transaction rolls back: ABORTED). A unique or foreign key violation also rolls everything back and names the constraint only.
-// Exit codes: 0 ok (PLANNED, APPLIED, UP_TO_DATE, VERIFIED), 2 usage / missing input, 3 conflicts or aborted, 4 refused (same database, table missing, environment not authorised, write not confirmed), 5 verification failed.
+// Exit codes: 0 ok (PLANNED, APPLIED, UP_TO_DATE, VERIFIED, CLEAN), 2 usage / missing input, 3 conflicts or aborted, 4 refused (same database, table missing, environment not authorised, write not confirmed), 5 verification failed (MISMATCH or ORPHANS).
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -143,6 +146,51 @@ export function fkOrder(names, edges) {
   return out;
 }
 
+/** T8-a: the catalog of foreign keys of the `public` schema, read from `pg_constraint` (never a hard-coded table or column list). `child_columns[i]` references `parent_columns[i]`. */
+export const FK_CATALOG_SQL = `SELECT con.conname AS name, child.relname AS child, parent.relname AS parent,
+  ARRAY(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY AS k(attnum, ord) JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum ORDER BY k.ord) AS child_columns,
+  ARRAY(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord) JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum ORDER BY k.ord) AS parent_columns
+FROM pg_constraint con
+JOIN pg_class child ON child.oid = con.conrelid
+JOIN pg_namespace cn ON cn.oid = child.relnamespace AND cn.nspname = 'public'
+JOIN pg_class parent ON parent.oid = con.confrelid
+JOIN pg_namespace pn ON pn.oid = parent.relnamespace AND pn.nspname = 'public'
+WHERE con.contype = 'f'
+ORDER BY child.relname, con.conname`;
+
+/** T8-a: the foreign keys whose child AND parent are both tables of the selected group, in a deterministic order. Pure: takes the catalog rows (`FK_CATALOG_SQL`) as data. */
+export function groupForeignKeys(catalog, names) {
+  const group = new Set(names);
+  return catalog.filter((f) => group.has(f.child) && group.has(f.parent))
+    .map((f) => ({ name: f.name, child: f.child, parent: f.parent, columns: [...f.child_columns], parentColumns: [...f.parent_columns] }))
+    .sort((x, y) => cmp(x.child, y.child) || cmp(x.parent, y.parent) || cmp(x.columns.join(SEP), y.columns.join(SEP)) || cmp(x.name, y.name));
+}
+
+/** T8-a: one count of the orphan rows of ONE foreign key. A child row is an orphan when every referencing column is non-null (MATCH SIMPLE) and no parent row matches all column pairs. Counts only. */
+export function orphanSql(fk) {
+  if (!fk.columns?.length || fk.columns.length !== fk.parentColumns?.length) throw new Error(`foreign key ${fk.name ?? ''} has no complete column pairs`);
+  const present = fk.columns.map((c) => `c.${q(c)} IS NOT NULL`).join(' AND ');
+  const match = fk.columns.map((c, i) => `p.${q(fk.parentColumns[i])} = c.${q(c)}`).join(' AND ');
+  return `SELECT count(*)::int AS n FROM ${q(fk.child)} c WHERE ${present} AND NOT EXISTS (SELECT 1 FROM ${q(fk.parent)} p WHERE ${match})`;
+}
+
+/** T8-a: read-only orphan scan of the TARGET database (the database to check; SYNC_SOURCE_URL is not read). Prints one JSON line with per-foreign-key counts only; exits 5 when the total is not 0. */
+async function scanOrphans(tables, dst, log) {
+  const { default: pg } = await import('pg');
+  const b = new pg.Client({ connectionString: dst });
+  await b.connect();
+  try {
+    await b.query('SET default_transaction_read_only = on');
+    if ((await b.query('SHOW transaction_read_only')).rows[0].transaction_read_only !== 'on') { log('refused: the checked session is not read only'); return 4; }
+    const fks = groupForeignKeys((await b.query(FK_CATALOG_SQL)).rows, tables.names);
+    const counts = [];
+    for (const fk of fks) { const count = Number((await b.query(orphanSql(fk))).rows[0].n); counts.push({ child: fk.child, parent: fk.parent, columns: fk.columns, count }); }
+    const orphans = counts.reduce((n, x) => n + x.count, 0);
+    log(JSON.stringify({ status: orphans ? 'ORPHANS' : 'CLEAN', command: 'orphans', tables: tables.names.length, foreignKeys: counts.length, orphans, counts }));
+    return orphans ? 5 : 0;
+  } finally { await b.end(); }
+}
+
 /** The newer-wins upsert of one table. The WHERE is the last line of defence: it holds even when the target row changed after the plan was read. */
 export function applySql(spec) {
   const cols = spec.cols; const put = cols.map((c, i) => `$${i + 1}::${spec.pgTypes[c]}`).join(', ');
@@ -212,16 +260,22 @@ function parseArgs(argv) {
 
 export async function main(argv = process.argv.slice(2), env = process.env, log = console.log, read) {
   const o = parseArgs(argv);
-  if (!['copy', 'replay', 'verify'].includes(o.cmd) || o.bad || (!o.map && !o.tables) || !['equal', 'covered'].includes(o.mode)) { log('usage: provider-group-sync.mjs copy|replay|verify (--map <model-databases.json> [--group PROVIDER] | --tables A,B) [--exclude A,B] [--kernel] [--as-of <ISO>] [--since <ISO>] [--mode equal|covered] [--apply --confirm-target <target database name>]'); return 2; }
+  if (!['copy', 'replay', 'verify', 'orphans'].includes(o.cmd) || o.bad || (!o.map && !o.tables) || !['equal', 'covered'].includes(o.mode)) { log('usage: provider-group-sync.mjs copy|replay|verify|orphans (--map <model-databases.json> [--group PROVIDER] | --tables A,B) [--exclude A,B] [--kernel] [--as-of <ISO>] [--since <ISO>] [--mode equal|covered] [--apply --confirm-target <target database name>]'); return 2; }
   if (o.since !== undefined && (Number.isNaN(tsMs(o.since)) || !(o.cmd === 'replay' || (o.cmd === 'verify' && o.mode === 'covered')))) { log('--since must be an ISO time and belongs to replay and verify --mode covered (the cutover time)'); return 2; }
   if (o.asOf !== undefined && (Number.isNaN(tsMs(o.asOf)) || o.cmd === 'replay')) { log('--as-of must be an ISO time and belongs to copy and verify (the write freeze time)'); return 2; }
   if (o.asOf !== undefined && o.since !== undefined) { log('--as-of and --since exclude each other'); return 2; }
   if (o.cmd === 'replay' && o.since === undefined) { log('replay needs --since <ISO cutover time>'); return 2; }
   if (o.cmd === 'verify' && (o.apply || o.confirm)) { log('--apply only belongs to copy and replay'); return 2; }
+  if (o.cmd === 'orphans' && (o.apply || o.confirm || o.asOf !== undefined || o.since !== undefined || o.mode !== 'equal')) { log('orphans is a read-only count: --apply, --confirm-target, --mode, --as-of and --since do not belong to it'); return 2; }
   const src = env.SYNC_SOURCE_URL; const dst = env.SYNC_TARGET_URL;
-  if (!src || !dst) { log('SYNC_SOURCE_URL (read only) and SYNC_TARGET_URL are required'); return 2; }
-  if (dbKey(src) === dbKey(dst)) { log(JSON.stringify({ status: 'REFUSED', reason: 'SAME_DATABASE', note: 'the source and the target must be different databases' })); return 4; }
+  if (o.cmd === 'orphans') {
+    if (!dst) { log('SYNC_TARGET_URL (the database to check, read only) is required for orphans'); return 2; }
+  } else {
+    if (!src || !dst) { log('SYNC_SOURCE_URL (read only) and SYNC_TARGET_URL are required'); return 2; }
+    if (dbKey(src) === dbKey(dst)) { log(JSON.stringify({ status: 'REFUSED', reason: 'SAME_DATABASE', note: 'the source and the target must be different databases' })); return 4; }
+  }
   let tables; try { tables = resolveTables(o, read); } catch (e) { log(`cannot read the table list: ${scrub(e.message)}`); return 2; }
+  if (o.cmd === 'orphans') return scanOrphans(tables, dst, log);
   const since = o.since === undefined ? undefined : tsMs(o.since);
   const { default: pg } = await import('pg');
   const a = new pg.Client({ connectionString: src }); const b = new pg.Client({ connectionString: dst });
