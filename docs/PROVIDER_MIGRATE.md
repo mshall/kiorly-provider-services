@@ -20,7 +20,23 @@ Rule (coordinator, 25 Dec): the Provider owns its own migrations and its own `_p
 Output is a `PROVIDER_MIGRATE status=... database=<name>` line; `DATABASE_URL` is never printed (errors are scrubbed).
 
 ## In the deploy path
-`Deploy to kx-test` has `provider_migrate` = `off` (default, nothing changes) | `dry-run` | `apply`. When set, a `migrate` job (launch guard first, same pin and target) builds and pushes `<sha>-provider-migrate` (target `migrate`), then `scripts/run-provider-migrate-on-host.sh` runs it on the TEST host through SSM under the host deploy flock (a running deploy makes it refuse with 75), with the product env file passed by path. The `release` job needs it: a failed step stops the release, `off` (skipped) does not. Not allowed together with `image_tag`.
+`Deploy to kx-test` has `provider_migrate` = `off` (default, nothing changes) | `dry-run` | `apply`. When set, a `migrate` job (launch guard first, same pin and target) builds and pushes `<sha>-provider-migrate` (target `migrate`), then `scripts/run-provider-migrate-on-host.sh` runs it on the TEST host through SSM under the host deploy flock (a running deploy makes it refuse with 75), with the host env files passed by path (see "Env files and the migrator login" below). The `release` job needs it: a failed step stops the release, `off` (skipped) does not. Not allowed together with `image_tag`.
+
+## Env files and the migrator login (Q-475)
+
+`run-provider-migrate-on-host.sh` passes these host env files to the one-shot container, in order (later file wins):
+
+| Order | Host path | When | Purpose |
+|---|---|---|---|
+| 1 | `${KX_PROVIDER_MIGRATE_ENV_DIR:-/opt/kx/env}/platform.env` | always | product env file, as today |
+| 2 | `${KX_PROVIDER_MIGRATE_ENV_DIR:-/opt/kx/env}/provider-database.env` | when present | own-database env (database `kiorly_provider`, runtime role `kiorly_provider_runtime`, DML only). Absent: only file 1 is passed, which keeps today's behaviour (shared `platform` database) |
+| 3 | `${KX_PROVIDER_MIGRATOR_ENV_FILE:-/opt/kx/env/provider-migrator.env}` | when file 2 is present | placeholder host env file whose `DATABASE_URL` is a MIGRATOR login (DDL, not the runtime role). Passed LAST so the container's `DATABASE_URL` is the migrator login |
+
+The credential SOURCE for the migrator login (file 3) is an open Provider/coordinator decision. The path above is a placeholder named in the PR only: no credential and no secret name/value is written to the repository, and the wrapper creates, reads or writes no credential file. When file 2 is present and file 3 is absent, has no `DATABASE_URL`, repeats the runtime `DATABASE_URL`, or names the runtime role `kiorly_provider_runtime`, the host step prints `PROVIDER_MIGRATE status=REFUSED ...` and exits 65 before `docker run`: the runtime role is DML only and cannot migrate. Only the `PROVIDER_MIGRATE status=... database=<name>` line is printed; a database URL or password is never printed. `KX_PROVIDER_MIGRATE_LOCK_FILE` (default `/var/lock/kx-deploy.lock`) overrides the host deploy lock path.
+
+Offline test: `node --test scripts/run-provider-migrate-on-host.test.mjs` (fake `aws`, `docker` and `flock` on PATH, stub env dir in a temporary directory, no database, no real credential). Own-database dry-run prints `database=kiorly_provider` with the env files applied in the order above under the migrator login; without `provider-database.env` it prints `database=platform` with `platform.env` only; the refusal cases stop before `docker run`; none of the synthetic URLs or passwords appears in the wrapper output, container argv or SSM parameters.
+
+No `apply`, `release` or other TEST deploy was run for this change; the coordinator window sequences that after the C9/C10 BEFORE measurement.
 
 ## Rollback note
 Migrations are additive (expand now, contract later), so rolling the service back is a re-release of the previous image (`image_tag` input); the old image runs on the newer schema. The step never deletes ledger rows and has no down migration. Data recovery is a database snapshot restore (founder-gated infrastructure), not part of this step.
