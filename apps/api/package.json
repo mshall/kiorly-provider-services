@@ -11,6 +11,7 @@
     "test:integration": "node scripts/test-integration.mjs",
     "db:seed:demo:deployed": "DEMO_SEED_ALLOWED=true ts-node --transpile-only prisma/demo/seed-deployed.ts",
     "demo-data:remove": "ts-node --transpile-only scripts/demo-data-remove.ts",
+    "s04-fixture": "ts-node --transpile-only scripts/s04-synthetic-fixture.ts",
     "openapi:export": "nest build && node dist/openapi-export.js",
     "prisma:generate": "prisma7 generate"
   },
