@@ -14739,52 +14739,6 @@
         ]
       }
     },
-    "/api/v1/admin/comms/audit/verify": {
-      "get": {
-        "operationId": "CommsAdminController_verifyAudit",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "summary": "E48: verify the hash chain over the communication audit records; names the first failing segment",
-        "tags": [
-          "ops"
-        ]
-      }
-    },
-    "/api/v1/admin/comms/audit/seal": {
-      "post": {
-        "operationId": "CommsAdminController_sealAudit",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              }
-            }
-          }
-        },
-        "summary": "E48: seal communication audit records older than one minute now (also runs hourly)",
-        "tags": [
-          "ops"
-        ]
-      }
-    },
     "/api/v1/admin/comms/shadow-parity": {
       "get": {
         "operationId": "CommsAdminController_parity",
