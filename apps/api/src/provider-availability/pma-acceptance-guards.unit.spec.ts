@@ -94,10 +94,12 @@ describe('T7 guard: no LAUNCH_LOCKED flag or market.*.live key created/renamed/a
   it('the merged platform LAUNCH_LOCKED catalogue hash is unchanged for the pinned platform version', () => {
     const pkg = JSON.parse(read(join(ROOT, 'vendor/kiorly-platform/package.json'))) as { version: string };
     const locked = PLATFORM_FLAGS.filter((r: any) => r.launchLocked || r.class === 'LAUNCH_LOCKED');
-    // 0.64.0 (libs.lock.json pin): the same hash as 0.32.1, so no launch lock was added, removed or altered by the pin bump.
+    // 0.87.0 (libs.lock.json pin, Q-308 re-pin): no flag catalogue file changed between 0.64.0 and 0.87.0 in backend-components (git diff 5d2df9c4..e6a0e055 touches no flag or launchLocked line), so the hash is expected identical; hosted CI is the measurement.
+    // 0.64.0 (previous pin): the same hash as 0.32.1, so no launch lock was added, removed or altered by the pin bump.
     // 0.32.1 (previous pin): the two onboarding flags unlocked by 8646f80 are no longer launch-locked.
     // 0.32.0 entry is the previously pinned local vendor copy, kept so the guard also runs on an older offline vendor.
     const expected: Record<string, string> = {
+      '0.87.0': '7c6d970ec8777e64ef97a06d379105377138c08377c961f3e7187ea47a60a287', // Q-308 re-pin (e6a0e055): expected identical to 0.64.0 (UNVERIFIED locally, confirmed by CI)
       '0.64.0': '7c6d970ec8777e64ef97a06d379105377138c08377c961f3e7187ea47a60a287', // P12-04 pin: measured identical to 0.32.1 (the LAUNCH_LOCKED set did not change)
       '0.32.1': '7c6d970ec8777e64ef97a06d379105377138c08377c961f3e7187ea47a60a287',
       '0.32.0': '35afae6afdcdd705860e29dfafc2852f4407be3e3715ac7bfb031c96077ee154',
