@@ -45,14 +45,14 @@ const local = (registry: PortRegistry) => {
 beforeEach(() => { jest.clearAllMocks(); });
 
 describe('provider-directory / patient-identity ops in process', () => {
-  // Platform 0.64.0 (P12-04 pin): the patient-identity owner write commands are registered ONLY on a serving owner (`SEPARATION_PORT_PATIENT_IDENTITY_SERVE`),
+  // Platform 0.64.0+ (P12-04 pin; 0.87.0 adds updateCareFamilyGrantScopes and revokeCareFamilyGrant, also owner-only): the patient-identity owner write commands are registered ONLY on a serving owner (`SEPARATION_PORT_PATIENT_IDENTITY_SERVE`),
   // so a service that does not serve the port (this one by default) never holds them. The declared set is still fully wired when the port is served.
   const withServe = <T>(value: string | undefined, fn: () => T): T => {
     const prev = process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE;
     if (value === undefined) delete process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE; else process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE = value;
     try { return fn(); } finally { if (prev === undefined) delete process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE; else process.env.SEPARATION_PORT_PATIENT_IDENTITY_SERVE = prev; }
   };
-  const OWNER_ONLY = ['offboardingRevokeRelationships', 'ensureProfile', 'updateProfile', 'incrementNoShow', 'performDeletion', 'addDependant', 'updateDependant', 'removeDependant'];
+  const OWNER_ONLY = ['offboardingRevokeRelationships', 'ensureProfile', 'updateProfile', 'incrementNoShow', 'performDeletion', 'addDependant', 'updateDependant', 'removeDependant', 'updateCareFamilyGrantScopes', 'revokeCareFamilyGrant'];
 
   it('every declared operation of provider-directory and patient-identity has a handler when the port is served', () => {
     const wired = withServe('true', () => build().wired());

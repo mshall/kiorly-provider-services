@@ -40,11 +40,11 @@ it('provider-directory.availabilitySummary returns the existing public availabil
   expect(typeof r.bookingOpen).toBe('boolean'); expect(typeof r.state).toBe('string');
   await expect(clients.get('provider-directory').availabilitySummary({})).rejects.toMatchObject({ status: 400, code: 'INVALID_INPUT' });
 });
-// Platform 0.64.0 (P12-04 pin): some operations are registered ONLY on the serving owner of that op and are never wired on the Provider (the Provider owns neither the
+// Platform 0.64.0+ (P12-04 pin; 0.87.0 adds updateCareFamilyGrantScopes and revokeCareFamilyGrant, also owner-only): some operations are registered ONLY on the serving owner of that op and are never wired on the Provider (the Provider owns neither the
 // notify direct-send ops nor the patient-identity write commands). They stay declared, and this suite asserts they are NOT wired here, so no 501 stub is hidden.
 const OWNER_ONLY: Record<string, string[]> = {
   notify: ['sendDirect', 'sendSecure', 'receiveInbound'],
-  'patient-identity': ['offboardingRevokeRelationships', 'ensureProfile', 'updateProfile', 'incrementNoShow', 'performDeletion', 'addDependant', 'updateDependant', 'removeDependant'],
+  'patient-identity': ['offboardingRevokeRelationships', 'ensureProfile', 'updateProfile', 'incrementNoShow', 'performDeletion', 'addDependant', 'updateDependant', 'removeDependant', 'updateCareFamilyGrantScopes', 'revokeCareFamilyGrant'],
 };
 const checkPorts = (ports: PortName[]) => {
   const wired = registry.wired();

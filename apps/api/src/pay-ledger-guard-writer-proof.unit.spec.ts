@@ -11,7 +11,7 @@ import * as path from 'node:path';
  *
  * What it proves:
  *  1. The register (../test/pay-ledger-guard-register.json) is the 20-table universe: 15 guarded + 5 recorded exclusions, no overlap, RefundDestinationChoice is one of the 15.
- *  2. Legitimate writers exist for each of the 5 recorded exclusions in the pinned @kiorly/platform library (vendor/kiorly-platform = backend-components 5d2df9c4, 0.64.0):
+ *  2. Legitimate writers exist for each of the 5 recorded exclusions in the pinned @kiorly/platform library (vendor/kiorly-platform = backend-components, pin in libs.lock.json):
  *     PayFraudAssessment, PayMatchSignal, PayOrgProviderPref <- pay-unified.service.ts; PayKillSwitch <- pay-control-plane.service.ts; PspSetting <- psp-config.service.ts.
  *     The Provider mounts this PayModule (apps/api/src/app.module.ts) and its boot path creates AppModule, so those writers are live Provider code paths.
  *  3. RefundDestinationChoice has 0 TypeScript writers in the Provider and in the pinned library: it is MARKETPLACE-owned and only the Marketplace owner writes it.
@@ -158,7 +158,7 @@ describe('Pay ledger guard writer proof (AH-C2 Phase B step 5, Option B — requ
     }
   });
 
-  it('every recorded exclusion has legitimate writers in the pinned @kiorly/platform library (0.64.0, backend-components 5d2df9c4)', () => {
+  it('every recorded exclusion has legitimate writers in the pinned @kiorly/platform library (pinned in libs.lock.json)', () => {
     const library = libraryWriterMap();
     for (const table of EXPECTED_EXCLUSIONS) {
       expect({ table, files: library[table] }).toEqual({ table, files: EXPECTED_EXCLUSION_WRITERS[table] });
