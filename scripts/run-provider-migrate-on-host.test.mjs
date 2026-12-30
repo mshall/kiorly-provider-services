@@ -66,7 +66,9 @@ const FAKE_DOCKER = [
   '#!/usr/bin/env bash',
   'set -u',
   'case "$1" in',
-  '  login|pull) exit 0 ;;',
+  // docker login --password-stdin reads the password to EOF; drain stdin so the piped `aws ecr get-login-password` cannot die with SIGPIPE under the wrapper's `set -o pipefail`.
+  '  login) cat >/dev/null; exit 0 ;;',
+  '  pull) exit 0 ;;',
   '  network) echo "kx-test_default"; exit 0 ;;',
   '  run)',
   '    shift; files=()',
@@ -107,6 +109,7 @@ function setup(envFiles) {
   mkdirSync(bin); mkdirSync(envDir); mkdirSync(state);
   for (const [name, body] of [['aws', FAKE_AWS], ['docker', FAKE_DOCKER], ['flock', FAKE_FLOCK]]) writeFileSync(join(bin, name), body, { mode: 0o755 });
   for (const [name, body] of Object.entries(envFiles)) writeFileSync(join(envDir, name), body);
+  const read = (name) => { try { return readFileSync(join(state, name), 'utf8'); } catch { return null; } };
   const run = (mode = 'dry-run', extraEnv = {}) => {
     const r = spawnSync('bash', [WRAPPER, mode, IMAGE], {
       encoding: 'utf8',
@@ -116,9 +119,18 @@ function setup(envFiles) {
         ...extraEnv,
       },
     });
-    return { status: r.status, out: `${r.stdout ?? ''}${r.stderr ?? ''}` };
+    let out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    if (r.status !== 0) {
+      // The wrapper only prints "provider migrate step failed (SSM status Failed)" when the payload dies; append what the stub recorded so a failure shows its real cause.
+      const stubStderr = read('stderr');
+      if (stubStderr !== null) out += `\n[stub stderr]\n${stubStderr}`;
+      const stubRc = read('rc');
+      if (stubRc !== null) out += `\n[stub rc] ${stubRc.trim()}`;
+      const stubStdout = read('stdout');
+      if (stubStdout) out += `\n[stub stdout]\n${stubStdout}`;
+    }
+    return { status: r.status, out };
   };
-  const read = (name) => { try { return readFileSync(join(state, name), 'utf8'); } catch { return null; } };
   return { tmp, state, envDir, run, read, cleanup: () => rmSync(tmp, { recursive: true, force: true }) };
 }
 
