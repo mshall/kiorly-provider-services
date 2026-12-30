@@ -24,11 +24,33 @@ describe('Q-773 Provider ownedSecrets boot guard adoption (names only, no values
     for (const f of ['PSP_FAKE_WEBHOOK_SECRET', 'RX_VERIFY_HMAC_SECRET', 'WHATSAPP_WEBHOOK_SECRET']) expect(OWNED).not.toContain(f);
   });
 
-  it('production boot passes with ONLY Provider owned secrets set and the foreign four unset (unscoped legacy call refuses the same env)', () => {
-    const env = prodEnv(OWNED);
-    for (const f of FOREIGN_OF_SEVEN) expect(f in env).toBe(false);
+  it('production real-payment boot passes with ONLY Provider owned secrets set and PSP_FAKE_WEBHOOK_SECRET unset (unscoped legacy call refuses the same env)', () => {
+    const env = prodEnv(OWNED, { PAYMENT_MODE: 'real' });
+    expect('PSP_FAKE_WEBHOOK_SECRET' in env).toBe(false);
     expect(() => assertProviderProductionSecrets(env)).not.toThrow();
-    expect(() => assertProductionSecrets(env)).toThrow();
+    expect(() => assertProductionSecrets(env)).toThrow('PSP_FAKE_WEBHOOK_SECRET');
+  });
+
+  it('review B1: non-real payment mode in production refuses missing, blank, dev-default and placeholder PSP_FAKE_WEBHOOK_SECRET (names only, no value echo)', () => {
+    for (const payEnv of [{ PAYMENT_MODE: 'mock' }, { PSP_MODE: 'sandbox-fake' }] as Record<string, string>[]) {
+      const base = prodEnv(OWNED, payEnv);
+      const missing = { ...base }; delete missing.PSP_FAKE_WEBHOOK_SECRET;
+      for (const env of [missing, { ...base, PSP_FAKE_WEBHOOK_SECRET: '   ' }, { ...base, PSP_FAKE_WEBHOOK_SECRET: KIORLY_DEV_SECRET_DEFAULTS.PSP_FAKE_WEBHOOK_SECRET }]) {
+        expect(() => assertProviderProductionSecrets(env)).toThrow('PSP_FAKE_WEBHOOK_SECRET');
+      }
+      const sentinel = 'FAKE-PSP-SENTINEL-VALUE-445566_change_me';
+      let msg = '';
+      try { assertProviderProductionSecrets({ ...base, PSP_FAKE_WEBHOOK_SECRET: sentinel }); } catch (e) { msg = (e as Error).message; }
+      expect(msg).toContain('PSP_FAKE_WEBHOOK_SECRET');
+      expect(msg).not.toContain('FAKE-PSP-SENTINEL-VALUE-445566');
+      expect(msg).not.toContain(sentinel);
+    }
+  });
+
+  it('review B1: non-real payment mode ACCEPTS a strong PSP_FAKE_WEBHOOK_SECRET value, and real mode with Business-only stays allowed', () => {
+    expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { PAYMENT_MODE: 'mock', PSP_FAKE_WEBHOOK_SECRET: strong('PSP_FAKE_WEBHOOK_SECRET') }))).not.toThrow();
+    expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { PAYMENT_MODE: 'real', KIORLY_DEPLOYMENT_PROFILE: 'business-only' }))).not.toThrow();
+    expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { PAYMENT_MODE: 'mock', ALLOW_INSECURE_DEFAULT_SECRETS: 'true' }))).not.toThrow();
   });
 
   it('every declared owned secret refuses boot when missing, blank or at its published dev default — also under business-only profile (no exemption)', () => {
