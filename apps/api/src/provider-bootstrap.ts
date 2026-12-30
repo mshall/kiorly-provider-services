@@ -8,7 +8,8 @@ import { installProcessSafetyNet } from '@kiorly/platform/common/outbound-http';
 import { installJobScheduler } from '@kiorly/platform/common/job-scheduler';
 import { bootChannelConfig } from '@kiorly/platform/channel-config/channel-config-public';
 import { logProviderStartup } from '@kiorly/platform/common/providers/startup';
-import { applyHttpHardening, assertProductionSecrets, corsOptions, swaggerEnabled } from '@kiorly/platform/common/security';
+import { applyHttpHardening, corsOptions, swaggerEnabled } from '@kiorly/platform/common/security';
+import { assertProviderProductionSecrets } from './production-secrets-scope';
 import { assertPortTransportConfig } from '@kiorly/platform/service-ports/service-ports-public';
 import { installGracefulShutdown, installReadinessGuard } from './common/graceful-shutdown';
 
@@ -24,7 +25,7 @@ export async function bootstrapProvider() {
   logProviderStartup();
   assertHostConfig();
   assertPortTransportConfig(); // fail closed: a remote port without a peer URL or signing secret stops the start (names only in the message)
-  assertProductionSecrets();
+  assertProviderProductionSecrets();
   const { AppModule } = await import('./app.module'); // after the checks: the module graph reads the port configuration at import time
   const app = await NestFactory.create(AppModule, { rawBody: true });
   setupApp(app);
