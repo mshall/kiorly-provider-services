@@ -157,9 +157,24 @@ describe('Q-773 Provider ownedSecrets boot guard adoption (names only, no values
       expect(msg).toContain('WHATSAPP_WEBHOOK_SECRET');
       expect(msg).not.toContain(v);
     }
-    for (const waMode of ['mock', 'real']) {
-      expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { PAYMENT_MODE: 'real', WHATSAPP_MODE: waMode }))).not.toThrow();
-      expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { PAYMENT_MODE: 'real', WHATSAPP_MODE: waMode, WHATSAPP_WEBHOOK_SECRET: '   ' }))).not.toThrow();
+    // Must hold across ALL payment modes (not just real payment mode), and both profiles: WhatsApp webhook verification is independent of PayModule mode.
+    const payModes: Record<string, string>[] = [{ PAYMENT_MODE: 'real' }, {}, { PAYMENT_MODE: 'mock' }, { PSP_MODE: 'sandbox-fake' }];
+    const profiles: Record<string, string>[] = [{}, { KIORLY_DEPLOYMENT_PROFILE: 'business-only' }];
+    for (const pm of payModes) {
+      for (const prof of profiles) {
+        const baseExtra = { ...pm, ...prof, PSP_FAKE_WEBHOOK_SECRET: strong('PSP_FAKE_WEBHOOK_SECRET') };
+        for (const v of badVals) {
+          const env = prodEnv(OWNED, { ...baseExtra, WHATSAPP_MODE: 'real', WHATSAPP_WEBHOOK_SECRET: v });
+          let msg = '';
+          try { assertProviderProductionSecrets(env); } catch (e) { msg = (e as Error).message; }
+          expect(msg).toContain('WHATSAPP_WEBHOOK_SECRET');
+          expect(msg).not.toContain(v);
+        }
+        for (const waMode of ['mock', 'real']) {
+          expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { ...baseExtra, WHATSAPP_MODE: waMode }))).not.toThrow();
+          expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { ...baseExtra, WHATSAPP_MODE: waMode, WHATSAPP_WEBHOOK_SECRET: '   ' }))).not.toThrow();
+        }
+      }
     }
     const strongWa = strong('WHATSAPP_WEBHOOK_SECRET');
     const okEnv = prodEnv(OWNED, { PAYMENT_MODE: 'real', WHATSAPP_MODE: 'real', WHATSAPP_WEBHOOK_SECRET: strongWa });

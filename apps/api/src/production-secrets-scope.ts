@@ -32,15 +32,15 @@ export function assertProviderProductionSecrets(env: Record<string, string | und
   if (PROFILE_SCOPED_SECRETS.PSP_FAKE_WEBHOOK_SECRET(env)) {
     const bad = insecureProductionSecrets(env, { PSP_FAKE_WEBHOOK_SECRET: KIORLY_DEV_SECRET_DEFAULTS.PSP_FAKE_WEBHOOK_SECRET });
     if (bad.length) throw new Error('Refusing to start outside local development with missing or published dev secrets: PSP_FAKE_WEBHOOK_SECRET (set a real value for non-real payment mode)');
-    return;
-  }
-  // Real payment mode: BC FakePspAdapter is still selected for SIMULATED accounts and reads cfg().pspFakeSecret (lazy).
-  // Refuse an explicitly supplied published/placeholder value; if unset/blank, give it a random per-process value before the module graph and HTTP server start.
-  if (env.PSP_FAKE_WEBHOOK_SECRET?.trim()) {
-    const bad = insecureProductionSecrets(env, { PSP_FAKE_WEBHOOK_SECRET: KIORLY_DEV_SECRET_DEFAULTS.PSP_FAKE_WEBHOOK_SECRET });
-    if (bad.length) throw new Error('Refusing to start outside local development with missing or published dev secrets: PSP_FAKE_WEBHOOK_SECRET (use a real value or leave it unset in real payment mode)');
   } else {
-    env.PSP_FAKE_WEBHOOK_SECRET = randomBytes(32).toString('hex');
+    // Real payment mode: BC FakePspAdapter is still selected for SIMULATED accounts and reads cfg().pspFakeSecret (lazy).
+    // Refuse an explicitly supplied published/placeholder value; if unset/blank, give it a random per-process value before the module graph and HTTP server start.
+    if (env.PSP_FAKE_WEBHOOK_SECRET?.trim()) {
+      const bad = insecureProductionSecrets(env, { PSP_FAKE_WEBHOOK_SECRET: KIORLY_DEV_SECRET_DEFAULTS.PSP_FAKE_WEBHOOK_SECRET });
+      if (bad.length) throw new Error('Refusing to start outside local development with missing or published dev secrets: PSP_FAKE_WEBHOOK_SECRET (use a real value or leave it unset in real payment mode)');
+    } else {
+      env.PSP_FAKE_WEBHOOK_SECRET = randomBytes(32).toString('hex');
+    }
   }
   if (env.WHATSAPP_WEBHOOK_SECRET?.trim()) {
     const badWa = insecureProductionSecrets(env, { WHATSAPP_WEBHOOK_SECRET: KIORLY_DEV_SECRET_DEFAULTS.WHATSAPP_WEBHOOK_SECRET });
