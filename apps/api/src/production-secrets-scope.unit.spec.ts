@@ -148,6 +148,27 @@ describe('Q-773 Provider ownedSecrets boot guard adoption (names only, no values
     }
   });
 
+  it('review B1 (mp752): production refuses WHATSAPP_WEBHOOK_SECRET when explicitly set to published default or placeholder, but allows unset/blank and strong values (names only)', () => {
+    const badVals = [KIORLY_DEV_SECRET_DEFAULTS.WHATSAPP_WEBHOOK_SECRET, 'wa_dev_webhook_secret_change_me', 'wa-extra_change_me-778899', 'dev_only_wa_secret'];
+    for (const v of badVals) {
+      const env = prodEnv(OWNED, { PAYMENT_MODE: 'real', WHATSAPP_MODE: 'real', WHATSAPP_WEBHOOK_SECRET: v });
+      let msg = '';
+      try { assertProviderProductionSecrets(env); } catch (e) { msg = (e as Error).message; }
+      expect(msg).toContain('WHATSAPP_WEBHOOK_SECRET');
+      expect(msg).not.toContain(v);
+    }
+    for (const waMode of ['mock', 'real']) {
+      expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { PAYMENT_MODE: 'real', WHATSAPP_MODE: waMode }))).not.toThrow();
+      expect(() => assertProviderProductionSecrets(prodEnv(OWNED, { PAYMENT_MODE: 'real', WHATSAPP_MODE: waMode, WHATSAPP_WEBHOOK_SECRET: '   ' }))).not.toThrow();
+    }
+    const strongWa = strong('WHATSAPP_WEBHOOK_SECRET');
+    const okEnv = prodEnv(OWNED, { PAYMENT_MODE: 'real', WHATSAPP_MODE: 'real', WHATSAPP_WEBHOOK_SECRET: strongWa });
+    expect(() => assertProviderProductionSecrets(okEnv)).not.toThrow();
+    expect(okEnv.WHATSAPP_WEBHOOK_SECRET).toBe(strongWa);
+    // local development unchanged even with published WhatsApp value
+    expect(() => assertProviderProductionSecrets({ NODE_ENV: 'development', WHATSAPP_WEBHOOK_SECRET: KIORLY_DEV_SECRET_DEFAULTS.WHATSAPP_WEBHOOK_SECRET })).not.toThrow();
+  });
+
   it('provider-bootstrap.ts calls the scoped helper once and no bare unscoped assertProductionSecrets call', () => {
     const src = readFileSync(join(__dirname, 'provider-bootstrap.ts'), 'utf8');
     expect(src).toContain("import { assertProviderProductionSecrets } from './production-secrets-scope';");

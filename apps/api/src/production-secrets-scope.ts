@@ -12,8 +12,11 @@ import { assertProductionSecrets, insecureProductionSecrets, KIORLY_DEV_SECRET_D
  * `platform` only, so real-payment deployments do not receive it. However Provider mounts BC `PayModule` (`app.module.ts`) and BC
  * `FakePspAdapter` reads `cfg().pspFakeSecret` on non-real payment modes — so `assertProviderProductionSecrets` below keeps the legacy
  * `PROFILE_SCOPED_SECRETS` conditional requirement for that mode, and in real payment mode refuses explicit published/placeholder values or fills a random per-process value when unset so `FakePspAdapter` on SIMULATED accounts cannot be satisfied by the published default (Q-773 review B1 fixes). Secret values are never logged.
- * Deliberately NOT owned here: `RX_VERIFY_HMAC_SECRET` and `WHATSAPP_WEBHOOK_SECRET` (owner `marketplace`, `allowedIn` excludes provider,
- * 0 readers in Provider code, absent from provider.env.template).
+ * `WHATSAPP_WEBHOOK_SECRET` is also NOT in the unconditional list because `provider.env.template` does not deliver it and unset is safe
+ * (Provider mounts BC `MessagingModule` whose public `/messaging/webhooks/{channel}` verifies with it: mock mode answers 404, real mode with an
+ * empty secret fails verification). When set non-blank in production, however, `assertProviderProductionSecrets` below refuses the published
+ * default or a placeholder value so a configured secret can never be the public one (Q-773 review B1 fix by `claude-review-worker-mp752`).
+ * Deliberately NOT owned here: `RX_VERIFY_HMAC_SECRET` (owner `marketplace`, `allowedIn` excludes provider, 0 readers, absent from template).
  */
 export const PROVIDER_OWNED_SECRETS: readonly string[] = Object.freeze([
   'FIELD_ENCRYPTION_KEY',
@@ -38,5 +41,9 @@ export function assertProviderProductionSecrets(env: Record<string, string | und
     if (bad.length) throw new Error('Refusing to start outside local development with missing or published dev secrets: PSP_FAKE_WEBHOOK_SECRET (use a real value or leave it unset in real payment mode)');
   } else {
     env.PSP_FAKE_WEBHOOK_SECRET = randomBytes(32).toString('hex');
+  }
+  if (env.WHATSAPP_WEBHOOK_SECRET?.trim()) {
+    const badWa = insecureProductionSecrets(env, { WHATSAPP_WEBHOOK_SECRET: KIORLY_DEV_SECRET_DEFAULTS.WHATSAPP_WEBHOOK_SECRET });
+    if (badWa.length) throw new Error('Refusing to start outside local development with missing or published dev secrets: WHATSAPP_WEBHOOK_SECRET (set a real value or leave it unset)');
   }
 }
