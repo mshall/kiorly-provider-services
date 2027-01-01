@@ -1,0 +1,13 @@
+{
+  "_doc": "Owner rows for the models this service alone owns (provider-only Prisma fragments under apps/api/prisma/provider-only/). The Marketplace table-database-map.json never lists them by design (see prisma/provider-only/README.md), so this hand-written additive companion supplies the missing rows. Shape: models.<Model> = { db, table, fragment }, so `models` can be merged into a table-database-map `models` object for the AH-C2 C05 catalog-ownership diff (PROVIDER run: --table-map <merged map>). Drift-checked by scripts/provider-only-owner-map.test.mjs. Never add a model the Marketplace schema also declares.",
+  "version": 1,
+  "models": {
+    "CommercialOffer": { "db": "PROVIDER", "table": "CommercialOffer", "fragment": "commercial-offers.prisma" },
+    "CommercialOfferDecision": { "db": "PROVIDER", "table": "CommercialOfferDecision", "fragment": "commercial-offers.prisma" },
+    "CommercialOfferException": { "db": "PROVIDER", "table": "CommercialOfferException", "fragment": "commercial-offers.prisma" },
+    "CommercialOfferIdempotency": { "db": "PROVIDER", "table": "CommercialOfferIdempotency", "fragment": "commercial-offers.prisma" },
+    "ProviderAvailabilityAudit": { "db": "PROVIDER", "table": "ProviderAvailabilityAudit", "fragment": "availability-policy.prisma" },
+    "ProviderAvailabilityPolicy": { "db": "PROVIDER", "table": "ProviderAvailabilityPolicy", "fragment": "availability-policy.prisma" },
+    "ProviderAvailabilityPolicySet": { "db": "PROVIDER", "table": "ProviderAvailabilityPolicySet", "fragment": "availability-policy.prisma" }
+  }
+}

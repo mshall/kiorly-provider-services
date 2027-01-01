@@ -115,6 +115,7 @@ jobs:
       - run: node scripts/derive-schema.mjs --check
       - run: node --test scripts/derive-schema.test.mjs   # AH-C2 WS1: owner-aware closure contract (WS1 test)
       - run: node --test scripts/provider-only-fragments.test.mjs   # W523: provider-only schema fragments: appended after the derived block, deterministic, collisions and cross relations fail closed
+      - run: node --test scripts/provider-only-owner-map.test.mjs   # AH-C2 C05: every provider-only table has an owner row in boundaries/provider-only-models.json (offline)
 
   typecheck:
     needs: changes

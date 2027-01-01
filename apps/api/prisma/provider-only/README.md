@@ -17,3 +17,11 @@ Rules, enforced by `scripts/provider-only-fragments.mjs` (fail closed, run by `d
 - Tests: `node --test scripts/provider-only-fragments.test.mjs` (neutral fixture in `scripts/fixtures/provider-only/`, never copied here).
 
 Ownership: a fragment model is owned by this repository alone. If the marketplace later adds a model of the same name, `derive-schema` fails closed and the fragment is renamed or the model moves by a founder-approved ownership move.
+
+## Owner rows (AH-C2 C05 catalog-ownership diff)
+
+`apps/api/boundaries/provider-only-models.json` is the hand-written companion that names the owner of every provider-only model: `models.<Model> = { db: "PROVIDER", table, fragment }`.
+
+- Rule: provider-only models get an owner row in this file, never in the Marketplace `table-database-map.json` (that file stays untouched; see step 1 above). Adding a fragment model means adding its row in the same change; removing one means removing the row.
+- Enforced by `node --test scripts/provider-only-owner-map.test.mjs` (derives the provider-only set from the schema, no fixed list; fails on a missing row, a wrong owner or a stale row). It reads the schema only; a fragment change without a regenerated `schema.prisma` is caught by `derive-schema.mjs --check`.
+- PROVIDER run of the catalog-ownership diff (window operator): build a merged map `M` = the Marketplace `table-database-map.json` at the Marketplace pin with `models` := `{ ...marketplace.models, ...provider-only-models.json.models }`; run with `--db PROVIDER --table-map M --schema <provider schema at the provider pin>` and do NOT pass `--model-databases` (the rows would show as `modelsOnlyInTableMap`). Record `sha256(M)` (the tool prints `tableMapSha256`). Use `M` for the PROVIDER run only, never for the MARKETPLACE or PLATFORM runs.
