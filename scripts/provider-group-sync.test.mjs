@@ -290,6 +290,16 @@ export async function mainChecks(real) {
   assert.equal(await real.main(['verify', '--tables', ','], env, log), 2, 'an empty explicit list exits 2');
   assert.equal(await real.main(['verify', '--map', '/nonexistent/model-databases.json'], env, log), 2, 'a missing map file exits 2');
   assert.match(out[out.length - 1], /cannot read the table list/);
+  // D4 follow-up: an unreadable or malformed map names the right map and the path tried; a value flag with no value is a usage error
+  for (const [label, rd] of [['missing', () => { throw new Error('ENOENT: no such file'); }], ['malformed', () => { throw new SyntaxError('Unexpected token'); }], ['null', () => null]]) {
+    assert.equal(await real.main(['verify', '--map', 'tried/x.json'], env, log, rd), 2, `${label} map exits 2`);
+    const m = out[out.length - 1]; assert.ok(m.includes(MAP) && m.includes('tried/x.json'), `${label} map: the message names the right map and the path tried: ${m}`);
+  }
+  for (const f of ['--group', '--exclude', '--since', '--as-of', '--confirm-target', '--map', '--tables', '--mode']) {
+    assert.equal(await real.main(['verify', '--map', MAP, f], env, log, () => ({ A: 'PROVIDER' })), 2, `${f} with no value exits 2`);
+    assert.match(out[out.length - 1], /usage/, `${f} with no value prints the usage`);
+  }
+  assert.equal(await real.main(['verify', '--map', MAP, '--group', '--kernel'], env, log, () => ({ A: 'PROVIDER' })), 2, 'a flag is not taken as the value of --group');
 }
 
 test('main: usage, missing input, same database refused, flags that belong to other commands (no connection is made)', () => mainChecks(real));

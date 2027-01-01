@@ -264,7 +264,7 @@ function parseArgs(argv) {
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--apply') opt.apply = true; else if (a === '--kernel') opt.kernel = true;
-    else if (['--since', '--as-of', '--exclude', '--confirm-target', '--map', '--group', '--tables', '--mode'].includes(a)) { const k = { '--since': 'since', '--as-of': 'asOf', '--exclude': 'exclude', '--confirm-target': 'confirm', '--map': 'map', '--group': 'group', '--tables': 'tables', '--mode': 'mode' }[a]; opt[k] = argv[++i]; }
+    else if (['--since', '--as-of', '--exclude', '--confirm-target', '--map', '--group', '--tables', '--mode'].includes(a)) { const k = { '--since': 'since', '--as-of': 'asOf', '--exclude': 'exclude', '--confirm-target': 'confirm', '--map': 'map', '--group': 'group', '--tables': 'tables', '--mode': 'mode' }[a]; const v = argv[i + 1]; if (v === undefined || v.startsWith('--')) opt.bad = a; else opt[k] = v; i++; }
     else opt.bad = a;
   }
   return opt;
@@ -286,7 +286,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, log 
     if (!src || !dst) { log('SYNC_SOURCE_URL (read only) and SYNC_TARGET_URL are required'); return 2; }
     if (dbKey(src) === dbKey(dst)) { log(JSON.stringify({ status: 'REFUSED', reason: 'SAME_DATABASE', note: 'the source and the target must be different databases' })); return 4; }
   }
-  let tables; try { tables = resolveTables(o, read); } catch (e) { log(`cannot read the table list: ${scrub(e.message)}`); return 2; }
+  let tables; try { tables = resolveTables(o, read); } catch (e) { log(`cannot read the table list: ${scrub(e.message)} (map tried: ${o.map ?? '(--tables)'}; the ownership map is apps/api/boundaries/generated/model-databases.json)`); return 2; }
   if (!tables.names.length) { log(`the selection resolved to 0 tables after --exclude (${tables.excluded.length} excluded); group ${o.group ?? 'PROVIDER'} in map ${o.map ?? '(--tables)'}; the ownership map is apps/api/boundaries/generated/model-databases.json`); return 2; }
   if (o.cmd === 'orphans') return scanOrphans(tables, dst, log);
   const since = o.since === undefined ? undefined : tsMs(o.since);
