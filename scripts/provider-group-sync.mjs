@@ -250,10 +250,13 @@ async function seqPos(c, seq) { const r = await c.query(`SELECT last_value::text
 export function resolveTables(o, read = (f) => JSON.parse(readFileSync(f, 'utf8'))) {
   const skip = new Set((o.exclude ?? '').split(',').filter(Boolean));
   const keep = (names) => names.filter((n) => !skip.has(n));
-  if (o.tables) { const t = keep(o.tables.split(',').filter(Boolean)); return { names: [...new Set(t)].sort(), kernel: new Set(), group: new Set(t), excluded: [...skip].sort() }; }
-  const map = read(o.map); const group = keep(Object.entries(map).filter(([, v]) => v === (o.group ?? 'PROVIDER')).map(([k]) => k));
+  if (o.tables) { const all = o.tables.split(',').filter(Boolean); if (!all.length) throw new Error('the selection resolved to 0 tables: --tables lists none'); const t = keep(all); return { names: [...new Set(t)].sort(), kernel: new Set(), group: new Set(t), excluded: [...skip].sort() }; }
+  const map = read(o.map); const all = Object.entries(map).filter(([, v]) => v === (o.group ?? 'PROVIDER')).map(([k]) => k);
+  if (!all.length) throw new Error(`the selection resolved to 0 tables: group ${o.group ?? 'PROVIDER'} has no models in map ${o.map} (${Object.keys(map).length} models read); the ownership map is apps/api/boundaries/generated/model-databases.json`);
+  const group = keep(all);
   const kernel = o.kernel ? keep(Object.entries(map).filter(([, v]) => v === 'ALL').map(([k]) => k)) : [];
-  return { names: [...new Set([...group, ...kernel])].sort(), kernel: new Set(kernel), group: new Set(group), excluded: [...skip].sort() };
+  const names = [...new Set([...group, ...kernel])].sort();
+  return { names, kernel: new Set(kernel), group: new Set(group), excluded: [...skip].sort() };
 }
 
 function parseArgs(argv) {
@@ -261,7 +264,7 @@ function parseArgs(argv) {
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--apply') opt.apply = true; else if (a === '--kernel') opt.kernel = true;
-    else if (['--since', '--as-of', '--exclude', '--confirm-target', '--map', '--group', '--tables', '--mode'].includes(a)) { const k = { '--since': 'since', '--as-of': 'asOf', '--exclude': 'exclude', '--confirm-target': 'confirm', '--map': 'map', '--group': 'group', '--tables': 'tables', '--mode': 'mode' }[a]; opt[k] = argv[++i]; }
+    else if (['--since', '--as-of', '--exclude', '--confirm-target', '--map', '--group', '--tables', '--mode'].includes(a)) { const k = { '--since': 'since', '--as-of': 'asOf', '--exclude': 'exclude', '--confirm-target': 'confirm', '--map': 'map', '--group': 'group', '--tables': 'tables', '--mode': 'mode' }[a]; const v = argv[i + 1]; if (v === undefined || v.startsWith('--')) opt.bad = a; else opt[k] = v; i++; }
     else opt.bad = a;
   }
   return opt;
@@ -283,7 +286,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, log 
     if (!src || !dst) { log('SYNC_SOURCE_URL (read only) and SYNC_TARGET_URL are required'); return 2; }
     if (dbKey(src) === dbKey(dst)) { log(JSON.stringify({ status: 'REFUSED', reason: 'SAME_DATABASE', note: 'the source and the target must be different databases' })); return 4; }
   }
-  let tables; try { tables = resolveTables(o, read); } catch (e) { log(`cannot read the table list: ${scrub(e.message)}`); return 2; }
+  let tables; try { tables = resolveTables(o, read); } catch (e) { log(`cannot read the table list: ${scrub(e.message)} (map tried: ${o.map ?? '(--tables)'}; the ownership map is apps/api/boundaries/generated/model-databases.json)`); return 2; }
+  if (!tables.names.length) { log(`the selection resolved to 0 tables after --exclude (${tables.excluded.length} excluded); group ${o.group ?? 'PROVIDER'} in map ${o.map ?? '(--tables)'}; the ownership map is apps/api/boundaries/generated/model-databases.json`); return 2; }
   if (o.cmd === 'orphans') return scanOrphans(tables, dst, log);
   const since = o.since === undefined ? undefined : tsMs(o.since);
   const { default: pg } = await import('pg');
