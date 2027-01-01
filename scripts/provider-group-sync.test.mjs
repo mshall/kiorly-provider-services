@@ -280,6 +280,16 @@ export async function mainChecks(real) {
   assert.equal(await real.main(['orphans', '--tables', 'A', '--as-of', at('10')], env, log), 2);
   assert.equal(await real.main(['orphans', '--tables', 'A'], {}, log), 2, 'the database to check is required');
   assert.equal(await real.main(['orphans', '--tables', 'A', '--bogus'], env, log), 2);
+  // D4: a selection that resolves to 0 tables never passes silently (wrong map path or group), and an unreadable map is refused too
+  const MAP = 'apps/api/boundaries/generated/model-databases.json';
+  const zero = await real.main(['verify', '--map', 'wrong.json', '--group', 'NOPE'], env, log, () => ({ A: 'PROVIDER', K: 'ALL' }));
+  assert.equal(zero, 2, 'a group that selects 0 tables exits 2');
+  const msg = out[out.length - 1]; assert.ok(msg.includes(MAP) && msg.includes('NOPE'), `the message names the map path and the group: ${msg}`);
+  assert.equal(await real.main(['verify', '--map', MAP, '--group', 'PROVIDER', '--exclude', 'A'], env, log, () => ({ A: 'PROVIDER' })), 2, 'excluding everything is 0 tables');
+  assert.equal(await real.main(['verify', '--map', MAP], env, log, () => ({})), 2, 'an empty map exits 2');
+  assert.equal(await real.main(['verify', '--tables', ','], env, log), 2, 'an empty explicit list exits 2');
+  assert.equal(await real.main(['verify', '--map', '/nonexistent/model-databases.json'], env, log), 2, 'a missing map file exits 2');
+  assert.match(out[out.length - 1], /cannot read the table list/);
 }
 
 test('main: usage, missing input, same database refused, flags that belong to other commands (no connection is made)', () => mainChecks(real));
