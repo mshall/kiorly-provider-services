@@ -25,9 +25,36 @@ function schemaSectionModels() {
 }
 const loadMap = () => (fs.existsSync(new URL(MAP_PATH, root)) ? JSON.parse(read(MAP_PATH)) : { models: {} });
 
-test('the provider-only section of schema.prisma lists at least the seven known tables', () => {
-  const t = schemaSectionModels().map((r) => r.table).sort();
-  assert.deepEqual(t, ['CommercialOffer', 'CommercialOfferDecision', 'CommercialOfferException', 'CommercialOfferIdempotency', 'ProviderAvailabilityAudit', 'ProviderAvailabilityPolicy', 'ProviderAvailabilityPolicySet']);
+// Expected set is derived, never listed: a model is provider-only when the schema declares it after the derived
+// (Marketplace-cut) part, i.e. inside the provider-only block, and it is also a fragment model. No fixed table list here.
+function derivedPartModels() {
+  const s = read('apps/api/prisma/schema.prisma');
+  const re = /^model\s+(\w+)\s*\{/gm;
+  const out = new Set();
+  let m;
+  const head = s.slice(0, s.indexOf(BEGIN));
+  while ((m = re.exec(head)) !== null) out.add(m[1]);
+  return out;
+}
+function allSchemaModels() {
+  const out = new Set();
+  const re = /^model\s+(\w+)\s*\{/gm;
+  let m;
+  const s = read('apps/api/prisma/schema.prisma');
+  while ((m = re.exec(s)) !== null) out.add(m[1]);
+  return out;
+}
+
+test('every provider-only table (schema models absent from the derived Marketplace part) has an owner row with owner PROVIDER', () => {
+  const derived = derivedPartModels();
+  const providerOnly = [...allSchemaModels()].filter((n) => !derived.has(n)).sort();
+  assert.ok(providerOnly.length > 0, 'the schema has at least one provider-only model');
+  assert.deepEqual(providerOnly, schemaSectionModels().map((r) => r.model).sort(), 'provider-only models are exactly the models inside the provider-only block');
+  const map = loadMap();
+  for (const name of providerOnly) {
+    assert.ok(map.models?.[name], `${name}: provider-only model has no owner row in ${MAP_PATH}`);
+    assert.equal(map.models[name].db, 'PROVIDER', `${name}: owner must be PROVIDER`);
+  }
 });
 
 test('every provider-only table has an owner row (owner PROVIDER)', () => {
